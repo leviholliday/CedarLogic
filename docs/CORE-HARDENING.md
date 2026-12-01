@@ -115,6 +115,8 @@ the numbers section.
 | 41 | A wire connected on screen comes back without one of its pins after Save and Reopen (a 0.3.4 tester: "connections not loading properly") | Save writes a wire's drawing, and the loader joins only the pins the drawing records; a drawing that no longer recorded a pin (the drift above, between two doors) silently saved the wire without it. No fuzz run on main has left such a drawing, so this is a net, not a fix of a known path | Save writes a wire whose drawing isn't sound as routed from its pins, on a copy (the circuit on screen is untouched) (`buildCircuitFile`, `CircuitParse.cpp`). core_check case |
 | 42 | Disconnect on such a wire left it drifted (or trimmed a run that had nothing to do with the pin) | `removeConnection` trimmed from segment 0 when no segment recorded the pin, and followed crossings with `segMap[]`, which makes a segment for a missing id; Disconnect wasn't a door | The trim starts only from the segment that recorded the pin and follows only crossings to segments that are there; Disconnect redraws a wire it leaves unsound from the pins left, and its Undo puts the old drawing back (`guiWire.cpp`, `cmdDisconnectWire.cpp`). core_check case |
 | 43 | App quits pasting (or opening) a keypad with a damaged width: libFuzzer, CI run 41528025252, `std::out_of_range` from `substr` | `guiGateKEYPAD::setLogicParam` takes the low `OUTPUT_BITS / 4` of the value's 8 hex digits with `substr(8 - n, n)`, and read both settings straight from the text: a width of 2147483647 (or 36, or -4) asked for a position before the start of the string, and a value that isn't a number was read uninitialised. Old 2016 code, never guarded | A width or value the keypad can't show (not a number; width outside 0..32; value outside 32 bits) is replaced by what the gate had, or the default (4 bits, 0), in the gate itself (`guiGateKEYPAD::isUsableParam`), and on opening a file the library's setting is used with a notice (`CircuitParse::parseGateToSend`), so the engine and the save agree. Same audit of the other `substr`/`find` parsers in `guiGate.cpp`, `CircuitParse.cpp`, `klsClipboard.cpp` and `logic/`: none other can run off a string (each checks the prefix first, or starts at 0); a RAM's `Address:` data read uninitialised on an empty value, now 0. core_check cases; corpus file `tests/fixtures/keypad-bad-param.cdl` |
+| 44 | A wire falls into two pieces when a run between two steps is dragged onto the line of the runs either side of it | The steps lose their length and are removed, which leaves the dragged run with no pin and no crossing. The merge stretched the run it kept only to its pins and crossings, so the dragged run added nothing, and the runs either side were trimmed back to a dot each. (And a crossing with a run merged into one that was then merged into another was dropped) | The run kept covers the run merged into it, end to end, and a crossing follows its run through every merge (`mergeSegments`, `guiWire.cpp`). core_check case, each order the three runs can be numbered in (fuzz_edit wide, seed 567 from `tests/fixtures/tidy-adder.cdl`) |
+| 45 | Undo after a Tidy Up leaves a wire off its pin: the wire in its tidied shape, the parts at its other ends back where they were | A Tidy Up still on show is kept by the next edit, so its step sits under that edit's. Picking parts up onto the pointer, Connect Nearby, Disconnect and a page-link change didn't keep it: their step went in first and the Tidy's on top at the next edit, so the two were undone in the wrong order | Those keep the Tidy first, like every other edit (`cl_edit_float_begin`, `cl_edit_connect_nearby`, `cl_edit_disconnect_pin` in `Editor.cpp`; `PageLinks.cpp`). core_check case (fuzz_edit wide, seed 619 from `res/samples/practice.cdl`) |
 
 ### Simulation
 
@@ -212,6 +214,25 @@ holds thousands of overlapping parts; before this round wide seeds 74 and
 183 also spent minutes in each Connect while moving (bug 38, fixed). See
 Known limits.
 
+2026-11-20, on 4.1 (12cc8511) with bugs 44 and 45 fixed, same build and
+settings: basic, new circuit, 80 x 300 and basic from lab6, Lab5, practice
+and tidy-adder, 80 x 300: all passed. Wide from CI's start files (Lab5,
+Broadcast, Routing Backwards, and now `res/samples/practice.cdl`), 40 x 300:
+all passed. Wide from Lab5, practice and tidy-adder, seeds 500-619 x 300: 108
+passed, 12 unfinished (every one from tidy-adder). Sweeps like it found bugs
+44 and 45: wide seed 567 from tidy-adder.cdl alone, wide seed 619 from
+practice.cdl alone. Wide, new circuit, 120 x 300: 118 passed, 2 unfinished
+(63, 74). `fuzz-determinism.sh`: no differences.
+Wide sessions from tidy-adder or lab6 mostly run past CI's 120 s cap, so they
+stay out of the workflow; run them by hand before a release:
+
+```bash
+CL_FUZZ_CHECK=1 CL_FUZZ_BOTH=1 CL_FUZZ_REACH=1 CL_FUZZ_INVARIANT=1 CL_FUZZ_DUP=1 CL_FUZZ_TREE=1 CL_FUZZ_NOSIM=1 \
+CL_FUZZ_WIDE=1 CL_FUZZ_SIM=1 CL_FUZZ_UNDOSTEP=1 CL_FUZZ_REOPEN=25 CL_FUZZ_UNDOALL=50 \
+  python3 mac/Tools/fuzz-sweep.py --timeout 180 mac/build/fuzz_edit 500 120 300 \
+  format/tests/fixtures/Lab5.cdl res/samples/practice.cdl tests/fixtures/tidy-adder.cdl
+```
+
 ## Still open
 
 - **Bug 28 has no `core_check` case, and may not be reachable.** The fix (a
@@ -249,11 +270,17 @@ Known limits.
 
 ## Known limits (left as they are)
 
-- **Opening a circuit runs the simulation until it settles.** A counter on a
-  free-running clock therefore moves on when a file is opened, so its saved
-  value (`CURRENT_VALUE`) can differ between a save and a save after reopening.
-  This is the design (the first frame shows real states), not damage; the
-  fuzzers leave simulation values out of the comparison (`CL_FUZZ_NOSIM`).
+- **Opening a circuit runs the simulation until it settles.** A running clock
+  rises at time 0, so a counter it drives counts once more every time the file
+  is opened, and its saved value (`CURRENT_VALUE`) differs between a save and a
+  save after reopening (Lab5.cdl and res/samples/practice.cdl do this with no
+  edits at all). This is the design (the first frame shows real states), not
+  damage: read back without the settle, every value is as saved. `fuzz_edit`
+  checks both at the end of a session, whatever its settings: its save reopened
+  unsettled must save the same, simulation values included (`CL_FUZZ_REOPEN`
+  does that during the session too), and reopened settled must save the same
+  circuit, simulation values left out (as `fuzz_load` compares).
+  `CL_FUZZ_NOSIM` now only matters to the undo and redo comparisons.
 - **Thousands of TO/FROM parts with one name are slow to join and take
   apart**: every join walks the whole group. A crafted file can make opening
   take seconds. Not a crash; worth a rewrite of junction groups if it ever

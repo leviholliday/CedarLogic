@@ -68,7 +68,8 @@ jobs:
           python3 mac/Tools/fuzz-sweep.py --timeout 120 --logs fuzz-logs/edit build/headless/fuzz_edit 1 80 300
           CL_FUZZ_WIDE=1 CL_FUZZ_SIM=1 CL_FUZZ_UNDOSTEP=1 CL_FUZZ_REOPEN=25 CL_FUZZ_UNDOALL=50 \
             python3 mac/Tools/fuzz-sweep.py --timeout 120 --logs fuzz-logs/wide build/headless/fuzz_edit 1 40 300 \
-            format/tests/fixtures/Lab5.cdl format/tests/fixtures/Broadcast.cdl "format/tests/fixtures/Routing Backwards.cdl"
+            format/tests/fixtures/Lab5.cdl format/tests/fixtures/Broadcast.cdl "format/tests/fixtures/Routing Backwards.cdl" \
+            res/samples/practice.cdl
 
       - name: Fuzz files (damaged .cdl files and clipboard text)
         env:
