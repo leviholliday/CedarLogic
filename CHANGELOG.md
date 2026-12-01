@@ -4,6 +4,12 @@ What changed in each version of CedarLogic. The format follows [Keep a Changelog
 
 Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows and Linux together. Releases marked "beta" went to Beta testers first.
 
+## [Unreleased]
+
+### Changed
+
+- **Windows and Linux: the update question says what the update does.** It lists the first few points of that version's release notes, and Release Notes opens them on the website. (Windows, Linux)
+
 ## [4.1.1] - 2026-12-01
 
 Neater Tidy Up and Straighten, and two wire fixes, for Mac, Windows and Linux.

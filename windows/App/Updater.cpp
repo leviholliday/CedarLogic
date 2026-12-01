@@ -47,6 +47,7 @@
 #include "Alert.h"
 #include "Window.h"
 
+#include "ReleaseNotes.h"
 #include "UpdateSignature.h"
 
 #include <bcrypt.h>
@@ -507,6 +508,8 @@ struct Found {
 	Asset asset;              // Offer: what to download
 	std::string why;          // for the log
 	std::string key;          // what was found, for offering it once: the test build's commit, or "<tag> <build>"
+	clnotes::Highlights notes;   // normal: what the release's notes say it does (ReleaseNotes.h)
+	std::string notesLink;       // and that version's notes on the site
 };
 
 // This copy, as the check sees it.
@@ -540,6 +543,8 @@ Found lookFor(const Source& src, bool beta, const Running& me) {
 			f.why = "no full release in " + std::string(kReleasesRepo) + " has a signed Windows zip for " + kArch + " yet";
 			return f;
 		}
+		f.notes = clnotes::highlights(clnotes::bodyOf(body, f.target.tag), "windows");
+		f.notesLink = clnotes::notesLink(f.target.tag);
 	}
 	body.clear();
 	if (httpGet(src.api + "/repos/" + f.target.repo + "/commits/" + f.target.tag, &body, "", 4u << 20))
@@ -1003,7 +1008,18 @@ void finish(HWND parent) {
 	                shortCommit(CL_GIT_COMMIT).c_str())
 	         : strf("CedarLogic %s is out (you have build %s). Download and install it now?", found.target.version.c_str(),
 	                shortCommit(CL_GIT_COMMIT).c_str());
-	if (askConfirm(parent, "A new version of CedarLogic is ready", text, "Install", "Not Now")) install(parent, asset);
+	// What the update does, from its notes, with Release Notes (apart on the left) opening that
+	// version's notes on the site and asking again. Install is the default; Escape is Not Now.
+	Alert a;
+	a.heading = "A new version of CedarLogic is ready";
+	a.text = clnotes::promptText(found.notes) + text;
+	a.buttons = { { "Install", 1, 1 }, { "Not Now", 0 } };
+	if (!found.notesLink.empty()) a.buttons.push_back({ "Release Notes", 2, 0, true });
+	a.enter = 1;
+	a.escape = 0;
+	int answer;
+	while ((answer = runAlert(parent, a)) == 2) openExternally(parent, found.notesLink);
+	if (answer == 1) install(parent, asset);
 }
 
 void CALLBACK pollTimer(HWND, UINT, UINT_PTR id, DWORD) {
