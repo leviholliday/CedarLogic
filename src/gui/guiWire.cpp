@@ -1098,6 +1098,15 @@ void guiWire::mergeSegments() {
 	map < long, wireSegment > newSegMap; // holds the new segment map that contains merged segments
 	map < long, long > mapIDs; // maps old ids to new ids
 
+	// Two runs along one line that touch become one run covering both. The
+	// run kept used to be stretched only to its pins and crossings, which is
+	// the same thing while every run ends on one. A run between two jogs ends
+	// on neither once the jogs are gone: dragged onto the line of the runs
+	// either side of it, the jogs have no length, are removed just above, and
+	// leave it with no crossing at all (runs the same way record none with
+	// each other). Merged, it then added nothing; the runs either side stayed
+	// apart, were trimmed back to a dot each, and the wire was in two pieces.
+
 	map < long, wireSegment >::iterator segWalk = segMap.begin();
 
 	while (segWalk != segMap.end()) {
@@ -1153,6 +1162,9 @@ void guiWire::mergeSegments() {
 				nSeg->begin.y = min(nSeg->begin.y, (nSeg->intersects.size() > 0 ? nSeg->intersects.begin()->first : FLT_MAX));
 				nSeg->end.y = max(hsMax, nSeg->end.y);
 				nSeg->end.y = max(nSeg->end.y, (nSeg->intersects.size() > 0 ? nSeg->intersects.rbegin()->first : -FLT_MAX));
+				// And the run merged in, end to end (see the note above the loop).
+				nSeg->begin.y = min(nSeg->begin.y, min(cSeg->begin.y, cSeg->end.y));
+				nSeg->end.y = max(nSeg->end.y, max(cSeg->begin.y, cSeg->end.y));
 				mapIDs[cSeg->id] = nSeg->id;
 				if (mergingInMap) {
 					// We're merging internally within the map, so get rid of the other seg
@@ -1190,6 +1202,9 @@ void guiWire::mergeSegments() {
 				nSeg->begin.x = min(nSeg->begin.x, (nSeg->intersects.size() > 0 ? nSeg->intersects.begin()->first : FLT_MAX));
 				nSeg->end.x = max(hsMax, nSeg->end.x);
 				nSeg->end.x = max(nSeg->end.x, (nSeg->intersects.size() > 0 ? nSeg->intersects.rbegin()->first : -FLT_MAX));
+				// And the run merged in, end to end (see the note above the loop).
+				nSeg->begin.x = min(nSeg->begin.x, min(cSeg->begin.x, cSeg->end.x));
+				nSeg->end.x = max(nSeg->end.x, max(cSeg->begin.x, cSeg->end.x));
 				mapIDs[cSeg->id] = nSeg->id;
 				if (mergingInMap) {
 					// We're merging internally within the map, so get rid of the other seg
@@ -1244,9 +1259,17 @@ void guiWire::mergeSegments() {
 				// and then a blank segment to newSegMap, quietly attaching the
 				// crossing to a segment of no length, which then gets written
 				// back out on the next save.
+				// A run merged into one that was then merged into another (and
+				// taken out of the new map) is followed on to the run kept.
 				map< long, long >::iterator mapped = mapIDs.find((isectWalk->second)[i]);
 				if (mapped == mapIDs.end()) continue;
 				map< long, wireSegment >::iterator target = newSegMap.find(mapped->second);
+				for (int hops = 0; target == newSegMap.end() && hops < 64; hops++) {
+					map< long, long >::iterator on = mapIDs.find(mapped->second);
+					if (on == mapIDs.end() || on->second == mapped->second) break;
+					mapped = on;
+					target = newSegMap.find(mapped->second);
+				}
 				if (target == newSegMap.end()) continue;
 				// Two old segments merged into one map to the same id: keep it once,
 				// or the crossing is saved twice and a reload drops the copy.

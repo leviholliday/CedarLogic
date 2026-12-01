@@ -552,19 +552,21 @@ static bool danglingConnection(CLDocument* doc, std::string& what) {
 }
 
 
+static bool noSimSet() { return getenv("CL_FUZZ_NOSIM") != nullptr; }
+
 // The saved text with each run of (connect ...) lines in sorted order and without the closing
 // brackets that ride on the last line: two saves that differ only in that order are the same.
-static std::string canonical(const std::string& text) {
+static std::string canonical(const std::string& text, bool noSim = noSimSet()) {
 	std::vector<std::string> lines, run;
 	std::string out, line;
 	auto flush = [&] { std::sort(run.begin(), run.end()); for (auto& r : run) out += r + "\n"; run.clear(); };
 	for (size_t i = 0; i <= text.size(); i++) {
 		if (i == text.size() || text[i] == '\n') {
 			size_t a = line.find_first_not_of(" \t");
-			// CL_FUZZ_NOSIM=1: leave out what the simulation writes (a counter's or
-			// display's CURRENT_VALUE, a Pauseulator's PAUSE_SIM), which a reload
-			// recomputes by running the circuit again.
-			if (getenv("CL_FUZZ_NOSIM") && a != std::string::npos) {
+			// `noSim` (CL_FUZZ_NOSIM=1 unless the caller says): leave out what the
+			// simulation writes (a counter's or display's CURRENT_VALUE, a
+			// Pauseulator's PAUSE_SIM), which changes whenever the circuit runs.
+			if (noSim && a != std::string::npos) {
 				static const std::string cv = "(lparam \"CURRENT_VALUE\"", ps = "(lparam \"PAUSE_SIM\"";
 				if (line.compare(a, cv.size(), cv) == 0 || line.compare(a, ps.size(), ps) == 0) { line.clear(); continue; }
 				while (!line.empty() && line.back() == ')') line.pop_back();   // the gate's closing bracket may ride on it
@@ -611,8 +613,9 @@ static bool reopenCheck(CLDocument* doc, std::string& what) {
 		}
 		ok = false;
 	} else {
+		// Not settled, so nothing ran: the simulation's values must come back too.
 		std::string b = cl_document_save_text(back);
-		if (canonical(a) != canonical(b)) { what = "save/reopen/save differs at " + firstDiff(canonical(a), canonical(b)); ok = false; }
+		if (canonical(a, false) != canonical(b, false)) { what = "save/reopen/save differs at " + firstDiff(canonical(a, false), canonical(b, false)); ok = false; }
 	}
 	if (!ok) if (const char* dir = getenv("CL_FUZZ_DUMP")) {
 		std::string path = std::string(dir) + "/reopen.cdl";
@@ -882,6 +885,8 @@ static bool oneSeed(unsigned long long seed, int ops, const char* startFile, std
 		case 23: cl_document_click(doc, page, rf(-30, 30), rf(-30, 30)); break;
 		}
 		watchPrint(doc, "after op");
+		if (getenv("CL_FUZZ_TRACE")) printf("    undo: %d step(s)%s%s%s\n", cl_edit_undo_count(doc), cl_edit_can_undo(doc) ? ", newest \"" : "",
+			cl_edit_can_undo(doc) ? (std::string(cl_edit_undo_name(doc)) + "\"").c_str() : "", cl_edit_tidy_active(doc) ? ", a Tidy preview showing" : "");
 		if (stepCheck) { std::string what; if (getenv("CL_FUZZ_INVARIANT") && danglingConnection(doc, what)) {
 			printf("seed %llu: after op %d (case %d): %s\n", seed, n, op, what.c_str());
 			if (const char* dir = getenv("CL_FUZZ_DUMP")) {   // the circuit before the operation, to reproduce it
@@ -937,16 +942,26 @@ static bool oneSeed(unsigned long long seed, int ops, const char* startFile, std
 		std::string what;
 		if (!undoAllCheck(doc, what)) { printf("seed %llu: at the end: %s\n", seed, what.c_str()); cl_document_close(doc); return false; }
 	}
-	// Save, read back, save again: the text must be stable.
+	// Save, read back, save again: the text must be stable. Read back twice.
+	// First as written (not settled): every line must come back, the
+	// simulation's values too, whatever CL_FUZZ_NOSIM says. Then the way the
+	// apps open a file (settled): the settle runs the circuit, so a counter on
+	// a running clock counts once more (the clock rises at time 0), and only
+	// the circuit is compared (docs/CORE-HARDENING.md, Known limits).
 	std::string a = cl_document_save_text(doc);
 	if (startText) *startText = a;
-	CLDocument* back = cl_document_open_text(a.c_str(), (long)a.size(), err, sizeof err);
 	bool ok = true;
-	if (!back) { printf("seed %llu: saved text did not reopen: %s\n", seed, err); ok = false; }
-	else {
+	for (int settled = 0; settled < 2 && ok; settled++) {
+		cl_set_settle_on_open(settled != 0);
+		CLDocument* back = cl_document_open_text(a.c_str(), (long)a.size(), err, sizeof err);
+		cl_set_settle_on_open(true);
+		if (!back) { printf("seed %llu: saved text did not reopen: %s\n", seed, err); ok = false; break; }
 		std::string b = cl_document_save_text(back);
-		if (canonical(a) != canonical(b)) {
-			printf("seed %llu: save/reload/save is not stable (%zu vs %zu bytes)\n", seed, a.size(), b.size()); ok = false;
+		const std::string ca = canonical(a, settled != 0), cb = canonical(b, settled != 0);
+		if (ca != cb) {
+			printf("seed %llu: save/reload/save is not stable%s (%zu vs %zu bytes) at %s\n", seed,
+				settled ? " once the reopened circuit settles" : "", a.size(), b.size(), firstDiff(ca, cb).c_str());
+			ok = false;
 			if (const char* dir = getenv("CL_FUZZ_DUMP")) {   // keep both texts, to diff
 				for (int w = 0; w < 2; w++) {
 					std::string path = std::string(dir) + "/seed" + std::to_string(seed) + (w ? "-b.cdl" : "-a.cdl");

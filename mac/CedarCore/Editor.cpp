@@ -1215,6 +1215,12 @@ bool cl_edit_float_begin(CLDocument* doc, int pageIndex, double x, double y) {
 	EditGesture& g = doc->gesture;
 	const float upp = g.unitsPerPoint > 0 ? g.unitsPerPoint : 0.05f;
 	settleGesture(doc);
+	// Before the move remembers where things are: a Tidy Up still on show was
+	// kept only by a later edit, after this move's step, so its Undo ran
+	// first and this move's Undo then put the wires on the moved parts back
+	// in their tidied shapes, with the parts at their other ends back where
+	// they were before the Tidy.
+	settleTidy(doc);
 	g = EditGesture();
 	g.page = pageIndex;
 	g.start = g.current = GLPoint2f((float)x, (float)y);
@@ -1257,6 +1263,7 @@ int cl_edit_connect_nearby(CLDocument* doc, int pageIndex, double unitsPerPoint)
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	settleGesture(doc);
+	settleTidy(doc);
 	return connectNearby(doc, page, (float)unitsPerPoint, false);
 }
 
@@ -1365,6 +1372,7 @@ void cl_edit_disconnect_pin(CLDocument* doc, int pageIndex, double x, double y, 
 	std::string pin;
 	if (!pinAt(page, (float)x, (float)y, (float)(kPinPoints * unitsPerPoint), gate, pin)) return;
 	settleGesture(doc);
+	settleTidy(doc);
 	guiGate* g = doc->circuit.getGate(gate);
 	if (!g->isConnected(pin)) return;
 	guiWire* w = g->getConnection(pin);

@@ -644,6 +644,74 @@ static Junction junction(int variant = 0) {
 	return j;
 }
 
+// A run between two jogs, dragged onto the line of the runs either side of
+// it: the jogs lose their length and the three runs are one straight run. The
+// middle one then had no pin and no crossing, the merge took nothing from it,
+// and the runs either side were trimmed back to their pins -- the wire in two
+// pieces (fuzz_edit wide, seed 567 from tests/fixtures/tidy-adder.cdl, op 36).
+// The three merge in the order of their numbers, so each order is tried:
+// middle last, middle first, left to right.
+static void jogCases() {
+	printf("a run dragged onto the line of its neighbours\n");
+	const long orders[3][3] = { { 1, 4, 2 }, { 2, 1, 4 }, { 1, 2, 4 } };   // left, middle, right
+	for (const auto& o : orders) {
+		CLDocument* doc = cl_document_new();
+		cl_edit_add_gate(doc, 0, "AA_TOGGLE", -20, 0);
+		const long sw = newest(doc, 0);
+		cl_edit_add_gate(doc, 0, "GA_LED", 20, 0);
+		const long led = newest(doc, 0);
+		cl_edit_select_none(doc, 0);
+		drawWire(doc, 0, sw, "OUT_0", led, "N_in0");
+		guiWire* w = wireOn(doc, sw, "OUT_0");
+		float ax = 0, ay = 0, bx = 0, by = 0;
+		doc->circuit.getGate(sw)->getHotspotCoords("OUT_0", ax, ay);
+		doc->circuit.getGate(led)->getHotspotCoords("N_in0", bx, by);
+		const std::string name = "runs numbered " + std::to_string(o[0]) + ", " + std::to_string(o[1]) + ", " + std::to_string(o[2]);
+		if (w == nullptr || ay != by || bx - ax < 12) { CHECK(false, (name + ": a straight wire to start from").c_str()); cl_document_close(doc); continue; }
+		// Up from the switch, along, up a step, along, down a step, along, and
+		// down to the LED: the runs either side of the step end on a corner,
+		// not on a pin (a run that holds a pin is stretched back out to it).
+		const long L = o[0], M = o[1], R = o[2], V1 = 6, J1 = 7, J2 = 8, V2 = 9;
+		const float m1 = ax + 4, m2 = bx - 4, line = ay + 1, up = ay + 2;
+		std::map<long, wireSegment> shape;
+		shape[V1] = wireSegment(GLPoint2f(ax, ay), GLPoint2f(ax, line), true, (unsigned long)V1);
+		shape[V1].connections.push_back(wireConnection{ (unsigned long)sw, "OUT_0" });
+		shape[V1].intersects[line].push_back(L);
+		shape[L] = wireSegment(GLPoint2f(ax, line), GLPoint2f(m1, line), false, (unsigned long)L);
+		shape[L].intersects[ax].push_back(V1);
+		shape[L].intersects[m1].push_back(J1);
+		shape[J1] = wireSegment(GLPoint2f(m1, line), GLPoint2f(m1, up), true, (unsigned long)J1);
+		shape[J1].intersects[line].push_back(L);
+		shape[J1].intersects[up].push_back(M);
+		shape[M] = wireSegment(GLPoint2f(m1, up), GLPoint2f(m2, up), false, (unsigned long)M);
+		shape[M].intersects[m1].push_back(J1);
+		shape[M].intersects[m2].push_back(J2);
+		shape[J2] = wireSegment(GLPoint2f(m2, line), GLPoint2f(m2, up), true, (unsigned long)J2);
+		shape[J2].intersects[line].push_back(R);
+		shape[J2].intersects[up].push_back(M);
+		shape[R] = wireSegment(GLPoint2f(m2, line), GLPoint2f(bx, line), false, (unsigned long)R);
+		shape[R].intersects[m2].push_back(J2);
+		shape[R].intersects[bx].push_back(V2);
+		shape[V2] = wireSegment(GLPoint2f(bx, by), GLPoint2f(bx, line), true, (unsigned long)V2);
+		shape[V2].connections.push_back(wireConnection{ (unsigned long)led, "N_in0" });
+		shape[V2].intersects[line].push_back(R);
+		w->setSegmentMap(shape);
+		if (w->getSegmentMap().size() != 7 || !consistent(doc, "with the step in it")) { CHECK(false, (name + ": the wire takes the stepped shape").c_str()); cl_document_close(doc); continue; }
+		// Drag the middle run down onto the line.
+		const float mx = (m1 + m2) / 2;
+		cl_edit_press(doc, 0, mx, up, 0, 0.05);
+		cl_edit_drag(doc, mx, line);
+		cl_edit_release(doc, mx, line);
+		bool ok = consistent(doc, "after the drag") && w->getSegmentMap().size() == 3 && w->numConnections() == 2 && saveIsStable(doc);
+		cl_edit_undo(doc);
+		ok = ok && consistent(doc, "after Undo") && w->getSegmentMap().size() == 7;
+		cl_edit_redo(doc);
+		ok = ok && consistent(doc, "after Redo") && w->getSegmentMap().size() == 3;
+		CHECK(ok, (name + ": one run between its two corners, whole, and Undo and Redo agree").c_str());
+		cl_document_close(doc);
+	}
+}
+
 static void junctionCases() {
 	printf("a wire on three or more pins\n");
 	{
@@ -849,6 +917,52 @@ static void junctionCases() {
 }
 
 // ---- A keypad with a width or value it can't show -------------------------------------
+
+// A Tidy Up still on show (not yet kept or put back) when something else is
+// done. Any edit keeps it first, so the Tidy's step is under the edit's.
+// Picking parts up onto the pointer, Connect Nearby and Disconnect did not:
+// their step went in first and the Tidy's on top at the next edit, so undoing
+// both put the moved part's wire back in its tidied shape with the parts at
+// its other ends back where they were (fuzz_edit wide, seed 619 from
+// res/samples/practice.cdl: "wire 20 does not reach gate 11 pin N_in1").
+static void tidyPreviewCases() {
+	printf("an edit while a Tidy Up is on show keeps the Tidy first\n");
+	static const char* const what[3] = { "parts picked up onto the pointer and dropped", "Connect Nearby", "Disconnect" };
+	for (int how = 0; how < 3; how++) {
+		Junction j = junction();
+		const std::string before = cl_document_save_text(j.doc);
+		const int steps = cl_edit_undo_count(j.doc);
+		if (!cl_edit_tidy_begin(j.doc, 0, 1)) { CHECK(false, (std::string(what[how]) + ": Tidy Up has something to move").c_str()); cl_document_close(j.doc); continue; }
+		if (how == 0) {
+			guiGate* sw = j.doc->circuit.getGate(j.ids[0]);
+			klsBBox b = sw->getSelectionBBox();
+			const float x = (b.getLeft() + b.getRight()) / 2, y = (b.getBottom() + b.getTop()) / 2;
+			cl_edit_select_none(j.doc, 0);
+			sw->select();
+			cl_edit_float_begin(j.doc, 0, x, y);
+			cl_edit_hover(j.doc, 0, x - 3, y + 2, 0.05);
+			cl_edit_press(j.doc, 0, x - 3, y + 2, 0, 0.05);
+			cl_edit_release(j.doc, x - 3, y + 2);
+		} else if (how == 1) {
+			cl_edit_connect_nearby(j.doc, 0, 0.05);
+		} else {
+			float x = 0, y = 0;
+			j.doc->circuit.getGate(j.ids[1])->getHotspotCoords(kJunctionPins[1], x, y);
+			cl_edit_disconnect_pin(j.doc, 0, x, y, 0.05);
+		}
+		bool ok = !cl_edit_tidy_active(j.doc) && cl_edit_undo_count(j.doc) > steps && consistent(j.doc, "after the edit");
+		// The newest step is the edit's (when it made one), the Tidy's under it.
+		if (how != 1) ok = ok && std::string(cl_edit_undo_name(j.doc)) != "Tidy Up" && cl_edit_undo_count(j.doc) == steps + 2;
+		const std::string after = cl_document_save_text(j.doc);
+		int undone = 0;
+		while (cl_edit_undo_count(j.doc) > steps) { cl_edit_undo(j.doc); undone++; ok = ok && consistent(j.doc, "after an Undo"); }
+		ok = ok && cl_document_save_text(j.doc) == before;
+		for (int i = 0; i < undone; i++) cl_edit_redo(j.doc);
+		ok = ok && consistent(j.doc, "after Redo") && cl_document_save_text(j.doc) == after;
+		CHECK(ok, (std::string(what[how]) + ": the Tidy is kept under it, and Undo and Redo give both circuits back").c_str());
+		cl_document_close(j.doc);
+	}
+}
 
 // libFuzzer, run 41528025252: a damaged paste gave a keypad an OUTPUT_BITS far
 // past its 8 hex digits, and guiGateKEYPAD::setLogicParam asked substr for a
@@ -1188,6 +1302,8 @@ int main(int argc, char** argv) {
 	if (!fixtures.empty()) straightenCases();
 	pasteDeleteUndoCases();
 	junctionCases();
+	jogCases();
+	tidyPreviewCases();
 	keypadCases();
 	multiWireCases();
 	unknownGateCases();

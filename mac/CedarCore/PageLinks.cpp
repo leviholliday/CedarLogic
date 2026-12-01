@@ -52,6 +52,7 @@ bool submit(CLDocument* doc, const char* name, const std::vector<int>& groups) {
 			if ((doc->pages[i]->linkGroup == doc->pages[j]->linkGroup) != (groups[i] == groups[j])) changed = true;
 	}
 	if (!changed) return false;
+	if (doc->tidy.active) cl_edit_tidy_end(doc, true);   // any edit keeps a Tidy Up on show
 	return doc->circuit.GetCommandProcessor()->Submit(new LinkGroupsCommand(doc, name, std::move(to)));
 }
 
