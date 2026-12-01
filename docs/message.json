@@ -1,6 +1,22 @@
 {
   "messages": [
     {
+      "id": "whats-new-4-1-1",
+      "from": "2026-12-01",
+      "until": "2027-01-15",
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "eyebrow": "CedarLogic 4.1.1",
+      "title": "What's new in this update",
+      "text": "Tidy Up and Straighten make neater layouts: fewer wires running over pins or through parts, fewer bends, and labels stay by their parts. Two wire fixes: a wire no longer splits in two when you drag a bend onto the line beside it, and Undo after Tidy Up puts every wire back on its pins.",
+      "note": "The full notes are on the website.",
+      "button": "Read the Notes",
+      "later": 3,
+      "url": "https://cedarlogic.netlify.app/whats-new/"
+    },
+    {
       "id": "one-year-2027",
       "from": "2027-11-05",
       "until": "2028-01-31",

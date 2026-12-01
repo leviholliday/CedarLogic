@@ -26,6 +26,7 @@
 #include "Alert.h"
 #include "Window.h"
 
+#include "ReleaseNotes.h"
 #include "UpdateSignature.h"
 
 #include <atomic>
@@ -496,6 +497,8 @@ struct Outcome {
 	std::string key;          // what was offered: the test build's commit, or "<tag> <build>"
 	updatesig::Decision decision;
 	Asset asset;
+	clnotes::Highlights notes;   // Normal: what the release's notes say it does (ReleaseNotes.h)
+	std::string notesLink;       // and that version's notes on the site
 };
 
 Outcome checkChannel(int channel, Kind kind, const Running& running, const unsigned char key[32], const Endpoints& ep) {
@@ -542,6 +545,8 @@ Outcome checkChannel(int channel, Kind kind, const Running& running, const unsig
 			return o;
 		}
 		repo = kReleasesRepo;
+		o.notes = clnotes::highlights(clnotes::bodyOf(list, tag), "linux");
+		o.notesLink = clnotes::notesLink(tag);
 	}
 	commit = latestCommit(ep, repo, tag);
 	o.fetched = !commit.empty();
@@ -1040,11 +1045,19 @@ gboolean pollCheck(gpointer data) {
 		if (g_offeredThisRun == o.key) { delete r; return G_SOURCE_REMOVE; }
 		g_offeredThisRun = o.key;
 	}
-	if (askConfirm(parent, "A new version of CedarLogic is available",
-	               std::string(beta ? "A new test build is ready. " : "") + "Download and install it now? It takes a moment, and CedarLogic restarts after." +
-	                   after,
-	               "Install", "Not Now"))
-		install(r->app, o.asset);
+	// What the update does, from its notes, with Release Notes (apart on the left) opening that
+	// version's notes on the site and asking again. Install is the default; Esc is Not Now.
+	Alert a;
+	a.heading = "A new version of CedarLogic is available";
+	a.text = clnotes::promptText(o.notes) + (beta ? "A new test build is ready. " : "") +
+	         "Download and install it now? It takes a moment, and CedarLogic restarts after." + after;
+	a.buttons = { { "Install", 1, 1 }, { "Not Now", 0 } };
+	if (!o.notesLink.empty()) a.buttons.push_back({ "Release Notes", 2, 0, true });
+	a.enter = 1;
+	a.escape = 0;
+	int answer;
+	while ((answer = runAlert(parent, a)) == 2) openExternally(parent, o.notesLink);
+	if (answer == 1) install(r->app, o.asset);
 	delete r;
 	return G_SOURCE_REMOVE;
 }

@@ -18,6 +18,9 @@
 #                          checks it instead of building)
 #       --mac-notes FILE   the Mac update window's notes (default the public notes)
 #       --notes FILE       the release page's notes (default docs/RELEASE-<V>-public-notes.md)
+#                          (order the points: the Windows and Linux apps show the first four
+#                          before "## Install" when they offer the update, "Mac: " ones left out
+#                          there, and the site's What's New the first eight)
 #       --work DIR         downloads and state (default .release-work here; TMPDIR goes there too)
 #       --keep             a dry run leaves its downloads in the work folder
 #
