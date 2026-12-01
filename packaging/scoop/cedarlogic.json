@@ -1,5 +1,5 @@
 {
-    "version": "4.1",
+    "version": "4.1.1",
     "description": "Free, open-source digital logic simulator: build logic gate circuits, run them live, and check them with truth tables and Karnaugh maps.",
     "homepage": "https://cedarlogic.netlify.app/",
     "license": "GPL-3.0-only",
@@ -9,12 +9,12 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/leviholliday/CedarLogic-Releases/releases/download/v4.1/CedarLogic-4.1-Windows-x64.zip",
-            "hash": "3ef1e31e2060aaa4879040e03fac198658b666471c9166725754d0376148efeb"
+            "url": "https://github.com/leviholliday/CedarLogic-Releases/releases/download/v4.1.1/CedarLogic-4.1.1-Windows-x64.zip",
+            "hash": "ae9458bb39750b40d6bcbe6c5122306594a3dd8fa00679e9b2243008d2bb8117"
         },
         "arm64": {
-            "url": "https://github.com/leviholliday/CedarLogic-Releases/releases/download/v4.1/CedarLogic-4.1-Windows-ARM64.zip",
-            "hash": "9fdf22b6ecce1c11facdbbf3594293d0f8929ff91f6b2e16cd264c9faa3bcbce"
+            "url": "https://github.com/leviholliday/CedarLogic-Releases/releases/download/v4.1.1/CedarLogic-4.1.1-Windows-ARM64.zip",
+            "hash": "81446a53263b936ed8457ddf395878d511957da365debd1c1f5769326030f4f9"
         }
     },
     "extract_dir": "CedarLogic",

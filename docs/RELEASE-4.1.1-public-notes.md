@@ -8,6 +8,11 @@ without this comment), and for the Mac's update window.
 
 An update for **Mac, Windows and Linux** that makes Tidy Up and Straighten draw neater circuits, and fixes two wire bugs. If you already have CedarLogic, it will offer this update by itself (or use Check for Updates).
 
+## Fixed
+
+- **A wire no longer falls into two pieces** when you drag a bend of it onto the line of the wire on either side.
+- **Undo after Tidy Up puts every wire back on its pins.** Connect Nearby, Disconnect or picking parts up while Tidy Up's preview was still showing could leave a wire off its pin after two Undos.
+
 ## Better
 
 **Tidy Up, keep rough layout**
@@ -23,11 +28,6 @@ An update for **Mac, Windows and Linux** that makes Tidy Up and Straighten draw 
 **Straighten**
 - Fewer staircases and doubled-back branches.
 - A wire through a busy group goes straight through it instead of round the outside.
-
-## Fixed
-
-- **A wire no longer falls into two pieces** when you drag a bend of it onto the line of the wire on either side.
-- **Undo after Tidy Up puts every wire back on its pins.** Connect Nearby, Disconnect or picking parts up while Tidy Up's preview was still showing could leave a wire off its pin after two Undos.
 
 If a circuit comes out worse than before, please send it with Help › Send Feedback.
 
