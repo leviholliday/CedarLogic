@@ -4,6 +4,21 @@ What changed in each version of CedarLogic. The format follows [Keep a Changelog
 
 Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows and Linux together. Releases marked "beta" went to Beta testers first.
 
+## [4.1.1] - 2026-12-01
+
+Neater Tidy Up and Straighten, and two wire fixes, for Mac, Windows and Linux.
+
+### Changed
+
+- **Tidy Up, keep rough layout:** wires no longer loop round displays, keypads and blocks; a part dropped on top of another goes back beside it; labels stacked beside a part return to pin order; crowded parts move apart just enough for the wires between them.
+- **Tidy Up, full rearrange:** captions stay with the part they label; parts drawn turned round are laid out right to left; separate groups stack instead of forming one long strip, and labels sit next to what drives them.
+- **Straighten:** fewer staircases and doubled-back branches, and a wire through a busy group goes straight through it.
+
+### Fixed
+
+- A wire no longer falls into two pieces when a bend of it is dragged onto the line of the wire on either side. (Mac, Windows, Linux)
+- Undo after Tidy Up puts every wire back on its pins: Connect Nearby, Disconnect or picking parts up while the preview was showing stored their step before the Tidy's. (Mac, Windows, Linux)
+
 ## [4.1] - 2026-11-18
 
 A small update for Mac, Windows and Linux.
