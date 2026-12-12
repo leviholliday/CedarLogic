@@ -214,3 +214,27 @@ Here is what each solution (in Visual Studio) within the CedarLogic solution doe
 
 If you want to debug CedarLogic and do so prettily, do a `Debug` type of build, and then look up how to set the Visual Studio settings to run the CedarLogic.exe you built
 from the debug button.
+
+## Backing up to an external drive
+
+`scripts/backup-to-drive.sh` (macOS) copies all CedarLogic work to an external drive, into one encrypted disk image, `CedarLogic Backups.sparsebundle` (AES-256). hdiutil asks for the image's password; it is never stored on disk or passed as an argument. Keep it in Proton Pass.
+
+```sh
+scripts/backup-to-drive.sh                      # lists external drives and asks which
+scripts/backup-to-drive.sh "<Volume Name>"      # uses that drive
+scripts/backup-to-drive.sh --install-reminder   # daily check at 10:00; ntfy nudge if the last backup is over 14 days old
+scripts/backup-to-drive.sh --remove-reminder
+```
+
+Each run adds a dated folder to the image (the newest 8 are kept) with:
+
+- a `git bundle --all` of this repo and of `cedarlogic-site` (every branch, tag and all history);
+- for the main checkout and every worktree of each repo: its branch and HEAD, uncommitted changes (`git diff HEAD --binary`), untracked files as a tar, and gitignored notes (`HANDOFF*.md`, `.claude/plans`);
+- Claude's memory folders, `CedarLogic-Project-Notes.md` and `straighten-vote`;
+- `RESTORE.txt` (step-by-step restore on a new Mac) and `repo-state.txt`.
+
+Unchanged files are hard-linked to the previous run, and an unchanged bundle is reused, so a repeat backup costs little. Secrets are never copied (`.env*`, `.p12`/`.p8`/`.pem`/`.key`, anything named like a token, secret or credential, `.claude/settings.local.json`, `.netlify`, `.release-work`), nor are `node_modules`, `dist/` and built installers. The update-signing keys have their own backup: `scripts/signing-keys.sh`.
+
+The last backup time is kept in `~/Library/Application Support/CedarLogic Backups/last-backup`; the reminder's check script lives in that folder too, so it keeps working if the repo or a worktree moves. Its LaunchAgent is `com.leviholliday.cedarlogic-backup-reminder`.
+
+For tests only: `CEDARLOGIC_BACKUP_TEST_PASS` feeds the image password on stdin and lets the drive be a scratch folder path, `CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR` moves `last-backup`, and `CEDARLOGIC_BACKUP_TEST_REMINDER_DIR` makes `--install-reminder` write its files there without touching launchd. Never set them for real use.
