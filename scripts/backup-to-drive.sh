@@ -3,13 +3,22 @@
 # uncommitted work, notes, Claude memory, straighten-vote) to an external drive.
 #
 #   scripts/backup-to-drive.sh                      list drives, ask which
-#   scripts/backup-to-drive.sh "<Volume Name>"      use that drive
+#   scripts/backup-to-drive.sh "<Volume Name>"      use that drive (and remember it)
+#   scripts/backup-to-drive.sh --remembered         use the drive from last time if it's plugged in, else ask
+#   scripts/backup-to-drive.sh --auto               nightly run: no questions (see below)
+#   scripts/backup-to-drive.sh --remember-password  save the image password in this Mac's keychain
+#   scripts/backup-to-drive.sh --forget-password    remove it from the keychain
 #   scripts/backup-to-drive.sh --install-reminder   daily nudge via ntfy if the last backup is >14 days old
 #   scripts/backup-to-drive.sh --remove-reminder    remove that nudge
 #
 # The drive holds ONE encrypted disk image, "CedarLogic Backups.sparsebundle" (AES-256).
-# Its password opens the backup on any Mac. It is never written to disk or taken as an
-# argument; hdiutil asks for it. Keep the password in Proton Pass.
+# Its password opens the backup on any Mac. Keep it in Proton Pass. It is never written to a
+# file or passed as an argument; it can also be saved in the login keychain (item "CedarLogic
+# Backups"), which is what lets --auto open the image. --auto uses the drive from the last
+# backup (by volume UUID), quietly does nothing if it isn't plugged in, and sends one ntfy
+# message if the backup fails. ~/Coding Projects/backups/ runs a copy of this script nightly
+# (installed in ~/Library/Application Support/CedarLogic Backups/); see its README.md.
+# A copy outside the repo backs up $CEDARLOGIC_BACKUP_APP_DIR, else ~/Coding Projects/2026/Cedarlogic.
 # See "Backing up to an external drive" in docs/Building.md.
 
 set -euo pipefail
@@ -30,20 +39,148 @@ APP_URL="https://github.com/leviholliday/CedarLogic.git"
 UPSTREAM_URL="https://github.com/taciturnaxolotl/CedarLogic.git"
 SITE_URL="https://github.com/leviholliday/cedarlogic-site.git"
 
-# Test-only: if CEDARLOGIC_BACKUP_TEST_PASS is set, it is fed to hdiutil with -stdinpass and
-# every question is skipped, so the script can run without a person typing a password; the
-# drive may then also be given as an absolute path to a scratch folder, and last-backup is
-# written to CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR if set. Never set these for real use.
-# CEDARLOGIC_BACKUP_TEST_REMINDER_DIR is also test-only: --install-reminder writes its files
-# there and does not touch launchd.
+# Test-only settings. Never set them for real use.
+#   CEDARLOGIC_BACKUP_TEST_PASS          fed to hdiutil with -stdinpass; every question is skipped, and the
+#                                 drive may be given as an absolute path (a scratch folder or test volume)
+#   CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR   use this folder instead of the support folder above (remembered
+#                                 drive, last-backup, log, lock)
+#   CEDARLOGIC_BACKUP_TEST_KEYCHAIN      keychain file to use instead of the login keychain
+#   CEDARLOGIC_BACKUP_TEST_NTFY_OUT      append ntfy messages to this file instead of sending them
+#   CEDARLOGIC_BACKUP_TEST_REMINDER_DIR  --install-reminder writes its files there and leaves launchd alone
 TEST_PASS="${CEDARLOGIC_BACKUP_TEST_PASS-}"
-if [[ -n "$TEST_PASS" && -n "${CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR-}" ]]; then
+TEST_KC="${CEDARLOGIC_BACKUP_TEST_KEYCHAIN-}"
+TEST_NTFY="${CEDARLOGIC_BACKUP_TEST_NTFY_OUT-}"
+if [[ -n "${CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR-}" ]]; then
   SUPPORT_DIR="$CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR"
   LAST_FILE="$SUPPORT_DIR/last-backup"
 fi
+DRIVE_FILE="$SUPPORT_DIR/drive"                  # the drive last used: volume UUID, then its name
+LOG_FILE="$SUPPORT_DIR/nightly.log"              # what --auto runs printed (trimmed)
+RESULT_FILE="$SUPPORT_DIR/last-nightly-result"   # one line: when the last --auto run ended, and how
+LOCK_DIR="$SUPPORT_DIR/running.lock"
+NUDGE_FILE="$SUPPORT_DIR/setup-nudge-sent"       # day of the last "can't run, run it by hand" nudge
+KC_SERVICE="$IMAGE_NAME"                         # login keychain item holding the image password
+KC_ACCOUNT="backup-image"
+NIGHTLY_LABEL="com.leviholliday.nightly-backups"
+
+MODE=interactive     # interactive | auto | remember
+USE_REMEMBERED=0
+FAIL_REASON=""
+RESULT=""
+PW=""
+PW_FROM=""           # keychain | typed | test
+HD_ERR=""
+HAVE_LOCK=0
+MP=""                # where the image is mounted (set once attached)
+ATTACHED=0
+TMPW=""
 
 say() { print -r -- "$*"; }
-die() { print -u2 -r -- "Error: $*"; exit 1; }
+die() {
+  FAIL_REASON="$*"
+  print -u2 -r -- "Error: $*"
+  exit 1
+}
+
+# ---------- keychain, notifications, lock ----------
+
+# security(1) on the login keychain, or on the test keychain (a keychain name goes last).
+kc() { if [[ -n "$TEST_KC" ]]; then security "$@" "$TEST_KC"; else security "$@"; fi; }
+kc_has() { kc find-generic-password -s "$KC_SERVICE" -a "$KC_ACCOUNT" >/dev/null 2>&1; }
+kc_get() { kc find-generic-password -s "$KC_SERVICE" -a "$KC_ACCOUNT" -w 2>/dev/null; }
+kc_forget() { kc delete-generic-password -s "$KC_SERVICE" -a "$KC_ACCOUNT" >/dev/null 2>&1; }
+
+# Save $1 as the image password. It reaches security(1) on its standard input (its -i mode), so
+# it is never a command-line argument and never in a file. Read back afterwards to check.
+kc_store() {
+  local pw="$1" esc kcq=""
+  if [[ -z "$pw" || -n "${pw//[ -~]/}" ]]; then
+    say "This password has characters other than plain letters, digits and symbols, which the keychain can't hand back reliably, so it wasn't saved."
+    return 1
+  fi
+  esc="${pw//\\/\\\\}"; esc="${esc//\"/\\\"}"
+  [[ -n "$TEST_KC" ]] && kcq=" \"$TEST_KC\""
+  printf 'add-generic-password -U -s "%s" -a "%s" -l "%s" -j "%s" -w "%s"%s\n' \
+    "$KC_SERVICE" "$KC_ACCOUNT" "$KC_SERVICE" "Opens the encrypted backup image; used by the nightly backup" "$esc" "$kcq" \
+    | security -i >/dev/null 2>&1 || true
+  esc=""
+  [[ "$(kc_get)" == "$pw" ]] && return 0
+  kc_forget || true
+  return 1
+}
+
+notify() {
+  if [[ -n "$TEST_NTFY" ]]; then
+    print -r -- "$1" >> "$TEST_NTFY"     # test only: no network
+  else
+    curl -fsS -m 20 -d "$1" "$NTFY_URL" >/dev/null 2>&1 || say "(couldn't send the ntfy message)"
+  fi
+}
+
+# One run at a time (nightly and by hand). A lock left by a run that was killed is cleared.
+take_lock() {
+  local pid
+  mkdir -p "$SUPPORT_DIR"
+  if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    [[ "$pid" == <-> ]] && kill -0 "$pid" 2>/dev/null && return 1
+    # No pid yet: a run that started this instant. Leave it alone unless the lock is old.
+    [[ -z "$pid" && -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin -2 2>/dev/null)" ]] && return 1
+    rm -rf -- "$LOCK_DIR"
+    mkdir "$LOCK_DIR" 2>/dev/null || return 1
+  fi
+  print $$ > "$LOCK_DIR/pid"
+  HAVE_LOCK=1
+}
+
+# --auto can't go on until someone runs a backup by hand: log it, nudge at most once a day, exit 0.
+needs_setup() {
+  local today
+  RESULT="can't run: $1"
+  say "Can't back up: $1. Run backup-now.sh in ~/Coding Projects/backups once by hand."
+  today="$(date +%Y-%m-%d)"
+  if [[ "$(cat "$NUDGE_FILE" 2>/dev/null || true)" != "$today" ]]; then
+    print -r -- "$today" > "$NUDGE_FILE"
+    notify "The nightly CedarLogic backup can't run: $1. Run backup-now.sh (in Coding Projects/backups) once by hand."
+  fi
+  exit 0
+}
+
+# ---------- always detach, unlock, and (nightly) report ----------
+
+cleanup() {
+  local rc=$?
+  trap - EXIT ZERR
+  set +e
+  if (( ATTACHED )) && [[ -n "$MP" ]]; then
+    local n
+    for n in 1 2 3 4 5; do
+      hdiutil detach "$MP" -quiet 2>/dev/null && { ATTACHED=0; break; }
+      sleep 1
+    done
+    (( ATTACHED )) && hdiutil detach "$MP" -force -quiet 2>/dev/null && ATTACHED=0
+    (( ATTACHED )) && print -u2 "Warning: could not detach the backup image; eject \"$IMAGE_NAME\" in Finder before unplugging the drive."
+  fi
+  [[ -n "$MP" && -d "$MP" ]] && rmdir "$MP" 2>/dev/null
+  [[ -n "$TMPW" && -d "$TMPW" ]] && rm -rf -- "$TMPW"
+  PW=""
+  if [[ "$MODE" == auto ]]; then
+    if (( rc != 0 )); then
+      [[ -n "$FAIL_REASON" ]] || FAIL_REASON="it stopped on an unexpected error (code $rc)"
+      RESULT="FAILED: $FAIL_REASON"
+      notify "The nightly CedarLogic backup failed: $FAIL_REASON. Details: ~/Library/Application Support/CedarLogic Backups/nightly.log"
+    fi
+    print -r -- "$(date '+%Y-%m-%d %H:%M') ${RESULT:-done}" > "$RESULT_FILE"
+    say "--- $(date '+%H:%M:%S') ${RESULT:-done}"
+  fi
+  (( HAVE_LOCK )) && rm -rf -- "$LOCK_DIR"
+  exit $rc
+}
+# zsh doesn't run the EXIT trap when set -e stops the script, so ZERR needs it too.
+trap cleanup EXIT
+trap cleanup ZERR
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
 # ---------- reminder (LaunchAgent) ----------
 
@@ -66,7 +203,7 @@ fi
 [[ "\$last" == <-> ]] || exit 0
 days=\$(( (\$(date +%s) - last) / 86400 ))
 if (( days > $REMIND_DAYS )); then
-  msg="It's been \$days days since your CedarLogic backup. Plug in your SSD and run scripts/backup-to-drive.sh in the CedarLogic repo."
+  msg="It's been \$days days since your CedarLogic backup. Plug in your backup drive and run ~/Coding Projects/backups/backup-now.sh"
   if [[ -n "\${CEDARLOGIC_BACKUP_TEST_NTFY_OUT-}" ]]; then
     print -r -- "\$msg" >> "\$CEDARLOGIC_BACKUP_TEST_NTFY_OUT"   # test only: no network
   else
@@ -125,16 +262,51 @@ remove_reminder() {
 case "${1-}" in
   --install-reminder) install_reminder; exit 0 ;;
   --remove-reminder) remove_reminder; exit 0 ;;
-  -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --forget-password)
+    if kc_forget; then
+      say "Forgot the CedarLogic backup password on this Mac. The nightly backup will skip CedarLogic until you save it again (--remember-password). Proton Pass still has it."
+    else
+      say "No CedarLogic backup password was saved in this Mac's keychain."
+    fi
+    exit 0 ;;
+  --remember-password) MODE=remember; shift ;;
+  --auto) MODE=auto; shift ;;
+  --remembered) USE_REMEMBERED=1; shift ;;
+  -h|--help) sed -n "2,22p" "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --*) die "unknown option $1" ;;
 esac
 (( $# <= 1 )) || die "give at most one drive name (put it in quotes if it has spaces)"
+[[ "$MODE" == auto ]] && (( $# )) && die "--auto takes no drive name; it uses the drive from the last backup"
+
+if [[ "$MODE" == auto ]]; then
+  # Nightly: no questions, everything goes to the log.
+  mkdir -p "$SUPPORT_DIR"
+  if [[ -f "$LOG_FILE" ]] && (( $(wc -l < "$LOG_FILE") > 3000 )); then
+    tail -n 1500 "$LOG_FILE" > "$LOG_FILE.tmp" && mv -f "$LOG_FILE.tmp" "$LOG_FILE"
+  fi
+  exec </dev/null >>"$LOG_FILE" 2>&1
+  say ""
+  say "=== $(date '+%Y-%m-%d %H:%M:%S') nightly CedarLogic backup ==="
+fi
+if ! take_lock; then
+  if [[ "$MODE" == auto ]]; then
+    RESULT="skipped: another CedarLogic backup was already running"
+    say "$RESULT"
+    exit 0
+  fi
+  die "another CedarLogic backup is running right now. Try again when it has finished."
+fi
 
 # ---------- find what to back up ----------
 
 SCRIPT_DIR="${0:A:h}"
-common="$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || die "this script isn't inside the CedarLogic git repo."
-APP="${common:h}"                 # the main checkout, even when run from a worktree
+if [[ -n "${CEDARLOGIC_BACKUP_APP_DIR-}" ]]; then
+  APP="${CEDARLOGIC_BACKUP_APP_DIR:A}"
+elif common="$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+  APP="${common:h}"               # the main checkout, even when run from a worktree
+else
+  APP="$HOME/Coding Projects/2026/Cedarlogic"   # an installed copy (the nightly one) lives outside the repo
+fi
 [[ -d "$APP/.git" ]] || die "couldn't find the main CedarLogic checkout (looked at $APP)."
 ROOT="${APP:h}"                   # ~/Coding Projects/2026
 SITE="$ROOT/cedarlogic-site"
@@ -144,13 +316,15 @@ NOTES_FILE="$ROOT/CedarLogic-Project-Notes.md"
 # ---------- remind if the last backup is old ----------
 
 now=$(date +%s)
-if [[ -r "$LAST_FILE" ]]; then
-  last=$(<"$LAST_FILE")
-  if [[ "$last" == <-> ]] && (( (now - last) / 86400 > REMIND_DAYS )); then
-    say "Reminder: your previous backup was $(( (now - last) / 86400 )) days ago."
+if [[ "$MODE" == interactive ]]; then
+  if [[ -r "$LAST_FILE" ]]; then
+    last=$(<"$LAST_FILE")
+    if [[ "$last" == <-> ]] && (( (now - last) / 86400 > REMIND_DAYS )); then
+      say "Reminder: your previous backup was $(( (now - last) / 86400 )) days ago."
+    fi
+  elif [[ -z "$TEST_PASS" ]]; then
+    say "Note: no earlier backup is recorded on this Mac."
   fi
-elif [[ -z "$TEST_PASS" ]]; then
-  say "Note: no earlier backup is recorded on this Mac."
 fi
 
 # ---------- pick the drive ----------
@@ -169,16 +343,56 @@ list_drives() {
   done
 }
 
-if (( $# == 1 )); then
+# Where the volume with this UUID is mounted; fails if it isn't.
+mount_of_uuid() {
+  local info mp
+  [[ -n "$1" ]] || return 1
+  info="$(diskutil info -plist "$1" 2>/dev/null)" || return 1
+  mp="$(plist_get "$info" MountPoint)"
+  [[ -n "$mp" && -d "$mp" ]] || return 1
+  print -r -- "$mp"
+}
+
+# Remember this drive (by volume UUID, so a renamed drive is still found) for --auto and --remembered.
+record_drive() {
+  local info uuid
+  info="$(diskutil info -plist "$DRIVE" 2>/dev/null || true)"
+  [[ "$(plist_get "$info" MountPoint)" == "$DRIVE" ]] || return 0   # a plain folder (tests): nothing to remember
+  uuid="$(plist_get "$info" VolumeUUID)"
+  [[ -n "$uuid" ]] || return 0
+  mkdir -p "$SUPPORT_DIR"
+  printf '%s\n%s\n' "$uuid" "${DRIVE:t}" > "$DRIVE_FILE"
+}
+
+rem_uuid=""; rem_name=""
+if [[ -r "$DRIVE_FILE" ]]; then
+  rem_uuid="$(sed -n 1p "$DRIVE_FILE")"
+  rem_name="$(sed -n 2p "$DRIVE_FILE")"
+fi
+
+if [[ "$MODE" == auto ]]; then
+  [[ -n "$rem_uuid" ]] || needs_setup "no backup drive has been chosen on this Mac yet"
+  if ! DRIVE="$(mount_of_uuid "$rem_uuid")"; then
+    RESULT="skipped: the drive \"$rem_name\" isn't plugged in"
+    say "$RESULT"
+    exit 0
+  fi
+  [[ -e "$DRIVE/$IMAGE_FILE" ]] || needs_setup "there's no $IMAGE_FILE on \"${DRIVE:t}\" yet"
+  kc_has || needs_setup "the backup password isn't saved in this Mac's keychain"
+  [[ -w "$DRIVE" ]] || die "the drive \"${DRIVE:t}\" is read-only."
+elif (( $# == 1 )); then
   if [[ -n "$TEST_PASS" && "$1" == /* ]]; then
-    DRIVE="$1"                    # test only: a scratch folder stands in for the drive
+    DRIVE="$1"                    # test only: a scratch folder or test volume stands in for the drive
   else
     DRIVE="/Volumes/$1"
   fi
   [[ -d "$DRIVE" ]] || die "no drive named \"$1\" is mounted. Mounted: $(ls /Volumes | tr '\n' ',' | sed 's/,$//')"
   [[ ! -L "$DRIVE" ]] || die "\"$1\" is the system volume, not an external drive."
   [[ -w "$DRIVE" ]] || die "\"$1\" is read-only or not writable."
+elif (( USE_REMEMBERED )) && DRIVE="$(mount_of_uuid "$rem_uuid")"; then
+  say "Using the same drive as last time."
 else
+  (( USE_REMEMBERED )) && [[ -n "$rem_name" ]] && say "The drive used last time (\"$rem_name\") isn't plugged in."
   drives=("${(@f)$(list_drives)}")
   drives=(${drives:#})
   (( ${#drives} > 0 )) || die "no external drives are mounted. Plug one in and run this again."
@@ -190,7 +404,7 @@ else
     say "  $i) ${d:t}   (${fs:-?}, $free free)"
     i=$((i+1))
   done
-  [[ -t 0 ]] || die "run this in a terminal, or give the drive name: scripts/backup-to-drive.sh \"<Volume Name>\""
+  [[ -t 0 ]] || die "run this in a terminal, or give the drive name: backup-to-drive.sh \"<Volume Name>\""
   read -r "choice?Which one? [1-${#drives}] "
   [[ "$choice" == <-> ]] && (( choice >= 1 && choice <= ${#drives} )) || die "not a choice."
   DRIVE="${drives[choice]}"
@@ -198,34 +412,6 @@ fi
 say "Drive: ${DRIVE:t}"
 
 IMAGE="$DRIVE/$IMAGE_FILE"
-MP=""          # where the image is mounted (set once attached)
-ATTACHED=0
-TMPW="$(mktemp -d "${TMPDIR:-/tmp}/cedarlogic-backup-tmp.XXXXXX")"
-
-# ---------- always detach ----------
-
-cleanup() {
-  local rc=$?
-  trap - EXIT ZERR
-  set +e
-  if (( ATTACHED )) && [[ -n "$MP" ]]; then
-    local n
-    for n in 1 2 3 4 5; do
-      hdiutil detach "$MP" -quiet 2>/dev/null && { ATTACHED=0; break; }
-      sleep 1
-    done
-    (( ATTACHED )) && hdiutil detach "$MP" -force -quiet 2>/dev/null && ATTACHED=0
-    (( ATTACHED )) && print -u2 "Warning: could not detach the backup image; eject \"$IMAGE_NAME\" in Finder before unplugging the drive."
-  fi
-  [[ -n "$MP" && -d "$MP" ]] && rmdir "$MP" 2>/dev/null
-  [[ -n "$TMPW" && -d "$TMPW" ]] && rm -rf -- "$TMPW"
-  exit $rc
-}
-# zsh doesn't run the EXIT trap when set -e stops the script, so ZERR needs it too.
-trap cleanup EXIT
-trap cleanup ZERR
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
 
 # hdiutil with the password from the test variable (test only) or from its own prompt.
 hd() {
@@ -236,31 +422,70 @@ hd() {
   fi
 }
 
+# Attach the image with password $1, given on stdin. On failure HD_ERR says why.
+try_attach() {
+  HD_ERR="$( { printf '%s' "$1" | hdiutil attach "$IMAGE" -stdinpass -nobrowse -mountpoint "$MP" -quiet >/dev/null; } 2>&1 )" && return 0
+  HD_ERR="${${HD_ERR//$'\n'/ }:-hdiutil gave no reason}"
+  return 1
+}
+
+# Open the image: test password, else the keychain's (except for --remember-password), else ask.
+open_image() {
+  local try
+  if [[ -n "$TEST_PASS" && "$MODE" != auto ]]; then
+    try_attach "$TEST_PASS" && { PW="$TEST_PASS"; PW_FROM=test; return 0; }
+    die "couldn't open $IMAGE_FILE: $HD_ERR"
+  fi
+  if [[ "$MODE" != remember ]] && kc_has; then
+    PW="$(kc_get || true)"
+    if [[ -n "$PW" ]] && try_attach "$PW"; then PW_FROM=keychain; return 0; fi
+    [[ "$MODE" == auto ]] && die "the password saved in the keychain didn't open $IMAGE_FILE on \"${DRIVE:t}\" ($HD_ERR)"
+    say "The password saved in this Mac's keychain didn't open the backup ($HD_ERR)."
+  fi
+  [[ "$MODE" == auto ]] && die "no saved password for $IMAGE_FILE"
+  [[ -t 0 ]] || die "run this in a terminal: it needs the backup password."
+  for try in 1 2 3; do
+    PW=""
+    read -rs "PW?Password for $IMAGE_FILE (it's in Proton Pass): " || true
+    print
+    if [[ -n "$PW" ]] && try_attach "$PW"; then PW_FROM=typed; return 0; fi
+    say "That didn't open it ($HD_ERR)."
+  done
+  die "couldn't open $IMAGE_FILE (wrong password, or it is already open elsewhere)."
+}
+
 # ---------- create or attach the image ----------
 
 MP="$(mktemp -d "${TMPDIR:-/tmp}/cedarlogic-backup.XXXXXX")"
 
 if [[ ! -e "$IMAGE" ]]; then
+  [[ "$MODE" == remember ]] && die "there's no $IMAGE_FILE on \"${DRIVE:t}\" yet. Run a backup first; at the end it offers to save the password."
+  [[ -n "$TEST_PASS" || -t 0 ]] || die "run this in a terminal: the first backup on a drive needs you to choose a password."
   say ""
   say "First run on this drive. You're about to choose a password for the backup. It opens the backup on any Mac and must be saved in Proton Pass: without it the backup can't be opened."
-  extra=()
-  if [[ -z "$TEST_PASS" && -t 0 ]]; then
-    read -r "ans?Also remember it in this Mac's keychain, for convenience? (Proton Pass is the copy that matters.) [y/N] "
-    # -agentpass shows macOS's own password dialog, which has the "remember in keychain" box.
-    [[ "$ans" == [yY]* ]] && extra=(-agentpass)
-  fi
+  say "You'll type it three times: choose it, confirm it, then once more to open the new backup."
   # Size: up to 90% of the drive's free space, at most 500 GB (a sparse image only uses what it holds).
   free_kb="$(df -k "$DRIVE" | awk 'NR==2{print $4}')"
   size_gb=$(( free_kb * 9 / 10 / 1024 / 1024 ))
   (( size_gb > 500 )) && size_gb=500
   (( size_gb >= 4 )) || die "the drive has less than 4 GB free."
-  hd create -size "${size_gb}g" -type SPARSEBUNDLE -fs APFS -volname "$IMAGE_NAME" -encryption AES-256 "${extra[@]}" "$IMAGE" >/dev/null
+  hd create -size "${size_gb}g" -type SPARSEBUNDLE -fs APFS -volname "$IMAGE_NAME" -encryption AES-256 "$IMAGE" >/dev/null
   say "Created $IMAGE_FILE."
 fi
 
-hd attach "$IMAGE" -nobrowse -mountpoint "$MP" -quiet >/dev/null || die "couldn't open $IMAGE_FILE (wrong password, or it is already open elsewhere)."
+open_image
 ATTACHED=1
+
+if [[ "$MODE" == remember ]]; then
+  kc_store "$PW" || die "couldn't save the password in the keychain."
+  record_drive
+  say "Saved. The nightly backup can now open the CedarLogic backup on \"${DRIVE:t}\" by itself."
+  exit 0
+fi
+
 [[ -w "$MP" ]] || die "the backup image is mounted read-only."
+
+TMPW="$(mktemp -d "${TMPDIR:-/tmp}/cedarlogic-backup-tmp.XXXXXX")"
 
 # ---------- clear any half-finished run, find the previous one ----------
 
@@ -587,3 +812,33 @@ say "              website, Claude memory, project notes, straighten-vote"
 say "  Kept:       $kept dated folders (newest $KEEP are kept)"
 say "  Last backup on this drive: ${prev_name:-none before this one}"
 say "  Password:   it's in Proton Pass, right? Without it this backup can't be opened."
+
+record_drive
+if [[ "$MODE" == auto ]]; then
+  RESULT="backed up to \"${DRIVE:t}\" (${final:t})"
+  exit 0
+fi
+
+# Offer to save the password so the nightly backup can open the image by itself.
+if [[ -z "$TEST_PASS" && -t 0 && "$PW_FROM" == typed ]]; then
+  say ""
+  if kc_has; then
+    q="The password saved in this Mac's keychain is out of date. Save the one you just typed, so the nightly backup works? [Y/n] "
+  else
+    q="Let it back up automatically each night? This saves the password in this Mac's keychain [Y/n] "
+  fi
+  ans=""
+  read -r "ans?$q" || ans=n
+  if [[ "$ans" != [nN]* ]]; then
+    if kc_store "$PW"; then
+      say "Saved in this Mac's keychain. (Keep the Proton Pass copy: it's the one that opens the backup on another Mac.)"
+    else
+      say "Couldn't save it. Try later with --remember-password."
+    fi
+  else
+    say "Not saved. The nightly backup will skip CedarLogic. Save it later with --remember-password."
+  fi
+fi
+if [[ -z "$TEST_PASS" ]] && kc_has && ! launchctl print "gui/$(id -u)/$NIGHTLY_LABEL" >/dev/null 2>&1; then
+  say "Nightly backups are off. Turn them on with:  ~/\"Coding Projects/backups/install-nightly.sh\""
+fi
