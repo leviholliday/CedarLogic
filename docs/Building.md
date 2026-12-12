@@ -217,14 +217,22 @@ from the debug button.
 
 ## Backing up to an external drive
 
-`scripts/backup-to-drive.sh` (macOS) copies all CedarLogic work to an external drive, into one encrypted disk image, `CedarLogic Backups.sparsebundle` (AES-256). hdiutil asks for the image's password; it is never stored on disk or passed as an argument. Keep it in Proton Pass.
+`scripts/backup-to-drive.sh` (macOS) copies all CedarLogic work to an external drive, into one encrypted disk image, `CedarLogic Backups.sparsebundle` (AES-256). Keep the image's password in Proton Pass. It is never written to a file or passed as an argument; it can also be saved in the login keychain (item "CedarLogic Backups", account `backup-image`) so the nightly backup can open the image.
+
+**Nightly backups and the everyday commands live in `~/Coding Projects/backups/` (read its `README.md`).** Its `backup-now.sh` backs up Glideball and CedarLogic together, and `install-nightly.sh` loads the LaunchAgent `com.leviholliday.nightly-backups`, which runs this script with `--auto` at midnight. Because the main checkout is often on another branch, the nightly job runs a copy of this script taken from `private/main` and installed in `~/Library/Application Support/CedarLogic Backups/` (`backup-now.sh` and `install-nightly.sh` refresh it; a copy outside the repo backs up `~/Coding Projects/2026/Cedarlogic`, or `$CEDARLOGIC_BACKUP_APP_DIR`). So changes to this script reach the nightly backup once they are on `private/main`.
 
 ```sh
 scripts/backup-to-drive.sh                      # lists external drives and asks which
 scripts/backup-to-drive.sh "<Volume Name>"      # uses that drive
 scripts/backup-to-drive.sh --install-reminder   # daily check at 10:00; ntfy nudge if the last backup is over 14 days old
 scripts/backup-to-drive.sh --remove-reminder
+scripts/backup-to-drive.sh --remembered         # the drive from last time if it's plugged in, else ask
+scripts/backup-to-drive.sh --auto               # nightly: no questions; skips quietly if the drive isn't plugged in
+scripts/backup-to-drive.sh --remember-password  # save the image password in the login keychain (checked first)
+scripts/backup-to-drive.sh --forget-password
 ```
+
+`--auto` uses the drive from the last backup (volume UUID kept in the support folder's `drive` file), opens the image with the keychain password, takes a lock so runs never overlap, logs to `nightly.log` in the support folder, and sends one ntfy message if the backup fails (at most one a day if it can't run until someone runs a backup by hand).
 
 Each run adds a dated folder to the image (the newest 8 are kept) with:
 
@@ -237,4 +245,4 @@ Unchanged files are hard-linked to the previous run, and an unchanged bundle is 
 
 The last backup time is kept in `~/Library/Application Support/CedarLogic Backups/last-backup`; the reminder's check script lives in that folder too, so it keeps working if the repo or a worktree moves. Its LaunchAgent is `com.leviholliday.cedarlogic-backup-reminder`.
 
-For tests only: `CEDARLOGIC_BACKUP_TEST_PASS` feeds the image password on stdin and lets the drive be a scratch folder path, `CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR` moves `last-backup`, and `CEDARLOGIC_BACKUP_TEST_REMINDER_DIR` makes `--install-reminder` write its files there without touching launchd. Never set them for real use.
+For tests only: `CEDARLOGIC_BACKUP_TEST_PASS` feeds the image password on stdin and lets the drive be a scratch folder path, `CEDARLOGIC_BACKUP_TEST_SUPPORT_DIR` moves the support folder (drive, `last-backup`, log, lock), `CEDARLOGIC_BACKUP_TEST_KEYCHAIN` uses another keychain file, `CEDARLOGIC_BACKUP_TEST_NTFY_OUT` writes ntfy messages to a file instead of sending them, and `CEDARLOGIC_BACKUP_TEST_REMINDER_DIR` makes `--install-reminder` write its files there without touching launchd. Never set them for real use.

@@ -377,6 +377,8 @@ if [[ "$MODE" == auto ]]; then
     say "$RESULT"
     exit 0
   fi
+  # macOS (privacy settings) can block a background job from an external drive: say so plainly.
+  ls "$DRIVE" >/dev/null 2>&1 || die "macOS didn't let the nightly backup use the drive \"${DRIVE:t}\". Allow \"Nightly Backups\" in System Settings > Privacy & Security > Files and Folders (Removable Volumes), or add it under Full Disk Access"
   [[ -e "$DRIVE/$IMAGE_FILE" ]] || needs_setup "there's no $IMAGE_FILE on \"${DRIVE:t}\" yet"
   kc_has || needs_setup "the backup password isn't saved in this Mac's keychain"
   [[ -w "$DRIVE" ]] || die "the drive \"${DRIVE:t}\" is read-only."
