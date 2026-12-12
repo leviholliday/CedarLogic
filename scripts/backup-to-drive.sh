@@ -269,7 +269,7 @@ case "${1-}" in
       say "No CedarLogic backup password was saved in this Mac's keychain."
     fi
     exit 0 ;;
-  --remember-password) MODE=remember; shift ;;
+  --remember-password) MODE=remember; USE_REMEMBERED=1; shift ;;
   --auto) MODE=auto; shift ;;
   --remembered) USE_REMEMBERED=1; shift ;;
   -h|--help) sed -n "2,22p" "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -425,7 +425,7 @@ hd() {
 # Attach the image with password $1, given on stdin. On failure HD_ERR says why.
 try_attach() {
   HD_ERR="$( { printf '%s' "$1" | hdiutil attach "$IMAGE" -stdinpass -nobrowse -mountpoint "$MP" -quiet >/dev/null; } 2>&1 )" && return 0
-  HD_ERR="${${HD_ERR//$'\n'/ }:-hdiutil gave no reason}"
+  HD_ERR="${${HD_ERR//$'\n'/ }:-wrong password, or the image is already open}"
   return 1
 }
 
@@ -686,7 +686,7 @@ ntags="$(git -C "$APP" for-each-ref refs/tags | wc -l | tr -d ' ')"
   print "App repo:   $APP"
   print "  Branch:   $app_branch   HEAD: $app_head"
   print "  Branches: $nbranches   Tags: $ntags"
-  print "  Remotes:"; git -C "$APP" remote -v | grep '(fetch)' | sed 's/^/    /'
+  print "  Remotes:"; git -C "$APP" remote -v | { grep '(fetch)' || true; } | sed 's/^/    /'
   print ""
   print "App checkouts (folder in app/worktrees, branch, path, what was saved):"
   sed 's/^/  /' "$work/app/worktrees.txt"
@@ -694,7 +694,7 @@ ntags="$(git -C "$APP" for-each-ref refs/tags | wc -l | tr -d ' ')"
     print ""
     print "Website repo: $SITE"
     print "  Branches: $(git -C "$SITE" for-each-ref refs/heads | wc -l | tr -d ' ')"
-    print "  Remotes:"; git -C "$SITE" remote -v | grep '(fetch)' | sed 's/^/    /'
+    print "  Remotes:"; git -C "$SITE" remote -v | { grep '(fetch)' || true; } | sed 's/^/    /'
     print ""
     print "Website checkouts (folder in site/worktrees, branch, path, what was saved):"
     sed 's/^/  /' "$work/site/worktrees.txt"
