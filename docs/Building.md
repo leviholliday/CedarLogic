@@ -232,7 +232,7 @@ scripts/backup-to-drive.sh --remember-password  # save the image password in the
 scripts/backup-to-drive.sh --forget-password
 ```
 
-`--auto` uses the drive from the last backup (volume UUID kept in the support folder's `drive` file), opens the image with the keychain password, takes a lock so runs never overlap, logs to `nightly.log` in the support folder, and sends one ntfy message if the backup fails (at most one a day if it can't run until someone runs a backup by hand).
+`--auto` uses the drive from the last backup (volume UUID kept in the support folder's `drive` file), opens the image with the keychain password, takes a lock so runs never overlap, logs to `nightly.log` in the support folder, and sends one ntfy message if the backup fails (at most one a day if it can't run until someone runs a backup by hand). Every attempt (by hand or nightly, including skips and failures) also appends one JSON line to `history.jsonl` in the support folder: time, result, drive, dated folder, kept folders, sizes, and for the app and website repos the branch, HEAD, version, branch count, uncommitted files per checkout and whether anything changed since the last successful backup (no secrets, no file contents). The local dashboard in `~/Coding Projects/backups/dashboard/` reads it.
 
 Each run adds a dated folder to the image (the newest 8 are kept) with:
 

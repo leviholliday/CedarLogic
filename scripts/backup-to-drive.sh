@@ -82,6 +82,181 @@ die() {
   exit 1
 }
 
+# ---------- run history (read by ~/Coding Projects/backups/dashboard) ----------
+# Every backup attempt (by hand or nightly) appends one JSON line to history.jsonl: when, how it
+# went, the drive, the dated folder, what each repo looked like. No passwords, no file contents.
+# Recording it can never change how the backup itself ends.
+HISTORY_FILE="$SUPPORT_DIR/history.jsonl"
+STATE_FILE="$SUPPORT_DIR/last-success-state"    # per repo: HEAD, refs hash, uncommitted-work hash
+H_ON=0               # 1 for a backup attempt (not --remember-password and friends)
+H_STARTED=$(date +%s)
+H_PREV_LAST="$(cat "$LAST_FILE" 2>/dev/null || true)"
+H_PREV_RESULT="$(cat "$RESULT_FILE" 2>/dev/null || true)"
+H_PREV_DRIVE_UUID="$(sed -n 1p "$DRIVE_FILE" 2>/dev/null || true)"
+H_PREV_DRIVE_NAME="$(sed -n 2p "$DRIVE_FILE" 2>/dev/null || true)"
+H_RESULT=""          # success | skipped-drive-missing | skipped-no-password | skipped-not-set-up | skipped-already-running | failed
+H_REASON=""
+H_DRIVE_NAME=""; H_DRIVE_UUID=""
+H_FOLDER=""; H_PREV_FOLDER=""; H_BYTES=""; H_FOLDER_BYTES=""; H_IMAGE_BYTES=""; H_PRUNED=""
+H_KEPT=(); H_KEPT_DONE=0
+
+hj() {  # $1 as a JSON string
+  local s="$1"
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\n'/\\n}"; s="${s//$'\t'/\\t}"
+  s="${s//[[:cntrl:]]/}"
+  print -rn -- "\"$s\""
+}
+hjn() { if [[ -n "$1" ]]; then hj "$1"; else print -rn null; fi; }       # string, or null if empty
+hn() { if [[ "$1" == <-> ]]; then print -rn -- "$1"; else print -rn null; fi; }   # number, or null
+
+# The dated folders now inside the mounted image, oldest first.
+h_list_kept() {
+  local d
+  H_KEPT=()
+  for d in "$MP"/*(N/on); do
+    [[ "${d:h}" == "$MP" && "${d:t}" =~ $STAMP_RE ]] && H_KEPT+=("${d:t}")
+  done
+  H_KEPT_DONE=1
+}
+
+# JSON for one repo: branch, HEAD commit, version, branch count, uncommitted files per checkout, and
+# whether anything changed since the last successful backup. $1 repo, $2 name, $3 version,
+# $4 "all" to include every worktree (else just the repo folder). Appends the JSON to H_REPOS,
+# "name head refs work" to H_STATE, and true/false to H_CHANGED.
+h_repo() {
+  local repo="$1" name="$2" ver="$3" scope="$4" line wt label b n sha short subj cdate nb tag
+  local refs_h work_h cos="" sep="" ch="null" p_head p_refs p_work
+  local -a wts used
+  if [[ "$scope" == all ]]; then
+    while IFS= read -r line; do
+      [[ "$line" == "worktree "* && -d "${line#worktree }" ]] && wts+=("${line#worktree }")
+    done < <(git -C "$repo" worktree list --porcelain 2>/dev/null)
+  fi
+  (( ${#wts} )) || wts=("$repo")
+  for wt in "${wts[@]}"; do
+    if [[ "$wt" == "$repo" ]]; then label="main-checkout"; else label="${wt:t}"; fi
+    while (( ${used[(Ie)$label]} )); do label="$label-x"; done
+    used+=("$label")
+    b="$(git -C "$wt" symbolic-ref --short -q HEAD 2>/dev/null || print -r -- "(detached $(git -C "$wt" rev-parse --short HEAD 2>/dev/null))")"
+    n="$(git -C "$wt" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+    cos+="$sep{\"label\":$(hj "$label"),\"path\":$(hj "$wt"),\"branch\":$(hj "$b"),\"uncommitted\":$(hn "$n")}"
+    sep=","
+  done
+  sha="$(git -C "$repo" rev-parse HEAD 2>/dev/null)"
+  short="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null)"
+  subj="$(git -C "$repo" log -1 --format=%s HEAD 2>/dev/null)"
+  cdate="$(git -C "$repo" log -1 --format=%cI HEAD 2>/dev/null)"
+  b="$(git -C "$repo" symbolic-ref --short -q HEAD 2>/dev/null || print -r -- '(detached HEAD)')"
+  nb="$(git -C "$repo" for-each-ref refs/heads 2>/dev/null | wc -l | tr -d ' ')"
+  tag="$(git -C "$repo" for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*' 2>/dev/null)"
+  # Fingerprints: every ref and checkout HEAD; every checkout's uncommitted changes and new files.
+  refs_h="$( { git -C "$repo" for-each-ref --format='%(objectname) %(refname)'; for wt in "${wts[@]}"; do git -C "$wt" rev-parse HEAD; done; } 2>/dev/null | shasum -a 256 | cut -c1-16)"
+  work_h="$( for wt in "${wts[@]}"; do print -r -- "== $wt"; git -C "$wt" status --porcelain -z; git -C "$wt" diff HEAD --binary; done 2>/dev/null | shasum -a 256 | cut -c1-16)"
+  H_STATE+=("$name $sha $refs_h $work_h")
+  line="$(awk -v n="$name" '$1==n' "$STATE_FILE" 2>/dev/null | tail -1)"
+  if [[ -n "$line" ]]; then
+    p_head="${${(s: :)line}[2]}"; p_refs="${${(s: :)line}[3]}"; p_work="${${(s: :)line}[4]}"
+    local ch_head=false ch_refs=false ch_work=false
+    [[ "$p_head" != "$sha" ]] && ch_head=true
+    [[ "$p_refs" != "$refs_h" ]] && ch_refs=true
+    [[ "$p_work" != "$work_h" ]] && ch_work=true
+    ch="{\"head\":$ch_head,\"refs\":$ch_refs,\"uncommitted\":$ch_work}"
+    [[ "$ch" == *true* ]] && H_CHANGED+=(true) || H_CHANGED+=(false)
+  fi
+  [[ -n "$H_REPOS" ]] && H_REPOS+=","
+  H_REPOS+="{\"name\":$(hj "$name"),\"path\":$(hj "$repo"),\"branch\":$(hj "$b"),\"head\":{\"sha\":$(hjn "$short"),\"subject\":$(hjn "$subj"),\"date\":$(hjn "$cdate")},\"version\":$(hjn "$ver"),\"latest_tag\":$(hjn "$tag"),\"branches\":$(hn "$nb"),\"checkouts\":[$cos],\"changed_since_last_success\":$ch}"
+}
+
+# A backup made before history.jsonl existed: one entry from last-backup and the nightly result.
+h_backfill() {
+  local res mode=manual folder="" when
+  [[ "$H_PREV_LAST" == <-> && ! -e "$HISTORY_FILE" ]] || return 0
+  res="$H_PREV_RESULT"
+  when="$(date -r "$H_PREV_LAST" '+%Y-%m-%d %H:%M' 2>/dev/null)"
+  if [[ "$res" == *"backed up to"* && "${res[1,16]}" == "$when" ]]; then
+    mode=nightly
+    [[ "$res" =~ '\(([^()]*)\)$' ]] && folder="$match[1]"
+  fi
+  print -r -- "{\"v\":1,\"project\":\"cedarlogic\",\"from_logs\":true,\"started\":null,\"finished\":$H_PREV_LAST,\"duration_s\":null,\"mode\":\"$mode\",\"result\":\"success\",\"reason\":null,\"drive\":{\"name\":$(hjn "$H_PREV_DRIVE_NAME"),\"uuid\":$(hjn "$H_PREV_DRIVE_UUID"),\"free_bytes\":null},\"folder\":$(hjn "$folder"),\"kept\":null,\"repos\":[],\"note\":\"Made before the history was kept: only the time and drive are known.\"}" >> "$HISTORY_FILE"
+}
+
+record_history() {
+  local rc="$1" fin sep="" k kept="null" free="" info changed="null" H_REPOS=""
+  local -a H_STATE H_CHANGED
+  fin=$(date +%s)
+  if [[ "$H_RESULT" != success ]] && (( rc != 0 )); then
+    H_RESULT=failed
+    if [[ -n "$FAIL_REASON" ]]; then H_REASON="$FAIL_REASON"
+    elif (( rc == 130 || rc == 143 )); then H_REASON="stopped before it finished (cancelled)"
+    else H_REASON="stopped with code $rc"
+    fi
+  fi
+  [[ -n "$H_RESULT" ]] || { H_RESULT=failed; H_REASON="ended without saying how"; }
+  if [[ -n "${DRIVE-}" && -d "${DRIVE-}" ]]; then
+    if [[ -z "$H_DRIVE_UUID" ]]; then
+      info="$(diskutil info -plist "$DRIVE" 2>/dev/null)"
+      [[ "$(plist_get "$info" MountPoint)" == "$DRIVE" ]] && H_DRIVE_UUID="$(plist_get "$info" VolumeUUID)"
+    fi
+    [[ -n "$H_DRIVE_NAME" ]] || H_DRIVE_NAME="${DRIVE:t}"
+    free="$(df -k "$DRIVE" 2>/dev/null | awk 'NR==2{print $4}')"
+    [[ "$free" == <-> ]] && free=$(( free * 1024 ))
+  fi
+  if [[ "$H_RESULT" == success || "$H_RESULT" == failed ]]; then
+    h_repos
+    if (( ${H_CHANGED[(Ie)true]} )); then changed=true
+    elif (( ${#H_CHANGED} )); then changed=false
+    fi
+    [[ "$H_RESULT" == success ]] && (( ${#H_STATE} )) && print -rl -- "${H_STATE[@]}" > "$STATE_FILE"
+  fi
+  if (( H_KEPT_DONE )); then
+    kept="["; sep=""
+    for k in "${H_KEPT[@]}"; do kept+="$sep$(hj "$k")"; sep=","; done
+    kept+="]"
+  fi
+  mkdir -p "$SUPPORT_DIR"
+  h_backfill
+  if [[ -f "$HISTORY_FILE" ]] && (( $(wc -l < "$HISTORY_FILE") > 4000 )); then
+    tail -n 3000 "$HISTORY_FILE" > "$HISTORY_FILE.tmp" && mv -f "$HISTORY_FILE.tmp" "$HISTORY_FILE"
+  fi
+  print -r -- "{\"v\":1,\"project\":\"cedarlogic\",\"from_logs\":false,\"test\":$([[ -n "$TEST_PASS" ]] && print -n true || print -n false),\"started\":$H_STARTED,\"finished\":$fin,\"duration_s\":$(( fin - H_STARTED )),\"mode\":\"$([[ "$MODE" == auto ]] && print -n nightly || print -n manual)\",\"result\":$(hj "$H_RESULT"),\"reason\":$(hjn "$H_REASON"),\"drive\":{\"name\":$(hjn "$H_DRIVE_NAME"),\"uuid\":$(hjn "$H_DRIVE_UUID"),\"free_bytes\":$(hn "$free")},\"folder\":$(hjn "$H_FOLDER"),\"previous_folder\":$(hjn "$H_PREV_FOLDER"),\"bytes_added\":$(hn "$H_BYTES"),\"folder_bytes\":$(hn "$H_FOLDER_BYTES"),\"image_bytes\":$(hn "$H_IMAGE_BYTES"),\"kept\":$kept,\"pruned\":$(hn "$H_PRUNED"),\"changed_since_last_success\":$changed,\"repos\":[$H_REPOS]}" >> "$HISTORY_FILE"
+}
+
+# After a successful backup, while the image is still open: sizes and the folders now kept.
+h_success() {
+  local kb
+  H_RESULT=success
+  H_FOLDER="${final:t}"; H_PREV_FOLDER="$prev_name"; H_PRUNED="$pruned"
+  h_list_kept
+  kb="$(du -sk "$final" 2>/dev/null | awk '{print $1}')"
+  [[ "$kb" == <-> ]] && H_FOLDER_BYTES=$(( kb * 1024 ))
+  # du counts a hard-linked file once, under the first folder named: so this is what's new.
+  if [[ -n "$prev_dir" && -d "$prev_dir" ]]; then
+    kb="$(du -sk "$prev_dir" "$final" 2>/dev/null | awk 'END{print $1}')"
+    [[ "$kb" == <-> ]] && H_BYTES=$(( kb * 1024 ))
+  else
+    H_BYTES="$H_FOLDER_BYTES"
+  fi
+  kb="$(du -sk "$IMAGE" 2>/dev/null | awk '{print $1}')"
+  [[ "$kb" == <-> ]] && H_IMAGE_BYTES=$(( kb * 1024 ))
+  return 0
+}
+
+# The app's version, as committed in the main checkout: the Mac app's Info.plist (what the
+# releases ship), else CMakeLists.txt's project VERSION.
+h_version() {
+  local v
+  v="$(git -C "$APP" show HEAD:mac/App/Info.plist 2>/dev/null | plutil -extract CFBundleShortVersionString raw -o - - 2>/dev/null)"
+  [[ -n "$v" ]] || v="$(git -C "$APP" show HEAD:CMakeLists.txt 2>/dev/null | sed -n 's/^project(CedarLogic VERSION \([0-9.]*\).*/\1/p' | head -1)"
+  print -rn -- "$v"
+  return 0
+}
+h_repos() {
+  [[ -n "${APP-}" && -d "$APP/.git" ]] || return 0
+  h_repo "$APP" app "$(h_version)" all
+  [[ -n "${SITE-}" && -d "$SITE/.git" ]] && h_repo "$SITE" site "" all
+  return 0
+}
+
 # ---------- keychain, notifications, lock ----------
 
 # security(1) on the login keychain, or on the test keychain (a keychain name goes last).
@@ -136,6 +311,8 @@ take_lock() {
 # --auto can't go on until someone runs a backup by hand: log it, nudge at most once a day, exit 0.
 needs_setup() {
   local today
+  if [[ "$1" == *password* ]]; then H_RESULT=skipped-no-password; else H_RESULT=skipped-not-set-up; fi
+  H_REASON="$1"
   RESULT="can't run: $1"
   say "Can't back up: $1. Run backup-now.sh in ~/Coding Projects/backups once by hand."
   today="$(date +%Y-%m-%d)"
@@ -152,6 +329,7 @@ cleanup() {
   local rc=$?
   trap - EXIT ZERR
   set +e
+  (( H_ON && ATTACHED && ! H_KEPT_DONE )) && [[ -n "$MP" ]] && h_list_kept 2>/dev/null
   if (( ATTACHED )) && [[ -n "$MP" ]]; then
     local n
     for n in 1 2 3 4 5; do
@@ -173,6 +351,7 @@ cleanup() {
     print -r -- "$(date '+%Y-%m-%d %H:%M') ${RESULT:-done}" > "$RESULT_FILE"
     say "--- $(date '+%H:%M:%S') ${RESULT:-done}"
   fi
+  (( H_ON )) && ( record_history "$rc" ) >/dev/null 2>&1
   (( HAVE_LOCK )) && rm -rf -- "$LOCK_DIR"
   exit $rc
 }
@@ -277,6 +456,7 @@ case "${1-}" in
 esac
 (( $# <= 1 )) || die "give at most one drive name (put it in quotes if it has spaces)"
 [[ "$MODE" == auto ]] && (( $# )) && die "--auto takes no drive name; it uses the drive from the last backup"
+[[ "$MODE" == remember ]] || H_ON=1
 
 if [[ "$MODE" == auto ]]; then
   # Nightly: no questions, everything goes to the log.
@@ -291,6 +471,7 @@ fi
 if ! take_lock; then
   if [[ "$MODE" == auto ]]; then
     RESULT="skipped: another CedarLogic backup was already running"
+    H_RESULT=skipped-already-running; H_REASON="another CedarLogic backup was already running"
     say "$RESULT"
     exit 0
   fi
@@ -374,6 +555,8 @@ if [[ "$MODE" == auto ]]; then
   [[ -n "$rem_uuid" ]] || needs_setup "no backup drive has been chosen on this Mac yet"
   if ! DRIVE="$(mount_of_uuid "$rem_uuid")"; then
     RESULT="skipped: the drive \"$rem_name\" isn't plugged in"
+    H_RESULT=skipped-drive-missing; H_REASON="the drive \"$rem_name\" isn't plugged in"
+    H_DRIVE_NAME="$rem_name"; H_DRIVE_UUID="$rem_uuid"
     say "$RESULT"
     exit 0
   fi
@@ -804,6 +987,7 @@ date +%s > "$LAST_FILE"
 size_folder="$(du -sh "$final" | awk '{print $1}')"
 size_image="$(du -sh "$IMAGE" 2>/dev/null | awk '{print $1}')"
 kept=$(( ${#all} - pruned ))
+h_success || true
 
 say ""
 say "Backup done."
