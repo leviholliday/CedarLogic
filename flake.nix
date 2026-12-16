@@ -39,7 +39,17 @@
           }:
           stdenv.mkDerivation {
             pname = "cedarlogic";
-            version = "4.1.1";
+            # One source for the version: linux/CMakeLists.txt's project() line,
+            # which the release bumps anyway.
+            version =
+              let
+                line = lib.findFirst (
+                  l: lib.hasPrefix "project(CedarLogicNative VERSION " l
+                ) (throw "flake.nix: no project(CedarLogicNative VERSION ...) in linux/CMakeLists.txt") (
+                  lib.splitString "\n" (builtins.readFile ./linux/CMakeLists.txt)
+                );
+              in
+              builtins.head (builtins.match "project\\(CedarLogicNative VERSION ([0-9.]+) .*" line);
 
             # allowlist: only what linux/CMakeLists.txt reads, so edits to the
             # flake, windows/, docs/ etc. don't rebuild the app
@@ -52,7 +62,6 @@
                 ./format
                 ./include
                 ./update-signing
-                ./cmake
                 ./res
                 ./mac/CedarCore
                 ./mac/App/LaunchIcon.png
@@ -89,7 +98,7 @@
               homepage = "https://github.com/leviholliday/CedarLogic";
               license = lib.licenses.gpl3Only;
               platforms = lib.platforms.linux;
-              mainProgram = "CedarLogic";
+              mainProgram = "cedarlogic"; # linux/CMakeLists.txt: OUTPUT_NAME cedarlogic
             };
           }
         ) { };

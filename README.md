@@ -103,7 +103,8 @@ The three native apps run the same simulation engine, so a circuit behaves the s
 | `tests/`, `tools/` | Fixtures and cases for the checks; small generators. |
 | `wasm/` | Browser build of the engine (Emscripten). |
 | `docs/` | Format spec, release runbooks, parity matrix, design notes. |
-| `CMakeLists.txt`, `cmake/`, `flake.nix`, `Taskfile.yaml`, `Doxyfile` | The original wxWidgets app's build (legacy; see below). |
+| `flake.nix` | Nix flake for the Linux app (see Build from source). |
+| `CMakeLists.txt`, `cmake/`, `Taskfile.yaml`, `Doxyfile` | The original wxWidgets app's build (legacy; see below). |
 
 ## Build from source
 
@@ -149,6 +150,16 @@ linux/package.sh          # an AppImage (needs linuxdeploy)
 linux/package-deb.sh      # a .deb
 ```
 
+With Nix (flakes on), the flake builds the same Linux app from `linux/`, for x86_64 and aarch64:
+
+```sh
+nix run github:leviholliday/CedarLogic      # build and start it
+nix build .#                                # -> result/bin/cedarlogic
+nix develop                                 # a shell with the build's dependencies
+```
+
+It also has an overlay, `overlays.default`, that adds `cedarlogic` to nixpkgs. Its version is read from `linux/CMakeLists.txt`.
+
 ### The engine's checks
 
 The engine is shared, so a change there reaches all three apps at once. Its unit tests run anywhere with CMake and a C++17 compiler, and CI runs them on every pull request:
@@ -175,7 +186,7 @@ cmake --build build/logic && ctest --test-dir build/logic --output-on-failure
 
 ## The legacy wx app (CedarLogic Classic)
 
-The original cross-platform app is still in this repository: the root `CMakeLists.txt`, the wx parts of `src/` and `include/`, `cmake/`, `flake.nix` and `Taskfile.yaml`. CI still builds it, because it shares the engine with the native apps. It is retired: its last release was CedarLogic Classic 4.0.2 (beta), and new work goes into the native apps, which open its `.cdl` files. To build it, see [docs/Building.md](docs/Building.md).
+The original cross-platform app is still in this repository: the root `CMakeLists.txt`, the wx parts of `src/` and `include/`, `cmake/` and `Taskfile.yaml`. CI still builds it, because it shares the engine with the native apps. It is retired: its last release was CedarLogic Classic 4.0.2 (beta), and new work goes into the native apps, which open its `.cdl` files. To build it, see [docs/Building.md](docs/Building.md).
 
 <details>
 <summary>What this fork added to the classic app</summary>
