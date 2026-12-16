@@ -21,7 +21,8 @@ Bug fixes, steadier behaviour, tests, docs and work that makes the apps match ea
 | `tests/`, `tools/` | Fixtures and cases for the checks; small generators. |
 | `wasm/` | Browser build of the engine (Emscripten). |
 | `docs/` | Format spec, release runbooks, parity matrix, design notes. |
-| `CMakeLists.txt`, `cmake/`, `flake.nix`, `Taskfile.yaml`, `Doxyfile` | The original wxWidgets app's build (legacy). |
+| `flake.nix` | Nix flake for the Linux app in `linux/`. |
+| `CMakeLists.txt`, `cmake/`, `Taskfile.yaml`, `Doxyfile` | The original wxWidgets app's build (legacy). |
 
 The engine every app runs is `logic/`, `format/`, the parts of `src/gui/` that `mac/build.sh` lists, and `mac/CedarCore/`. A change there reaches the Mac, Windows and Linux apps at once, so it needs the most care.
 
@@ -126,7 +127,7 @@ The original wxWidgets app still builds from the root `CMakeLists.txt` (see [`do
 | `core-hardening.yml` | every push, every pull request | the engine under ASan/UBSan and TSan, its checks, a few minutes of each fuzzer |
 | `windows-native.yml` | pushes to `windows/native` and `windows/native-*` | builds the Windows app for x64 and ARM64, runs its checks and self-tests, builds and tries the installer |
 | `linux-native.yml` | pushes to `linux/native` and `linux/native-*` | builds the Linux app for x86_64 and aarch64, runs its checks, packages and starts the AppImage and .deb |
-| `nix.yml` | when the flake or the Skia setup changes, and weekly | the wx app through Nix |
+| `nix.yml` | when the flake or `linux/CMakeLists.txt` changes, and weekly | the Linux app through Nix, and checks it starts |
 | `windows.yml` | pushes to other `windows/*` branches | the wx app on Windows |
 
 The Windows and Linux native workflows do not run on pull requests yet. If your change touches `windows/` or `linux/` (or the engine they share), push it to a `windows/native-<topic>` or `linux/native-<topic>` branch as well, so their CI runs, and link the green run in your pull request.

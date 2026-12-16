@@ -1,161 +1,134 @@
 {
-  description = "CedarLogic - A digital logic simulator for educational use";
+  description = "CedarLogic - digital logic simulator";
 
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-utils.url = "github:numtide/flake-utils";
-  };
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs =
+    { self, nixpkgs }:
+    let
+      inherit (nixpkgs) lib;
+      forAll =
+        f:
+        lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
+          system:
+          f (
+            import nixpkgs {
+              inherit system;
+              overlays = [ self.overlays.default ];
+            }
+          )
+        );
+    in
     {
-      self,
-      nixpkgs,
-      flake-utils,
-    }:
-    flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        pkgs = nixpkgs.legacyPackages.${system};
-
-        # Skia, cut to CedarLogic's feature set.
-        #
-        # A Nix build is sandboxed with no network, so it cannot use the CI dist
-        # that skia.yml publishes -- Skia has to come from nixpkgs. nixpkgs'
-        # `skia` is m144, twenty Chrome milestones past the pin, and does not
-        # compile against this code (Ganesh's headers moved under gpu/ganesh/).
-        # `skia-aseprite` IS the pin: the same aseprite/skia ref that
-        # cmake/skia-args builds. It is packaged for Aseprite though, so re-cut
-        # it with the args this app needs (SVG + PDF export, the custom font
-        # managers) and install the headers Aseprite has no use for.
-        #
-        # This diverges from the stock derivation, so it is a cache miss and
-        # builds Skia from source -- which is why .github/workflows/nix.yml runs
-        # on flake changes and a weekly schedule rather than on every push.
-        skia = pkgs.skia-aseprite.overrideAttrs (old: {
-          pname = "skia-cedarlogic";
-          configurePhase = ''
-            runHook preConfigure
-            gn gen lib --args="is_debug=false is_official_build=true skia_use_system_icu=false skia_enable_svg=true skia_enable_pdf=true skia_use_expat=true skia_enable_fontmgr_custom_empty=true skia_enable_fontmgr_custom_directory=true extra_cflags=[\"-I${pkgs.harfbuzzFull.dev}/include/harfbuzz\"]"
-            runHook postConfigure
-          '';
-          # The stock install copies only what Aseprite includes. Add the export
-          # headers (SkSVGCanvas, SkPDFDocument, SkPngEncoder) this app needs.
-          installPhase = old.installPhase + ''
-            shopt -s globstar
-            cp -r --parents -t $out/ \
-              include/svg/**/*.h \
-              include/docs/**/*.h \
-              include/encode/**/*.h
-          '';
-        });
-
-        # Skia is the renderer, not an option: there is one package and it always
-        # builds against Skia. No pkg-config file comes out of the override, so
-        # this takes the SKIA_ROOT path (USE_SYSTEM_SKIA=OFF), the same one
-        # Windows, macOS, and CI use with the dist.
-        mkCedarLogic =
-          { }:
-          pkgs.stdenv.mkDerivation {
+      overlays.default = final: _prev: {
+        cedarlogic = final.callPackage (
+          {
+            stdenv,
+            lib,
+            cmake,
+            pkg-config,
+            wrapGAppsHook3,
+            gtk3,
+            cairo,
+            pango,
+            fontconfig,
+            freetype,
+            glib,
+            openssl,
+            curl,
+          }:
+          stdenv.mkDerivation {
             pname = "cedarlogic";
-            version = "4.0.0";
+            # One source for the version: linux/CMakeLists.txt's project() line,
+            # which the release bumps anyway.
+            version =
+              let
+                line = lib.findFirst (
+                  l: lib.hasPrefix "project(CedarLogicNative VERSION " l
+                ) (throw "flake.nix: no project(CedarLogicNative VERSION ...) in linux/CMakeLists.txt") (
+                  lib.splitString "\n" (builtins.readFile ./linux/CMakeLists.txt)
+                );
+              in
+              builtins.head (builtins.match "project\\(CedarLogicNative VERSION ([0-9.]+) .*" line);
 
-            src = ./.;
+            # allowlist: only what linux/CMakeLists.txt reads, so edits to the
+            # flake, windows/, docs/ etc. don't rebuild the app
+            src = lib.fileset.toSource {
+              root = ./.;
+              fileset = lib.fileset.unions [
+                ./linux
+                ./src
+                ./logic
+                ./format
+                ./include
+                ./update-signing
+                ./res
+                ./mac/CedarCore
+                ./mac/App/LaunchIcon.png
+              ];
+            };
 
-            nativeBuildInputs = with pkgs; [
+            # linux/ is its own CMake project and reads ../src, ../logic, ../mac
+            cmakeDir = "../linux";
+            cmakeFlags = [ "-DCL_BUILD_TOOLS=OFF" ];
+
+            strictDeps = true;
+            nativeBuildInputs = [
               cmake
               pkg-config
+              wrapGAppsHook3
             ];
-
-            buildInputs = [ skia ] ++ (with pkgs; [
-              wxGTK32
-              libGL
-              libGLU
-              mesa
-              catch2_3
-              # This Skia links system libraries rather than vendoring them, so
-              # the app link needs them too: fontconfig for the font manager,
-              # libwebp for the webp codec, harfbuzz-subset for PDF font
-              # subsetting. See the tail of cmake/module/SetupSkia.cmake.
+            buildInputs = [
+              gtk3
+              cairo
+              pango
               fontconfig
-              libwebp
-              harfbuzzFull
-            ]);
-
-            cmakeFlags = [
-              "-DUSE_SYSTEM_WXWIDGETS=ON"
-              "-DUSE_SYSTEM_SKIA=OFF"
-              "-DSKIA_ROOT=${skia}"
-              "-DCMAKE_BUILD_TYPE=Release"
+              freetype
+              glib
+              openssl
             ];
 
-            # Patch CMakeLists.txt to use system Catch2 instead of FetchContent
-            postPatch = ''
-                            substituteInPlace logic/CMakeLists.txt \
-                              --replace "# Bring in the Catch2 framework
-              Include(FetchContent)
-
-              FetchContent_Declare(
-                Catch2
-                GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-                GIT_TAG        v3.5.2
-              )
-
-              FetchContent_MakeAvailable(Catch2)" "# Use system Catch2
-              find_package(Catch2 3 REQUIRED)"
+            # sync and feedback shell out to curl
+            preFixup = ''
+              gappsWrapperArgs+=(--prefix PATH : ${lib.makeBinPath [ curl ]})
             '';
 
-            meta = with pkgs.lib; {
-              description = "CedarLogic is a digital logic simulator for educational use";
-              homepage = "https://github.com/Cedarville/CedarLogic";
-              license = licenses.mit;
-              maintainers = with maintainers; [ ];
-              platforms = platforms.linux;
-              mainProgram = "CedarLogic";
+            meta = {
+              description = "Digital logic simulator for educational use";
+              homepage = "https://github.com/leviholliday/CedarLogic";
+              license = lib.licenses.gpl3Only;
+              platforms = lib.platforms.linux;
+              mainProgram = "cedarlogic"; # linux/CMakeLists.txt: OUTPUT_NAME cedarlogic
             };
-          };
-      in
-      {
-        packages = {
-          default = self.packages.${system}.cedarlogic;
-          cedarlogic = mkCedarLogic { };
+          }
+        ) { };
+      };
+
+      packages = forAll (pkgs: {
+        inherit (pkgs) cedarlogic;
+        default = pkgs.cedarlogic;
+      });
+
+      apps = forAll (pkgs: {
+        default = {
+          type = "app";
+          program = lib.getExe pkgs.cedarlogic;
         };
+      });
 
-        devShells.default = pkgs.mkShell {
-          inputsFrom = [ self.packages.${system}.cedarlogic ];
-
-          buildInputs = with pkgs; [
-            # Development tools
+      devShells = forAll (pkgs: {
+        default = pkgs.mkShell {
+          inputsFrom = [ pkgs.cedarlogic ];
+          packages = with pkgs; [
             gdb
             valgrind
             clang-tools
-            gcovr
-
-            # Documentation
-            doxygen
-
-            # Task runner and release tooling
             go-task
-            svu
             gh
-
-            # Additional utilities
-            git
-            gnumake
           ];
-
-          shellHook = ''
-            echo "CedarLogic development environment"
-            echo "Run 'task' to see the available commands."
-            echo ""
-          '';
         };
+      });
 
-        # Add apps for easy running
-        apps.default = {
-          type = "app";
-          program = "${self.packages.${system}.cedarlogic}/bin/CedarLogic";
-        };
-      }
-    );
+      formatter = forAll (pkgs: pkgs.nixfmt);
+    };
 }
-

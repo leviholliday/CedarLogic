@@ -3,7 +3,7 @@
 ## Version numbers
 
 The version lives in one place: `project(CedarLogic VERSION x.y.z)` at the top
-of `CMakeLists.txt` (also mirror it in `flake.nix`). It flows into the title bar,
+of `CMakeLists.txt`. It flows into the title bar,
 the About window, and the app bundle.
 
 This version started at **4.0.0**, a major version above upstream's 3.x, so

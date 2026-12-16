@@ -1,12 +1,9 @@
 name: Nix
 
-# The flake is the one target that does not consume the CI Skia dist: a Nix
-# build is sandboxed with no network, so it re-cuts nixpkgs' skia-aseprite (the
-# same aseprite-m124 ref the dist pins) with this app's feature set. That
-# override is a binary-cache miss, so the job builds Skia from source and takes
-# the better part of an hour -- too slow to hang off every push, and the flake
-# changes rarely enough that it doesn't need to. This runs when the flake or the
-# Skia setup changes, on demand, and weekly to catch nixpkgs moving underneath.
+# Builds the flake: the native GTK app in linux/ (Cairo, no Skia), the same app
+# the AppImage and .deb ship, and checks the binary starts and says its version.
+# It runs when the flake or the Linux build changes, on demand, and weekly to
+# catch nixpkgs moving underneath.
 
 on:
   push:
@@ -15,13 +12,14 @@ on:
     paths:
       - 'flake.nix'
       - 'flake.lock'
-      - 'cmake/module/SetupSkia.cmake'
+      - 'linux/CMakeLists.txt'
       - '.github/workflows/nix.yml'
   pull_request:
     paths:
       - 'flake.nix'
       - 'flake.lock'
-      - 'cmake/module/SetupSkia.cmake'
+      - 'linux/CMakeLists.txt'
+      - '.github/workflows/nix.yml'
   schedule:
     - cron: '0 6 * * 1'   # Mondays, 06:00 UTC
   workflow_dispatch:
@@ -37,7 +35,7 @@ jobs:
   build:
     name: nix build
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -45,5 +43,18 @@ jobs:
         with:
           extra_nix_config: "experimental-features = nix-command flakes"
 
+      - name: Check the flake
+        run: nix flake check --print-build-logs --no-build
+
       - name: Build the flake
         run: nix build .# --print-build-logs
+
+      - name: Run the binary
+        run: |
+          ls -l result/bin
+          out=$(./result/bin/cedarlogic --version)
+          echo "$out"
+          want=$(sed -n 's/^project(CedarLogicNative VERSION \([0-9.]*\) .*/\1/p' linux/CMakeLists.txt)
+          case "$out" in *"$want"*) ;; *) echo "expected version $want"; exit 1 ;; esac
+          test -f result/share/CedarLogic/cl_gatedefs.xml
+          test -f result/share/applications/cedarlogic.desktop
