@@ -162,6 +162,12 @@ struct RenderStyle {
 		if (s == Signal::Low && !ownSignal(s)) return darkMode ? Color(0.32f, 0.32f, 0.34f, 1) : Color(0.0f, 0.0f, 0.0f);
 		return signal(s);
 	}
+	// A switch's button: High's colour when it's on, and black when it's off
+	// (as it is on every canvas) unless Low has a colour of its own.
+	Color switchFill(float on) const {
+		const Color* c = ownSignal(on > 0 ? Signal::High : Signal::Low);
+		return c ? *c : Color(on, 0.0f, 0.0f, 1.0f);
+	}
 	Color lowFloor() const { return darkMode ? Color(0.35f, 0.35f, 0.35f) : Color(0.0f, 0.0f, 0.0f); }
 
 	Color simOn() const {

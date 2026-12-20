@@ -36,7 +36,7 @@ bool bareKey(guint state) {
 void setCursor(GtkWidget* w, const char* name) {
 	GdkWindow* gw = gtk_widget_get_window(w);
 	if (gw == nullptr) return;
-	GdkCursor* c = name ? gdk_cursownRnew_from_name(gdk_window_get_display(gw), name) : nullptr;
+	GdkCursor* c = name ? gdk_cursor_new_from_name(gdk_window_get_display(gw), name) : nullptr;
 	gdk_window_set_cursor(gw, c);
 	if (c) g_object_unref(c);
 }
@@ -364,9 +364,9 @@ void Canvas::drawOpeningCard(cairo_t* cr, float w, float h, double t) {
 		cairo_rotate(cr, 18 * G_PI / 180);
 		cairo_translate(cr, -(bx + 45), -(card.top + card.bottom) / 2);
 		cairo_pattern_t* g = cairo_pattern_create_linear(bx, 0, bx + 90, 0);
-		cairo_pattern_add_colownRstop_rgba(g, 0, 1, 1, 1, 0);
-		cairo_pattern_add_colownRstop_rgba(g, 0.5, 1, 1, 1, dark ? 0.12 : 0.35);
-		cairo_pattern_add_colownRstop_rgba(g, 1, 1, 1, 1, 0);
+		cairo_pattern_add_color_stop_rgba(g, 0, 1, 1, 1, 0);
+		cairo_pattern_add_color_stop_rgba(g, 0.5, 1, 1, 1, dark ? 0.12 : 0.35);
+		cairo_pattern_add_color_stop_rgba(g, 1, 1, 1, 1, 0);
 		cairo_rectangle(cr, bx, card.top - ch / 2, 90, ch * 2);
 		cairo_set_source(cr, g);
 		cairo_fill(cr);
@@ -383,6 +383,9 @@ void Canvas::drawOpeningCard(cairo_t* cr, float w, float h, double t) {
 // for every switch and light, and Done.
 void Canvas::drawSimBar(cairo_t* cr, float w, float h) {
 	const Color on = colorF(0.28f, 0.93f, 1.0f), ink = colorF(0.86f, 0.93f, 1.0f);
+	// A switch or light that's on: High's colour, when it's one of yours.
+	double ownR = 0, ownG = 0, ownB = 0;
+	const Color high = cl_signal_color(CL_SIGNAL_HIGH, true, &ownR, &ownG, &ownB) ? colorF((float)ownR, (float)ownG, (float)ownB) : on;
 	const Color dim = colorF(0.48f, 0.58f, 0.68f), live = colorF(0.36f, 1.0f, 0.62f);
 	const Color amber = colorF(1.0f, 0.72f, 0.25f);
 	const float barW = std::min(1040.0f, w - 28), barH = 52;
@@ -466,8 +469,8 @@ void Canvas::drawSimBar(cairo_t* cr, float w, float h) {
 		x += 22;
 		for (size_t i = 0; i < std::min(cap, list.size()); i++) {
 			const RectF c = rectF(x, cy - 5, x + 10, cy + 5);
-			if (list[i].lit) fillRound(cr, rectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(on, 0.16f));
-			fillRound(cr, c, 3, list[i].lit ? on : colorF(1, 1, 1, 0.10f));
+			if (list[i].lit) fillRound(cr, rectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(high, 0.16f));
+			fillRound(cr, c, 3, list[i].lit ? high : colorF(1, 1, 1, 0.10f));
 			x += 15;
 		}
 		x += 14;
@@ -1509,7 +1512,7 @@ bool Canvas::onKeyPress(GdkEventKey* e) {
 	// Shift+1...9, 0: that palette category (the tenth is 0).
 	if (shift) {
 		guint plain = 0;
-		GdkKeymap* keymap = gdk_keymap_get_fownRdisplay(gtk_widget_get_display(area));
+		GdkKeymap* keymap = gdk_keymap_get_for_display(gtk_widget_get_display(area));
 		if (gdk_keymap_translate_keyboard_state(keymap, e->hardware_keycode, (GdkModifierType)0, e->group,
 		                                        &plain, nullptr, nullptr, nullptr) &&
 		    plain >= GDK_KEY_0 && plain <= GDK_KEY_9) {
@@ -1668,7 +1671,7 @@ bool Canvas::inkPress(GdkEventButton* e) {
 		const int r = cl_ink_begin(doc, p, ink::engineTool(), ink::color().c_str(), ink::width(), upp);
 		if (r != CL_INK_OK) {
 			win->note(r == CL_INK_FULL ? ink::kFullNote : ink::kReadOnlyNote);
-			gtk_widget_errownRbell(area);
+			gtk_widget_error_bell(area);
 			return TRUE;
 		}
 		inkErasing = false;
@@ -1747,7 +1750,7 @@ void Canvas::inkHover(double vx, double vy) {
 }
 
 bool Canvas::inkKey(GdkEventKey* e) {
-	const guint mods = e->state & gtk_acceleratownRget_default_mod_mask();
+	const guint mods = e->state & gtk_accelerator_get_default_mod_mask();
 	if (e->keyval == GDK_KEY_Escape && mods == 0) {
 		if (drag == Drag::Ink) {
 			endInkStroke(false);

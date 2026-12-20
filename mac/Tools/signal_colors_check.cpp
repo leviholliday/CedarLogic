@@ -4,7 +4,7 @@
 // Draws into a recorder instead of a screen, so it runs the same everywhere:
 // - the classic colours are what they always were, light, dark and in
 //   Simulation View, with each Low wires choice;
-// - your own colours reach every wire, dot, light and display, in all three,
+// - your own colours reach every wire, dot, switch, light and display, in all three,
 //   and nothing else: outlines, labels and selections keep theirs, even when a
 //   colour of yours is the same as one of them;
 // - black and white, thumbnails and cl_document_draw_classic never use them;
@@ -56,8 +56,8 @@ struct Recorder : Scene {
 };
 
 bool same(const Color& a, const Color& b) {
-	auto near = [](float x, float y) { return std::fabs(x - y) < 0.0005f; };
-	return near(a.r, b.r) && near(a.g, b.g) && near(a.b, b.b) && near(a.a, b.a);
+	auto close = [](float x, float y) { return std::fabs(x - y) < 0.0005f; };
+	return close(a.r, b.r) && close(a.g, b.g) && close(a.b, b.b) && close(a.a, b.a);
 }
 Color hex(const char* h) {
 	const long v = std::strtol(h, nullptr, 16);
@@ -144,13 +144,13 @@ void wires(guiWire* w) {
 	      drewOnly(drawWire(w, { ONE }, classic), Color(1, 0, 0)), "printing, black and white, the small map and classic pictures don't use yours");
 }
 
-// Every gate of a page drawn twice: only lights' squares and displays' digits
+// Every gate of a page drawn twice: only switches' buttons, lights' squares and displays' digits
 // may differ with colours of yours, in every look.
 void gates(CLDocument* doc, const std::string& name) {
 	int changed = 0, wrong = 0;
 	for (int page = 0; page < cl_document_page_count(doc); page++)
 		for (auto& ge : *doc->page(page)->getGateList()) {
-			const bool shows = dynamic_cast<guiGateLED*>(ge.second) || dynamic_cast<guiGateREGISTER*>(ge.second);
+			const bool shows = dynamic_cast<guiGateTOGGLE*>(ge.second) || dynamic_cast<guiGateLED*>(ge.second) || dynamic_cast<guiGateREGISTER*>(ge.second);
 			for (int look = 0; look < 5; look++) {
 				RenderStyle s = look == 3 ? RenderStyle::print() : look == 4 ? RenderStyle::thumbnail(true) : RenderStyle::screen(look > 0);
 				s.simView = look == 2;
@@ -166,7 +166,7 @@ void gates(CLDocument* doc, const std::string& name) {
 				if (shows && look < 3) changed++; else wrong++;
 			}
 		}
-	check(wrong == 0, name + ": only lights and displays changed (" + std::to_string(changed) + " drawings did)");
+	check(wrong == 0, name + ": only switches, lights and displays changed (" + std::to_string(changed) + " drawings did)");
 }
 
 void bytes(const char* file) {

@@ -403,7 +403,7 @@ struct CLAppearanceSettings: View {
                 }
                 .labelsHidden().fixedSize().disabled(prefs.signalColor(Int(CL_SIGNAL_LOW)).own)
             }
-            Row("Wire colours", hint: "What each signal looks like on your screen: wires, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save, share or hand in don't carry them.") {
+            Row("Wire colours", hint: "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save, share or hand in don't carry them.") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(Array(Self.signalNames.enumerated()), id: \.offset) { i, name in

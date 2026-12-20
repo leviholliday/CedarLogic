@@ -565,7 +565,7 @@ GtkWidget* appearancePage() {
 		colors->show();
 	});
 	colors->lowHint = r.add("Low wires", colors->low, kLowWiresHint);
-	r.add("Wire colours", colors->box, "What each signal looks like on your screen: wires, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.");
+	r.add("Wire colours", colors->box, "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.");
 	colors->show();
 	r.add("", check("Show dots at wire bends", p.wireDots, [](bool on) { prefs().wireDots = on; apply(); }),
 	      "Marks every corner of a wire. Junctions where wires join always get a dot.");

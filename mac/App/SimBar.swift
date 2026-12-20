@@ -29,6 +29,8 @@ struct SimBar: View {
     private var crowded: Bool { predict.on && prefs.projector }
 
     private let on = Color(.sRGB, red: 0.28, green: 0.93, blue: 1.0)
+    /// A switch or light that's on: High's colour, when it's one of yours.
+    private var high: Color { let c = prefs.signalColor(Int(CL_SIGNAL_HIGH)); return c.own ? c.color : on }
     private let ink = Color(.sRGB, red: 0.86, green: 0.93, blue: 1.0)
     private let dim = Color(.sRGB, red: 0.48, green: 0.58, blue: 0.68)
     private let live = Color(.sRGB, red: 0.36, green: 1.0, blue: 0.62)
@@ -225,10 +227,10 @@ struct SimBar: View {
             ForEach(chips.indices, id: \.self) { i in
                 let lit = chips[i].lit && !hidden
                 RoundedRectangle(cornerRadius: 3 * k)
-                    .fill(lit ? on : Color.white.opacity(0.10))
+                    .fill(lit ? high : Color.white.opacity(0.10))
                     .frame(width: 10 * k, height: 10 * k)
                     .overlay { if hidden { Text("?").font(.system(size: 7 * k, weight: .bold)).foregroundStyle(dim) } }
-                    .background(RoundedRectangle(cornerRadius: 5 * k).fill(lit ? on.opacity(0.16) : .clear).padding(-3))
+                    .background(RoundedRectangle(cornerRadius: 5 * k).fill(lit ? high.opacity(0.16) : .clear).padding(-3))
             }
         }
     }

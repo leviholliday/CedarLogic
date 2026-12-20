@@ -756,7 +756,7 @@ void showPreferencesDialog(HWND parent) {
 	}));
 	signalField = signals;
 	FormField friendly = button("Colour-Blind Friendly", false);
-	friendly.tip = "What each signal looks like on your screen: wires, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.";
+	friendly.tip = "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.";
 	friendly.tipLines = 2;
 	const int friendlySet = f.add(friendly);
 	const int resetSignals = f.add(button("Reset to Defaults", true));

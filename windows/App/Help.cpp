@@ -150,7 +150,7 @@ const std::vector<Page>& pages() {
 		    p("**Simulation View (Ctrl+R)** is a dark, live presentation of the circuit: signals flow along the wires that are on, and the "
 		      "bar at the bottom shows every switch and light. Point at a wire and all of it lights up. Space pauses, Escape leaves."),
 		    p("To see what a wire carries, turn on **Show a wire's value when you rest on it** (Settings ▸ Canvas): rest the "
-		      "pointer on a wire and its value appears beside it, 1 in green and 0 in grey, a bus's bits and what they make, or "
+		      "pointer on a wire and its value appears beside it, 1 in green and 0 in grey (or in your own wire colours), a bus's bits and what they make, or "
 		      "floating, a conflict or unknown."),
 		    p("**Lock** (in the toolbar) stops edits, so a circuit can be shown and played with but not changed. Switches still work.") },
 		  false },

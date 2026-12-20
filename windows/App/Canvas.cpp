@@ -491,6 +491,9 @@ void Canvas::drawOpeningCard(ID2D1RenderTarget* rt, float w, float h, double t) 
 // every switch and light, and Done.
 void Canvas::drawSimBar(ID2D1RenderTarget* rt, float w, float h) {
 	const D2D1_COLOR_F on = D2D1::ColorF(0.28f, 0.93f, 1.0f), ink = D2D1::ColorF(0.86f, 0.93f, 1.0f);
+	// A switch or light that's on: High's colour, when it's one of yours.
+	double ownR = 0, ownG = 0, ownB = 0;
+	const D2D1_COLOR_F high = cl_signal_color(CL_SIGNAL_HIGH, true, &ownR, &ownG, &ownB) ? D2D1_COLOR_F(D2D1::ColorF((float)ownR, (float)ownG, (float)ownB)) : on;
 	const D2D1_COLOR_F dim = D2D1::ColorF(0.48f, 0.58f, 0.68f), live = D2D1::ColorF(0.36f, 1.0f, 0.62f);
 	const D2D1_COLOR_F amber = D2D1::ColorF(1.0f, 0.72f, 0.25f);
 	const float barW = std::min(1040.0f, w - 28), barH = 52;
@@ -583,8 +586,8 @@ void Canvas::drawSimBar(ID2D1RenderTarget* rt, float w, float h) {
 		x += 22;
 		for (size_t i = 0; i < std::min(cap, list.size()); i++) {
 			const D2D1_RECT_F c = D2D1::RectF(x, cy - 5, x + 10, cy + 5);
-			if (list[i].lit) fillRound(rt, D2D1::RectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(on, 0.16f));
-			fillRound(rt, c, 3, list[i].lit ? on : D2D1::ColorF(1, 1, 1, 0.10f));
+			if (list[i].lit) fillRound(rt, D2D1::RectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(high, 0.16f));
+			fillRound(rt, c, 3, list[i].lit ? high : D2D1::ColorF(1, 1, 1, 0.10f));
 			x += 15;
 		}
 		x += 14;

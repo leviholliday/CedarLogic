@@ -768,8 +768,9 @@ void guiGateTOGGLE::drawToScene(cl::render::Scene& scene,
 	const float x1 = renderInfo_clickBox.begin.x, y1 = renderInfo_clickBox.begin.y;
 	const float x2 = renderInfo_clickBox.end.x,   y2 = renderInfo_clickBox.end.y;
 	if (style.showLiveState) {
-		// Filled button: red when driving 1, black when driving 0 (as draw()).
-		const Color c((float)renderInfo_outputNum, 0.0f, 0.0f, 1.0f);
+		// Filled button: red when driving 1, black when driving 0 (as draw()),
+		// or the viewer's own colours for them.
+		const Color c = style.switchFill((float)renderInfo_outputNum);
 		scene.fillRect(Point(x1, y1), Point(x2, y2), c);
 	} else {
 		const Point box[] = {Point(x1, y1), Point(x2, y1),
