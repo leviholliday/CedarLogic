@@ -47,6 +47,10 @@ enum HelpText {
         for a in ShortcutAction.allCases where out.contains("{\(a.rawValue)}") {
             out = out.replacingOccurrences(of: "{\(a.rawValue)}", with: ShortcutStore.shared.combo(a)?.label ?? "(no shortcut)")
         }
+        // `{signal0}`..`{signal4}` (CL_SIGNAL_): what that signal's colour is called, as it's set now.
+        for i in 0..<Int(CL_SIGNAL_COUNT) where out.contains("{signal\(i)}") {
+            out = out.replacingOccurrences(of: "{signal\(i)}", with: String(cString: cl_signal_color_name(Int32(i))))
+        }
         return out
     }
 }
@@ -97,12 +101,14 @@ enum HelpBook {
                     .p("**Lock in Place** (the Edit menu, or right-click a part) keeps a part where it is, with a small lock on it: it can't be moved, rotated or deleted (closing its tab still removes it, and Undo brings it back), but wires to it still work, its settings still change and switches still flip. Teachers: lock the switches and lights, then share the circuit. **Unlock Part** takes the lock off one part, and **Unlock All Parts** in the Edit menu takes every lock off. This is different from **Lock the Circuit** in the Simulation menu, which stops all editing."),
                     .h("Wire colours"),
                     .keys([
-                        HelpPage.Key(keys: "Silver", what: "0 (grey on older looks, black on white)"),
-                        HelpPage.Key(keys: "Red", what: "1. A bus is redder the more of its bits are 1"),
-                        HelpPage.Key(keys: "Green", what: "Nothing driving it (high-Z), like a tri-state buffer that's off"),
-                        HelpPage.Key(keys: "Blue", what: "Unknown: the simulation can't tell yet"),
-                        HelpPage.Key(keys: "Cyan", what: "Conflict: two outputs fighting over one wire"),
+                        HelpPage.Key(keys: "{signal1}", what: "Low: 0 (black on a light canvas, unless you've chosen a colour)"),
+                        HelpPage.Key(keys: "{signal0}", what: "High: 1. A bus goes from Low's colour to this the more of its bits are 1"),
+                        HelpPage.Key(keys: "{signal2}", what: "Floating: nothing driving it (high-Z), like a tri-state buffer that's off"),
+                        HelpPage.Key(keys: "{signal3}", what: "Unknown: the simulation can't tell yet"),
+                        HelpPage.Key(keys: "{signal4}", what: "Conflict: two outputs fighting over one wire"),
                     ]),
+                    .p("Change any of them in Settings > Appearance > **Wire colours**, where there's a colour-blind-friendly set too. They're only how your copy of CedarLogic looks: your circuits don't carry them, so a classmate or teacher sees their own."),
+                    .p("Simulation View has colours of its own (bright cyan for 1, dim for 0, amber for floating or unknown, pink for a conflict) until you pick yours. **Export as Image** uses yours in Match Window; Light, Black & White and printing never do."),
                  ]),
         HelpPage(id: "editing", title: "Selecting and Editing", icon: "cursorarrow.rays",
                  line: "Move, copy, rotate and delete.",
@@ -213,7 +219,7 @@ enum HelpBook {
         HelpPage(id: "settings", title: "Settings", icon: "gearshape",
                  line: "Make it yours (⌘,).",
                  blocks: [
-                    .p("**General**: your name for exports, how circuits open, what new circuits start from, quitting, the status bar and updates. **Appearance**: theme, the app's colour (CedarLogic green, or another), tabs, the grid, wires and the palette. **Canvas**: what scrolling does, right-click, duplicating and Tidy Up. **Toolbar**: its style and which tools it shows. **Shortcuts**: change any shortcut. **Privacy**: anonymous crash reports and usage stats, both off unless you turn them on, what's sent, and deleting it."),
+                    .p("**General**: your name for exports, how circuits open, what new circuits start from, quitting, the status bar and updates. **Appearance**: theme, the app's colour (CedarLogic green, or another), tabs, the grid, wires and their colours, and the palette. **Canvas**: what scrolling does, right-click, duplicating and Tidy Up. **Toolbar**: its style and which tools it shows. **Shortcuts**: change any shortcut. **Privacy**: anonymous crash reports and usage stats, both off unless you turn them on, what's sent, and deleting it."),
                     .p("**{darkMode}** switches between light and dark any time."),
                  ]),
     ]

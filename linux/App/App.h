@@ -36,6 +36,9 @@ struct Prefs {
 	bool wireDots = true;         // dots at every bend (else only where wires join)
 	double wireDotSize = 0.18;
 	int lowWire = 0;              // low wires on the dark canvas: silver, slate, white, classic
+	// Your own colours for signals (cl_set_signal_colors' string; "" is all
+	// defaults). On this computer only: never in a circuit or a report.
+	std::string wireColors;
 	int mouseWheel = 0;           // what a plain wheel does: 0 zooms, 1 moves around
 	int touchpadScroll = 1;       // what a touchpad's two-finger scroll does
 	bool reverseWheel = false;

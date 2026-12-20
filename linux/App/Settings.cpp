@@ -220,6 +220,77 @@ private:
 	anim::HoverFade fade;
 };
 
+// ---- Wire colours: one of the desktop's colour buttons for each signal ---------------
+
+const char* const kLowWiresHint =
+	"The colour of wires carrying a 0 on the dark background, so they stand apart from the grid. Light mode keeps black.";
+const char* const kLowWiresOwnHint = "Not used now: Low has a colour of its own below.";
+
+struct WireColors {
+	GtkWidget* pick[CL_SIGNAL_COUNT] = {};
+	GtkWidget *box = nullptr, *set = nullptr, *reset = nullptr, *low = nullptr, *lowHint = nullptr;
+
+	WireColors() {
+		static const char* names[] = { "High (1)", "Low (0)", "Floating (Z)", "Unknown (X)", "Conflict (!)" };
+		box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+		GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+		for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
+			GtkWidget* one = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+			pick[i] = gtk_color_button_new();
+			gtk_color_button_set_title(GTK_COLOR_BUTTON(pick[i]), (std::string("Colour for ") + names[i]).c_str());
+			gtk_color_chooser_set_use_alpha(GTK_COLOR_CHOOSER(pick[i]), FALSE);
+			gtk_widget_set_halign(pick[i], GTK_ALIGN_CENTER);
+			if (AtkObject* a = gtk_widget_get_accessible(pick[i])) atk_object_set_name(a, names[i]);
+			on(pick[i], "color-set", [this, i] {
+				GdkRGBA c;
+				gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(pick[i]), &c);
+				char spec[64];
+				cl_signal_colors_with(prefs().wireColors.c_str(), i, c.red, c.green, c.blue, spec, sizeof spec);
+				change(spec);
+			});
+			GtkWidget* name = gtk_label_new(names[i]);
+			gtk_style_context_add_class(gtk_widget_get_style_context(name), "hint");
+			gtk_box_pack_start(GTK_BOX(one), pick[i], FALSE, FALSE, 0);
+			gtk_box_pack_start(GTK_BOX(one), name, FALSE, FALSE, 0);
+			gtk_box_pack_start(GTK_BOX(row), one, FALSE, FALSE, 0);
+		}
+		gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
+		GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+		set = button("Colour-Blind Friendly", [this] { change(cl_signal_colors_colorblind()); });
+		gtk_widget_set_tooltip_text(set, "Five colours that stay apart with any kind of colour blindness, on a light or a dark canvas");
+		reset = button("Reset to Defaults", [this] { change(""); });
+		gtk_box_pack_start(GTK_BOX(buttons), set, FALSE, FALSE, 0);
+		gtk_box_pack_start(GTK_BOX(buttons), reset, FALSE, FALSE, 0);
+		gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
+		// Low's default is another colour in the other theme.
+		g_signal_connect(box, "style-updated", CL_CALLBACK(+[](GtkWidget*, gpointer p) { static_cast<WireColors*>(p)->show(); }), this);
+		g_signal_connect(box, "destroy", CL_CALLBACK(+[](GtkWidget*, gpointer p) { delete static_cast<WireColors*>(p); }), this);
+	}
+
+	void change(const std::string& spec) {
+		prefs().wireColors = spec;
+		apply();
+		show();
+	}
+
+	// The colours as the canvas draws them now.
+	void show() {
+		for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
+			double r = 0, g = 0, b = 0;
+			const bool own = cl_signal_color(i, prefs().dark, &r, &g, &b);
+			GdkRGBA is, c;
+			c.red = r; c.green = g; c.blue = b; c.alpha = 1;
+			gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(pick[i]), &is);
+			if (!gdk_rgba_equal(&is, &c)) gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(pick[i]), &c);
+			if (i != CL_SIGNAL_LOW) continue;
+			if (low) gtk_widget_set_sensitive(low, !own);
+			if (lowHint) gtk_label_set_text(GTK_LABEL(lowHint), own ? kLowWiresOwnHint : kLowWiresHint);
+		}
+		gtk_widget_set_sensitive(set, prefs().wireColors != cl_signal_colors_colorblind());
+		gtk_widget_set_sensitive(reset, !prefs().wireColors.empty());
+	}
+};
+
 // ---- A toolbar style, as a picture -------------------------------------------------
 
 class StylePicture : public Drawn {
@@ -476,7 +547,7 @@ GtkWidget* appearancePage() {
 		applyTheme();
 	}), "Which theme the app opens in. The View menu and Ctrl+Shift+D switch it any time.");
 	r.add("App colour", owned(new Swatches()),
-	      "Selections, highlights and buttons. CedarLogic is the icon's green. Wire colours that show signal state never change.");
+	      "Selections, highlights and buttons. CedarLogic is the icon's green. Wires have colours of their own, under Wire colours below.");
 	r.add("Tabs", combo({ "Modern", "Classic" }, p.classicTabs ? 1 : 0, [](int i) { prefs().classicTabs = i == 1; apply(); }),
 	      "Modern tabs drag to reorder or to split the view, and rename with a double-click. Classic are plain segments.");
 	r.add("Canvas", check("Show the grid", p.showGrid, [](bool on) { prefs().showGrid = on; apply(); }),
@@ -487,8 +558,15 @@ GtkWidget* appearancePage() {
 	      "Makes distances easy to judge at a glance.");
 	r.add("Wire thickness", combo({ "Thin", "Normal", "Thick" }, p.wireThickness, [](int i) { prefs().wireThickness = i; apply(); }),
 	      "On screen only. Printouts always use the standard weight.");
-	r.add("Low wires", combo({ "Silver", "Slate blue", "Soft white", "Classic grey" }, p.lowWire, [](int i) { prefs().lowWire = i; apply(); }),
-	      "The colour of wires carrying a 0 on the dark background, so they stand apart from the grid. Light mode keeps black.");
+	WireColors* colors = new WireColors();   // (goes with its widget)
+	colors->low = combo({ "Silver", "Slate blue", "Soft white", "Classic grey" }, p.lowWire, [colors](int i) {
+		prefs().lowWire = i;
+		apply();
+		colors->show();
+	});
+	colors->lowHint = r.add("Low wires", colors->low, kLowWiresHint);
+	r.add("Wire colours", colors->box, "What each signal looks like on your screen: wires, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.");
+	colors->show();
 	r.add("", check("Show dots at wire bends", p.wireDots, [](bool on) { prefs().wireDots = on; apply(); }),
 	      "Marks every corner of a wire. Junctions where wires join always get a dot.");
 	r.add("Wire dot size", slider(0.08, 0.4, 0.01, p.wireDotSize, "%.2f", [](double v) { prefs().wireDotSize = v; apply(); }),

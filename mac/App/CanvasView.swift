@@ -241,7 +241,10 @@ final class CircuitCanvasNSView: NSView {
     func drawWireTag(_ ctx: CGContext) {
         guard let at = wireTagAt, let t = wireTagText() else { return }
         let tag = (text: t.text, state: t.state, at: at)
-        let color: NSColor = switch tag.state {
+        // Your own colour for that signal (Settings > Appearance > Wire colours) takes its place.
+        var own = (r: 0.0, g: 0.0, b: 0.0), darkText = false
+        let isOwn = tag.state.asciiValue.map { cl_signal_tag_color(CChar($0), &own.r, &own.g, &own.b, &darkText) } ?? false
+        let usual: NSColor = switch tag.state {
         case "1": NSColor(srgbRed: 0.13, green: 0.68, blue: 0.3, alpha: 1)
         case "0": NSColor(white: 0.42, alpha: 1)
         case "Z": NSColor.systemBlue
@@ -249,8 +252,9 @@ final class CircuitCanvasNSView: NSView {
         case "X": NSColor.systemOrange
         default: NSColor(white: 0.25, alpha: 1)
         }
+        let color = isOwn ? NSColor(srgbRed: own.r, green: own.g, blue: own.b, alpha: 1) : usual
         let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
-        let str = NSAttributedString(string: tag.text, attributes: [.font: font, .foregroundColor: NSColor.white])
+        let str = NSAttributedString(string: tag.text, attributes: [.font: font, .foregroundColor: darkText ? NSColor.black : NSColor.white])
         let sz = str.size()
         var r = CGRect(x: tag.at.x + 14, y: tag.at.y - 30, width: sz.width + 14, height: sz.height + 6)
         if r.maxX > bounds.maxX - 4 { r.origin.x = tag.at.x - 14 - r.width }

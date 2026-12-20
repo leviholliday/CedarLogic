@@ -36,7 +36,7 @@ bool bareKey(guint state) {
 void setCursor(GtkWidget* w, const char* name) {
 	GdkWindow* gw = gtk_widget_get_window(w);
 	if (gw == nullptr) return;
-	GdkCursor* c = name ? gdk_cursor_new_from_name(gdk_window_get_display(gw), name) : nullptr;
+	GdkCursor* c = name ? gdk_cursownRnew_from_name(gdk_window_get_display(gw), name) : nullptr;
 	gdk_window_set_cursor(gw, c);
 	if (c) g_object_unref(c);
 }
@@ -364,9 +364,9 @@ void Canvas::drawOpeningCard(cairo_t* cr, float w, float h, double t) {
 		cairo_rotate(cr, 18 * G_PI / 180);
 		cairo_translate(cr, -(bx + 45), -(card.top + card.bottom) / 2);
 		cairo_pattern_t* g = cairo_pattern_create_linear(bx, 0, bx + 90, 0);
-		cairo_pattern_add_color_stop_rgba(g, 0, 1, 1, 1, 0);
-		cairo_pattern_add_color_stop_rgba(g, 0.5, 1, 1, 1, dark ? 0.12 : 0.35);
-		cairo_pattern_add_color_stop_rgba(g, 1, 1, 1, 1, 0);
+		cairo_pattern_add_colownRstop_rgba(g, 0, 1, 1, 1, 0);
+		cairo_pattern_add_colownRstop_rgba(g, 0.5, 1, 1, 1, dark ? 0.12 : 0.35);
+		cairo_pattern_add_colownRstop_rgba(g, 1, 1, 1, 1, 0);
 		cairo_rectangle(cr, bx, card.top - ch / 2, 90, ch * 2);
 		cairo_set_source(cr, g);
 		cairo_fill(cr);
@@ -985,6 +985,10 @@ void Canvas::drawWireTag(cairo_t* cr, float w, float h) {
 	if (!tagShown || !wireTagText(text, state)) return;
 	Color c = state == '1' ? colorF(0.13f, 0.68f, 0.3f) : state == '0' ? colorF(0.42f, 0.42f, 0.42f) : state == 'Z' ? colorF(0.2f, 0.47f, 0.96f)
 	        : state == '!' ? colorF(0.92f, 0.26f, 0.24f) : state == 'X' ? colorF(0.96f, 0.58f, 0.13f) : colorF(0.25f, 0.25f, 0.25f);
+	// Your own colour for that signal (Settings > Appearance > Wire colours) takes its place.
+	double ownR = 0, ownG = 0, ownB = 0;
+	bool darkText = false;
+	if (cl_signal_tag_color(state, &ownR, &ownG, &ownB, &darkText)) c = colorF((float)ownR, (float)ownG, (float)ownB);
 	const float tw = faceWidth(text, "Monospace", 12, true);
 	RectF r = rectF((float)lastX + 14, (float)lastY - 30, (float)lastX + 14 + tw + 14, (float)lastY - 30 + 20);
 	if (r.right > w - 4) { const float rw = r.right - r.left; r.left = (float)lastX - 14 - rw; r.right = r.left + rw; }
@@ -992,7 +996,7 @@ void Canvas::drawWireTag(cairo_t* cr, float w, float h) {
 	(void)h;
 	fillRound(cr, rectF(r.left, r.top + 1, r.right, r.bottom + 2), 10, colorF(0, 0, 0, 0.25f));
 	fillRound(cr, r, 10, c);
-	drawFace(cr, text, r.left + 7, r.top + 2, "Monospace", 12, colorF(1, 1, 1), true);
+	drawFace(cr, text, r.left + 7, r.top + 2, "Monospace", 12, darkText ? colorF(0, 0, 0) : colorF(1, 1, 1), true);
 }
 
 // ---- Camera --------------------------------------------------------------------
@@ -1505,7 +1509,7 @@ bool Canvas::onKeyPress(GdkEventKey* e) {
 	// Shift+1...9, 0: that palette category (the tenth is 0).
 	if (shift) {
 		guint plain = 0;
-		GdkKeymap* keymap = gdk_keymap_get_for_display(gtk_widget_get_display(area));
+		GdkKeymap* keymap = gdk_keymap_get_fownRdisplay(gtk_widget_get_display(area));
 		if (gdk_keymap_translate_keyboard_state(keymap, e->hardware_keycode, (GdkModifierType)0, e->group,
 		                                        &plain, nullptr, nullptr, nullptr) &&
 		    plain >= GDK_KEY_0 && plain <= GDK_KEY_9) {
@@ -1664,7 +1668,7 @@ bool Canvas::inkPress(GdkEventButton* e) {
 		const int r = cl_ink_begin(doc, p, ink::engineTool(), ink::color().c_str(), ink::width(), upp);
 		if (r != CL_INK_OK) {
 			win->note(r == CL_INK_FULL ? ink::kFullNote : ink::kReadOnlyNote);
-			gtk_widget_error_bell(area);
+			gtk_widget_errownRbell(area);
 			return TRUE;
 		}
 		inkErasing = false;
@@ -1743,7 +1747,7 @@ void Canvas::inkHover(double vx, double vy) {
 }
 
 bool Canvas::inkKey(GdkEventKey* e) {
-	const guint mods = e->state & gtk_accelerator_get_default_mod_mask();
+	const guint mods = e->state & gtk_acceleratownRget_default_mod_mask();
 	if (e->keyval == GDK_KEY_Escape && mods == 0) {
 		if (drag == Drag::Ink) {
 			endInkStroke(false);

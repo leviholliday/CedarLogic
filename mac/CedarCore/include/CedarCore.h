@@ -536,8 +536,14 @@ const char *cl_signal_colors_colorblind(void);
 // What a state is drawn in on the light or dark canvas now; true when it's
 // one of their own.
 bool cl_signal_color(int state, bool dark, double *r, double *g, double *b);
-// A plain name for a colour ("Orange", "Dark grey"), for Help.
+// A plain name for a colour ("Orange", "Dark grey"), and the one Help calls a
+// state by: the default's, or the name of their own colour for it.
 const char *cl_color_name(double r, double g, double b);
+const char *cl_signal_color_name(int state);
+// The chip with a wire's value beside the pointer, for '1', '0', 'Z', 'X' or
+// '!': true and the colour when that state has one of their own (else the
+// app's usual chip), and whether dark text reads better on it than white.
+bool cl_signal_tag_color(char value, double *r, double *g, double *b, bool *darkText);
 // cl_document_draw_ex in the classic colours whatever the preference says:
 // for pictures that leave the app in a fixed look (Export's Light).
 void cl_document_draw_classic(CLDocument *doc, int page, CLContext ctx, double backingScale,

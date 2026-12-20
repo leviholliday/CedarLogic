@@ -110,8 +110,28 @@ const char* cl_color_name(double r, double g, double b) {
 	h = std::fmod(h * 60 + 360, 360);
 	if ((h >= 330 || h < 15) && light > 0.7) return "Pink";
 	if (h >= 15 && h < 48 && light < 0.36) return "Brown";
+	if (h >= 240 && h < 300 && light > 0.6) return "Lavender";
 	return h < 15 ? "Red" : h < 42 ? "Orange" : h < 68 ? "Yellow" : h < 165 ? "Green" : h < 188 ? "Cyan" : h < 255 ? "Blue"
-	     : h < 285 ? "Purple" : h < 330 ? "Magenta" : "Red";
+	     : h < 300 ? "Purple" : h < 330 ? "Magenta" : "Red";
+}
+
+const char* cl_signal_color_name(int state) {
+	double r, g, b;
+	if (cl_signal_color(state, true, &r, &g, &b)) return cl_color_name(r, g, b);
+	static const char* names[] = { "Red", "Silver", "Green", "Blue", "Cyan" };
+	return valid(state) ? names[state] : "";
+}
+
+bool cl_signal_tag_color(char value, double* r, double* g, double* b, bool* darkText) {
+	const char* at = value ? std::strchr("10ZX!", value) : nullptr;   // in CL_SIGNAL_ order
+	double x = 0, y = 0, z = 0;
+	if (at == nullptr || !cl_signal_color((int)(at - std::strchr("10ZX!", '1')), true, &x, &y, &z)) return false;
+	if (r) *r = x;
+	if (g) *g = y;
+	if (b) *b = z;
+	auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+	if (darkText) *darkText = 0.2126 * linear(x) + 0.7152 * linear(y) + 0.0722 * linear(z) > 0.3;
+	return true;
 }
 
 }  // extern "C"

@@ -66,6 +66,9 @@ final class Prefs: ObservableObject {
     @Published var wireDotSize: Double { didSet { d.set(wireDotSize, forKey: "cl.wireDotSize"); applyWireDots() } }
     /// The colour of low (0) wires on the dark canvas (LowWireColor).
     @Published var lowWire: Int { didSet { d.set(lowWire, forKey: "cl.lowWire"); applyWireDots() } }
+    /// Your own colours for signals (cl_set_signal_colors' string; "" is all
+    /// defaults). On this Mac only: never in a circuit, a share or a report.
+    @Published var wireColors: String { didSet { d.set(wireColors, forKey: "cl.wireColors"); applyWireDots() } }
     @Published var gateSize: Int { didSet { d.set(gateSize, forKey: "cl.gateSize") } }
     @Published var showStatus: Bool { didSet { d.set(showStatus, forKey: "cl.showStatus") } }
     @Published var toolbarStyle: ToolbarStyle { didSet { d.set(toolbarStyle.rawValue, forKey: "cl.toolbarStyle") } }
@@ -159,6 +162,7 @@ final class Prefs: ObservableObject {
         wireDotsAtBends = bool("cl.wireDots", true)
         wireDotSize = d.object(forKey: "cl.wireDotSize") == nil ? 0.18 : d.double(forKey: "cl.wireDotSize")
         lowWire = d.integer(forKey: "cl.lowWire")
+        wireColors = d.string(forKey: "cl.wireColors") ?? ""
         gateSize = int("cl.gateSize", 48)
         showStatus = bool("cl.showStatus", true)
         toolbarStyle = ToolbarStyle(rawValue: int("cl.toolbarStyle", 3)) ?? .classic
@@ -321,6 +325,22 @@ final class Prefs: ObservableObject {
         cl_set_wire_dots(wireDotsAtBends, wireDotSize)
         let c = LowWireColor(rawValue: lowWire) ?? .silver
         if let rgb = c.rgb { cl_set_low_wire_color(true, rgb.0, rgb.1, rgb.2) } else { cl_set_low_wire_color(false, 0, 0, 0) }
+        cl_set_signal_colors(wireColors)
+    }
+
+    /// A signal's colour as the canvas draws it now, and whether it's one of yours.
+    func signalColor(_ state: Int) -> (color: Color, own: Bool) {
+        var r = 0.0, g = 0.0, b = 0.0
+        let own = cl_signal_color(Int32(state), dark, &r, &g, &b)
+        return (Color(.sRGB, red: r, green: g, blue: b), own)
+    }
+
+    func setSignalColor(_ state: Int, _ color: Color) {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return }
+        var buf = [CChar](repeating: 0, count: 64)
+        cl_signal_colors_with(wireColors, Int32(state), c.redComponent, c.greenComponent, c.blueComponent, &buf, 64)
+        let next = String(cString: buf)
+        if next != wireColors { wireColors = next }
     }
 
     var themeShortcutLabel: String {
