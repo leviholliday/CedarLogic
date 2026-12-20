@@ -51,6 +51,28 @@ struct TitleBlock {
 		: enabled(false), sheetNumber(1), sheetCount(1) {}
 };
 
+// A signal's state, for the colours it's drawn in.
+enum class Signal { High, Low, HiZ, Unknown, Conflict };
+const int kSignalCount = 5;
+
+// The viewer's own colours for signals, over the classic ones: a preference of
+// theirs, never part of a circuit. A state left alone is drawn as it always
+// was. One of their own is the same on every live canvas: light, dark and
+// Simulation View.
+struct SignalColors {
+	bool own[kSignalCount] = { false, false, false, false, false };
+	Color color[kSignalCount];
+	// The Low wires choice: on the dark canvas, wires at 0 in this colour in
+	// place of the classic grey, which sits close to the grid. Only while Low
+	// isn't one of their own.
+	bool lowOnDark = false;
+	Color lowDark;
+};
+
+// The ones live styles draw with. Nobody sets them in the wx app, the tests or
+// a file render, so those are always classic.
+inline SignalColors& signalColors() { static SignalColors c; return c; }
+
 struct RenderStyle {
 	bool showGrid;        // print: false
 	bool showSelection;   // print: false (no hover/selection overlays)
@@ -88,6 +110,8 @@ struct RenderStyle {
 		return false;
 	}
 	TitleBlock titleBlock;
+	// The viewer's signal colours (screen() sets them); null, the classic ones.
+	const SignalColors* signals = nullptr;
 
 	RenderStyle()
 		: showGrid(true), showSelection(true),
@@ -101,12 +125,79 @@ struct RenderStyle {
 	float projectorLabel() const   { return projector ? 1.3f : 1.0f; }
 	float projectorLight() const   { return projector ? 1.3f : 1.0f; }
 
-	Color simOn() const    { return Color(0.28f, 0.93f, 1.00f, 1); }
+	// The viewer's own colour for a state, or null.
+	const Color* ownSignal(Signal s) const {
+		return signals && signals->own[(int)s] ? &signals->color[(int)s] : nullptr;
+	}
+
+	// A wire in this state, and a light (but for Low, below) on the canvas.
+	Color signal(Signal s) const {
+		if (const Color* c = ownSignal(s)) return *c;
+		switch (s) {
+			case Signal::High:     return Color(1.0f, 0.0f, 0.0f);
+			case Signal::HiZ:      return Color(0.0f, 0.78f, 0.0f);
+			case Signal::Unknown:  return Color(0.3f, 0.3f, 1.0f);
+			case Signal::Conflict: return Color(0.0f, 1.0f, 1.0f);
+			case Signal::Low:      break;
+		}
+		if (darkMode && signals && signals->lowOnDark) return signals->lowDark;
+		return lowFloor();
+	}
+	// A wire with no problems: `high` is how much of a bus is 1 (a plain wire
+	// is 0 or 1), from Low's colour to High's.
+	Color wireLevel(float high) const {
+		const bool ownLow = ownSignal(Signal::Low) != nullptr;
+		// Black at 0 vanishes against a dark canvas, so the classic Low is a
+		// grey there that fades out as the bus climbs to High; the Low wires
+		// choice is for 0 (and a level too close to the grey to tell).
+		if (high <= 0.0f || (!ownLow && darkMode && signals && signals->lowOnDark && high * 0.65f < 0.004f))
+			return signal(Signal::Low);
+		const Color lo = ownLow ? signal(Signal::Low) : lowFloor(), hi = signal(Signal::High);
+		auto mix = [high](float a, float b) { return a * (1.0f - high) + b * high; };
+		return Color(mix(lo.r, hi.r), mix(lo.g, hi.g), mix(lo.b, hi.b));
+	}
+	// A light's square (and the same states for a display's digits): off is
+	// the theme's own dim foreground.
+	Color lightSignal(Signal s) const {
+		if (s == Signal::Low && !ownSignal(s)) return darkMode ? Color(0.32f, 0.32f, 0.34f, 1) : Color(0.0f, 0.0f, 0.0f);
+		return signal(s);
+	}
+	Color lowFloor() const { return darkMode ? Color(0.35f, 0.35f, 0.35f) : Color(0.0f, 0.0f, 0.0f); }
+
+	Color simOn() const {
+		const Color* c = ownSignal(Signal::High);
+		return c ? *c : Color(0.28f, 0.93f, 1.00f, 1);
+	}
+	// A lit light, near-white (its bloom is an overlay), and one that's off.
+	Color simLightOn() const {
+		const Color* c = ownSignal(Signal::High);
+		return c ? *c : Color(0.80f, 0.98f, 1.0f);
+	}
+	Color simLightOff() const {
+		const Color* c = ownSignal(Signal::Low);
+		return c ? *c : Color(0.08f, 0.11f, 0.14f);
+	}
+	// The bright middle of the dashes that march along a lit wire.
+	Color simFlow(float alpha) const {
+		const Color* c = ownSignal(Signal::High);
+		if (!c) return Color(0.88f, 1.0f, 1.0f, alpha);
+		auto lift = [](float v) { return v + (1.0f - v) * 0.83f; };
+		return Color(lift(c->r), lift(c->g), lift(c->b), alpha);
+	}
 	// Projector mode lifts the off colour: a projector washes dark slate out
 	// to nothing.
-	Color simOff() const   { return projector ? Color(0.42f, 0.50f, 0.58f, 1) : Color(0.20f, 0.26f, 0.32f, 1); }
-	Color simWarn() const  { return Color(1.00f, 0.70f, 0.22f, 1); }   // unknown / hi-Z
-	Color simError() const { return Color(1.00f, 0.25f, 0.75f, 1); }   // conflict
+	Color simOff() const {
+		if (const Color* c = ownSignal(Signal::Low)) return *c;
+		return projector ? Color(0.42f, 0.50f, 0.58f, 1) : Color(0.20f, 0.26f, 0.32f, 1);
+	}
+	Color simWarn(Signal s) const {   // Unknown or HiZ
+		const Color* c = ownSignal(s);
+		return c ? *c : Color(1.00f, 0.70f, 0.22f, 1);
+	}
+	Color simError() const {   // conflict
+		const Color* c = ownSignal(Signal::Conflict);
+		return c ? *c : Color(1.00f, 0.25f, 0.75f, 1);
+	}
 
 	// Paint for a wire of the given state. On screen, color by state and widen
 	// buses; on paper, always solid black with weight carrying the bus/net
@@ -197,6 +288,7 @@ struct RenderStyle {
 	static RenderStyle screen(bool dark = false) {
 		RenderStyle s;  // other defaults are the screen style
 		s.darkMode = dark;
+		s.signals = &signalColors();
 		return s;
 	}
 

@@ -26,11 +26,6 @@ public:
 	void arc(render::Point, float, float, float, const render::Stroke&) override {}
 	void fillRect(render::Point, render::Point, const render::Color&) override {}
 	void text(render::Point, const char*, float, const render::Color&) override {}
-
-	// What the platform scenes offer beyond Scene (see CGScene.h).
-	static inline bool remapLowWire = false;
-	static inline render::Color lowWire;
-	bool wiresPhase = false;
 };
 
 }  // namespace headless

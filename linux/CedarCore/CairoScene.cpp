@@ -221,17 +221,6 @@ void CairoScene::popTransform() {
 	if (!stack.empty()) stack.pop_back();
 }
 
-bool CairoScene::remapLowWire = false;
-render::Color CairoScene::lowWire(0.62f, 0.67f, 0.76f, 1);
-
-render::Color CairoScene::mapped(const render::Color& c) const {
-	if (!wiresPhase || !remapLowWire) return c;
-	const float g = 0.35f, e = 0.004f;
-	if (std::fabs(c.r - g) < e && std::fabs(c.g - g) < e && std::fabs(c.b - g) < e)
-		return render::Color(lowWire.r, lowWire.g, lowWire.b, c.a);
-	return c;
-}
-
 void CairoScene::moveTo(const cairo_matrix_t& m, const render::Point& p) {
 	double x = p.x, y = p.y;
 	cairo_matrix_transform_point(&m, &x, &y);
@@ -255,7 +244,7 @@ void CairoScene::addCircle(const cairo_matrix_t& m, render::Point center, float 
 }
 
 void CairoScene::stroke(const render::Stroke& s0) {
-	const render::Color c = mapped(s0.color);
+	const render::Color& c = s0.color;
 	cairo_save(ctx);
 	// Device pixels, like the wx app; zero is a hairline, as in Skia.
 	cairo_set_line_width(ctx, s0.width > 0 ? s0.width : 1.0);
@@ -271,8 +260,7 @@ void CairoScene::stroke(const render::Stroke& s0) {
 	cairo_restore(ctx);
 }
 
-void CairoScene::fill(const render::Color& c0) {
-	const render::Color c = mapped(c0);
+void CairoScene::fill(const render::Color& c) {
 	cairo_save(ctx);
 	cairo_set_source_rgba(ctx, c.r, c.g, c.b, c.a);
 	cairo_fill(ctx);
@@ -402,13 +390,12 @@ void CairoScene::text(render::Point origin, const char* utf8, float pixelHeight,
 	// CEDARLOGIC_GLYPH_TEXT=0 fills the outlines, as before.
 	static const bool cachedGlyphs = [] { const char* v = getenv("CEDARLOGIC_GLYPH_TEXT"); return !(v && strcmp(v, "0") == 0); }();
 	if (usable(full) && cachedGlyphs) {
-		const render::Color mc = mapped(c);
 		cairo_save(ctx);
 		cairo_transform(ctx, &full);
 		cairo_set_font_face(ctx, labelFace());
 		cairo_set_font_size(ctx, kGlyphUnits);
 		cairo_set_font_options(ctx, outlineOptions());
-		cairo_set_source_rgba(ctx, mc.r, mc.g, mc.b, mc.a);
+		cairo_set_source_rgba(ctx, c.r, c.g, c.b, c.a);
 		cairo_show_glyphs(ctx, glyphs, n);
 		cairo_restore(ctx);
 	} else if (usable(full)) {

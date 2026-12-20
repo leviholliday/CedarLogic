@@ -1011,12 +1011,11 @@ void guiGateREGISTER::drawToScene(cl::render::Scene& scene,
 	scene.polyline(box, 4, Stroke(style.gateStroke(GateKind::Generic), style.projectorOutline()), true);
 	if (covered) { scene.popTransform(); return; }
 
-	// Seven-segment digits, mirroring draw()'s GL_LINES pairs. Red normally,
-	// blue when any input is unknown.
+	// Seven-segment digits, mirroring draw()'s GL_LINES pairs. High's colour
+	// (red) normally, Unknown's (blue) when any input is unknown.
 	float diffx = renderInfo_diffx / (float)renderInfo_numDigitsToShow;
 	float diffy = renderInfo_diffy;
-	const Color segColor = renderInfo_drawBlue ? Color(0.3f, 0.3f, 1.0f)
-	                                           : Color(1.0f, 0.0f, 0.0f);
+	const Color segColor = style.signal(renderInfo_drawBlue ? Signal::Unknown : Signal::High);
 	std::vector<Point> seg;
 	for (unsigned int d = 0; d < renderInfo_currentValue.size(); d++) {
 		char c = renderInfo_currentValue[d];
@@ -1177,23 +1176,22 @@ void guiGateLED::drawToScene(cl::render::Scene& scene,
 		if (style.simView) {
 			if (style.covers(gateID)) outputState = ZERO;   // Predict: dark until revealed
 			switch (outputState) {
-				case ONE:      c = Color(0.80f, 0.98f, 1.0f); break;   // lit: near-white cyan (bloom is an overlay)
+				case ONE:      c = style.simLightOn(); break;
 				case CONFLICT: c = style.simError(); break;
-				case UNKNOWN: case HI_Z: c = style.simWarn(); break;
-				default:       c = Color(0.08f, 0.11f, 0.14f); break;
+				case UNKNOWN:  c = style.simWarn(Signal::Unknown); break;
+				case HI_Z:     c = style.simWarn(Signal::HiZ); break;
+				default:       c = style.simLightOff(); break;
 			}
 			scene.fillRect(Point(x1, y1), Point(x2, y2), c);
 			scene.popTransform();
 			return;
 		}
 		switch (outputState) {
-			case ONE:      c = Color(1.0f, 0.0f, 0.0f); break;
-			case HI_Z:     c = Color(0.0f, 0.78f, 0.0f); break;
-			case UNKNOWN:  c = Color(0.3f, 0.3f, 1.0f); break;
-			case CONFLICT: c = Color(0.0f, 1.0f, 1.0f); break;
-			case ZERO: default:
-				c = style.darkMode ? Color(0.32f, 0.32f, 0.34f, 1) : Color(0.0f, 0.0f, 0.0f);
-				break;
+			case ONE:      c = style.lightSignal(Signal::High); break;
+			case HI_Z:     c = style.lightSignal(Signal::HiZ); break;
+			case UNKNOWN:  c = style.lightSignal(Signal::Unknown); break;
+			case CONFLICT: c = style.lightSignal(Signal::Conflict); break;
+			case ZERO: default: c = style.lightSignal(Signal::Low); break;
 		}
 		scene.fillRect(Point(x1, y1), Point(x2, y2), c);
 	}

@@ -277,22 +277,14 @@ void guiWire::drawToScene(cl::render::Scene& scene,
 		if (style.simView) {
 			// Neon when any bit is on, dim slate when off; problems stand out.
 			if (conflict)            s.color = style.simError();
-			else if (unknown || hiz) s.color = style.simWarn();
+			else if (unknown || hiz) s.color = style.simWarn(unknown ? Signal::Unknown : Signal::HiZ);
 			else if (redness > 0)    { s.color = style.simOn(); simLit = true; }
 			else                     s.color = style.simOff();
 		}
-		else if (conflict) s.color = Color(0.0f, 1.0f, 1.0f);
-		else if (unknown)  s.color = Color(0.3f, 0.3f, 1.0f);
-		else if (hiz)      s.color = Color(0.0f, 0.78f, 0.0f);
-		else {
-			// Black-to-red gradient by "how many bits are high". Pure black at
-			// redness=0 vanishes against a dark canvas, so dark mode lifts the
-			// floor to a visible grey and fades it out as redness climbs to red.
-			const float floorC = style.darkMode ? 0.35f : 0.0f;
-			const float r = floorC + (float)redness * (1.0f - floorC);
-			const float gb = floorC * (1.0f - (float)redness);
-			s.color = Color(r, gb, gb);
-		}
+		else if (conflict) s.color = style.signal(Signal::Conflict);
+		else if (unknown)  s.color = style.signal(Signal::Unknown);
+		else if (hiz)      s.color = style.signal(Signal::HiZ);
+		else               s.color = style.wireLevel((float)redness);   // by how many bits are high
 	}
 	const bool isSelectedNow = selected && style.showSelection;
 	s.dashed = isSelectedNow;

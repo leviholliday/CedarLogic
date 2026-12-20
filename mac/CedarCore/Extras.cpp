@@ -53,9 +53,9 @@ extern "C" {
 
 // ---- Drawing ----------------------------------------------------------------
 
-void cl_document_draw_ex(CLDocument* doc, int page, CLContext ctx, double backingScale,
-                         double originX, double originY, double unitsPerPoint,
-                         const CLDrawOptions* o) {
+static void drawEx(CLDocument* doc, int page, CLContext ctx, double backingScale,
+                   double originX, double originY, double unitsPerPoint,
+                   const CLDrawOptions* o, bool classic) {
 	if (o == nullptr) return;
 	using cl::render::RenderStyle;
 	RenderStyle s = o->thumbnail ? RenderStyle::thumbnail(o->dark) : RenderStyle::screen(o->dark);
@@ -66,10 +66,23 @@ void cl_document_draw_ex(CLDocument* doc, int page, CLContext ctx, double backin
 		s.showSelection = o->showSelection && !o->simView;
 		s.selectionFade = (float)std::min(1.0, std::max(0.0, o->selectionFade));
 	}
+	if (classic) s.signals = nullptr;
 	// Thumbnails (the minimap, Ctrl+Tab) show topology only, never the drawing.
 	const int inkMode = o->thumbnail ? CL_INK_NEVER : o->ink;
 	const int look = o->ink == CL_INK_ALWAYS_PRINT ? kInkLookPrint : (o->dark || o->simView) ? kInkLookDark : kInkLookLight;
 	clDrawPage(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, s, inkMode, look);
+}
+
+void cl_document_draw_ex(CLDocument* doc, int page, CLContext ctx, double backingScale,
+                         double originX, double originY, double unitsPerPoint,
+                         const CLDrawOptions* o) {
+	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, false);
+}
+
+void cl_document_draw_classic(CLDocument* doc, int page, CLContext ctx, double backingScale,
+                              double originX, double originY, double unitsPerPoint,
+                              const CLDrawOptions* o) {
+	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, true);
 }
 
 // What a move in progress on a page moves: its gates, and the wires that go
@@ -204,8 +217,9 @@ void cl_set_wire_dots(bool atBends, double radius) {
 }
 
 void cl_set_low_wire_color(bool on, double r, double g, double b) {
-	cl::native::PlatformScene::remapLowWire = on;
-	cl::native::PlatformScene::lowWire = cl::render::Color((float)r, (float)g, (float)b, 1);
+	cl::render::SignalColors& c = cl::render::signalColors();
+	c.lowOnDark = on;
+	c.lowDark = cl::render::Color((float)r, (float)g, (float)b, 1);
 }
 
 int cl_document_gate_count(const CLDocument* doc, int page) {
@@ -239,7 +253,7 @@ void cl_simview_draw_flow(CLDocument* doc, int pageIndex, CLContext ctx, double 
 	const float px = (float)backingScale;
 	Stroke glow(Color(on.r, on.g, on.b, 0.35f), 2.5f * px * (float)wireScale);
 	glow.cap = cl::render::Cap::Round;
-	Stroke core(Color(0.88f, 1.0f, 1.0f, 0.95f), 0.9f * px * (float)wireScale);
+	Stroke core(style.simFlow(0.95f), 0.9f * px * (float)wireScale);
 	core.cap = cl::render::Cap::Round;
 
 	// Lit lights bloom, under the dashes.

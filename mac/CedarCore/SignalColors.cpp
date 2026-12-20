@@ -1,0 +1,117 @@
+// Wire colours (CedarCore.h): the preference's string, and the colours signals
+// are drawn in (RenderStyle's SignalColors).
+
+#include "CedarCore.h"
+#include "render/RenderStyle.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+using cl::render::Color;
+using cl::render::RenderStyle;
+using cl::render::Signal;
+using cl::render::SignalColors;
+
+static_assert(CL_SIGNAL_COUNT == cl::render::kSignalCount && CL_SIGNAL_HIGH == (int)Signal::High && CL_SIGNAL_LOW == (int)Signal::Low &&
+              CL_SIGNAL_HIZ == (int)Signal::HiZ && CL_SIGNAL_UNKNOWN == (int)Signal::Unknown && CL_SIGNAL_CONFLICT == (int)Signal::Conflict,
+              "CL_SIGNAL_ is render::Signal");
+
+namespace {
+
+// Five colours as 0xRRGGBB, -1 for a default.
+struct Spec { long at[CL_SIGNAL_COUNT] = { -1, -1, -1, -1, -1 }; };
+
+Spec parse(const char* s) {
+	Spec out;
+	for (int i = 0; s != nullptr && i < CL_SIGNAL_COUNT; i++) {
+		const char* end = std::strchr(s, ',');
+		const std::string one = end ? std::string(s, end) : std::string(s);
+		if (one.size() == 6 && one.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos)
+			out.at[i] = std::strtol(one.c_str(), nullptr, 16);
+		s = end ? end + 1 : nullptr;
+	}
+	return out;
+}
+
+int byteOf(double v) { return (int)std::lround(std::min(1.0, std::max(0.0, std::isfinite(v) ? v : 0.0)) * 255); }
+long packed(double r, double g, double b) { return (long)byteOf(r) << 16 | (long)byteOf(g) << 8 | (long)byteOf(b); }
+long packed(const Color& c) { return packed(c.r, c.g, c.b); }
+
+// A state's default on the light or dark canvas, with the Low wires choice.
+Color defaultColor(int state, bool dark) {
+	SignalColors c;
+	c.lowOnDark = cl::render::signalColors().lowOnDark;
+	c.lowDark = cl::render::signalColors().lowDark;
+	RenderStyle s;
+	s.darkMode = dark;
+	s.signals = &c;
+	return s.signal((Signal)state);
+}
+
+bool valid(int state) { return state >= 0 && state < CL_SIGNAL_COUNT; }
+
+}  // namespace
+
+extern "C" {
+
+void cl_set_signal_colors(const char* spec) {
+	const Spec in = parse(spec);
+	SignalColors& c = cl::render::signalColors();
+	for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
+		const long v = in.at[i];
+		c.own[i] = v >= 0;
+		c.color[i] = v < 0 ? Color() : Color((v >> 16 & 255) / 255.0f, (v >> 8 & 255) / 255.0f, (v & 255) / 255.0f);
+	}
+}
+
+void cl_signal_colors_with(const char* spec, int state, double r, double g, double b, char* out, int outSize) {
+	Spec s = parse(spec);
+	if (valid(state)) {
+		const long v = packed(r, g, b);
+		s.at[state] = v == packed(defaultColor(state, false)) || v == packed(defaultColor(state, true)) ? -1 : v;
+	}
+	std::string t;
+	bool any = false;
+	for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
+		if (i) t += ',';
+		if (s.at[i] < 0) continue;
+		char one[8];
+		std::snprintf(one, sizeof one, "%06lX", s.at[i]);
+		t += one;
+		any = true;
+	}
+	if (!any) t.clear();
+	if (out && outSize > 0) std::snprintf(out, (size_t)outSize, "%s", t.c_str());
+}
+
+// Vermilion, grey, green, lavender, magenta: near the defaults' own hues where
+// they can be.
+const char* cl_signal_colors_colorblind(void) { return "D55C03,64626B,14A87E,B383C1,A407CC"; }
+
+bool cl_signal_color(int state, bool dark, double* r, double* g, double* b) {
+	if (!valid(state)) return false;
+	const RenderStyle s = RenderStyle::screen(dark);
+	const Color c = s.signal((Signal)state);
+	if (r) *r = c.r;
+	if (g) *g = c.g;
+	if (b) *b = c.b;
+	return s.ownSignal((Signal)state) != nullptr;
+}
+
+const char* cl_color_name(double r, double g, double b) {
+	const double hi = std::max({ r, g, b }), lo = std::min({ r, g, b }), c = hi - lo, light = (hi + lo) / 2;
+	if (light < 0.07) return "Black";
+	if (light > 0.96) return "White";
+	const double sat = c / (1 - std::fabs(2 * light - 1));
+	if (c < 0.08 || sat < 0.14) return light < 0.35 ? "Dark grey" : light > 0.72 ? "Light grey" : "Grey";
+	double h = hi == r ? (g - b) / c : hi == g ? 2 + (b - r) / c : 4 + (r - g) / c;
+	h = std::fmod(h * 60 + 360, 360);
+	if ((h >= 330 || h < 15) && light > 0.7) return "Pink";
+	if (h >= 15 && h < 48 && light < 0.36) return "Brown";
+	return h < 15 ? "Red" : h < 42 ? "Orange" : h < 68 ? "Yellow" : h < 165 ? "Green" : h < 188 ? "Cyan" : h < 255 ? "Blue"
+	     : h < 285 ? "Purple" : h < 330 ? "Magenta" : "Red";
+}
+
+}  // extern "C"
