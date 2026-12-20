@@ -229,11 +229,12 @@ const char* const kLowWiresOwnHint = "Not used now: Low has a colour of its own 
 struct WireColors {
 	GtkWidget* pick[CL_SIGNAL_COUNT] = {};
 	GtkWidget *box = nullptr, *set = nullptr, *reset = nullptr, *low = nullptr, *lowHint = nullptr;
+	bool shown = false;
 
 	WireColors() {
 		static const char* names[] = { "High (1)", "Low (0)", "Floating (Z)", "Unknown (X)", "Conflict (!)" };
 		box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-		GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+		GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);   // (the Pi's wide font just fits)
 		for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
 			GtkWidget* one = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
 			pick[i] = gtk_color_button_new();
@@ -281,11 +282,13 @@ struct WireColors {
 			GdkRGBA is, c;
 			c.red = r; c.green = g; c.blue = b; c.alpha = 1;
 			gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(pick[i]), &is);
-			if (!gdk_rgba_equal(&is, &c)) gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(pick[i]), &c);
+			// (A new button says it's black but shows nothing until it's told.)
+			if (!shown || !gdk_rgba_equal(&is, &c)) gtk_color_chooser_set_rgba(GTK_COLOR_CHOOSER(pick[i]), &c);
 			if (i != CL_SIGNAL_LOW) continue;
 			if (low) gtk_widget_set_sensitive(low, !own);
 			if (lowHint) gtk_label_set_text(GTK_LABEL(lowHint), own ? kLowWiresOwnHint : kLowWiresHint);
 		}
+		shown = true;
 		gtk_widget_set_sensitive(set, prefs().wireColors != cl_signal_colors_colorblind());
 		gtk_widget_set_sensitive(reset, !prefs().wireColors.empty());
 	}
