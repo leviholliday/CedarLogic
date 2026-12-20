@@ -25,7 +25,8 @@ enum ImageExport {
     /// colours and style (lines or dots, every fifth darker or not), and the
     /// accent. The classic window's preset and overrides (Settings >
     /// Appearance's look) when `classic`. Wire colours and wire dots are
-    /// engine-wide settings, so the export already draws with them.
+    /// engine-wide settings, so the export already draws with them
+    /// (Light draws with the classic wire colours: draw, below).
     @MainActor static func windowTheme(prefs: Prefs, look: LookSettings, classic: Bool = false) -> Theme {
         if classic { return look.theme }
         let pal = CLPalette(dark: prefs.dark, simView: false)

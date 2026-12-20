@@ -412,7 +412,7 @@ extension Notification.Name {
     static let clShowHelp = Notification.Name("clShowHelp")
 }
 
-private struct HelpPageView: View {
+struct HelpPageView: View {
     let page: HelpPage
     @ObservedObject private var keys = ShortcutStore.shared
     @ObservedObject private var prefs = Prefs.shared

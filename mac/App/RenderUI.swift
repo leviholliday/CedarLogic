@@ -10,6 +10,44 @@ import SwiftUI
 
 @MainActor
 enum RenderUI {
+    private static func wireColors(_ dir: URL, _ circuit: String?) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let prefs = Prefs.shared
+        let saved = (prefs.wireColors, prefs.dark)
+        defer { (prefs.wireColors, prefs.dark) = saved }
+        func write(_ rep: NSBitmapImageRep, _ name: String) {
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
+        }
+        func snap<V: View>(_ name: String, _ view: V, width: CGFloat) {
+            let host = NSHostingView(rootView: view.frame(width: width).background(Color(nsColor: .windowBackgroundColor)))
+            host.appearance = NSAppearance(named: prefs.dark ? .darkAqua : .aqua)
+            host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: host.fittingSize.height))
+            let win = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            win.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            write(rep, name)
+        }
+        let doc = circuit.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }.flatMap { try? CoreDocument(data: $0) }
+        let sets = [("default", ""), ("custom", "FF8800,5577FF,,,"), ("colour-blind", String(cString: cl_signal_colors_colorblind()))]
+        for (name, spec) in sets {
+            prefs.wireColors = spec
+            for dark in [false, true] {
+                prefs.dark = dark
+                let t = "\(name)-\(dark ? "dark" : "light")"
+                snap("settings-\(t)", CLAppearanceSettings().padding(28), width: 640)
+                if !dark, let page = HelpBook.using.first(where: { $0.id == "wires" }) { snap("help-\(t)", HelpPageView(page: page), width: 720) }
+                guard let doc else { continue }
+                let theme = dark ? ImageExport.windowTheme(prefs: prefs, look: LookStore.shared.settings) : nil
+                if let img = ImageExport.image(doc, page: 0, multiplier: 1, blackAndWhite: false, grid: true, info: nil, screen: theme) {
+                    write(NSBitmapImageRep(cgImage: img), "export-\(name)-\(dark ? "match-window" : "light")")
+                }
+            }
+        }
+    }
+
     static func runIfAsked() {
         let args = CommandLine.arguments
         // `--render-privacy <dir>`: the consent, what's sent and Settings > Privacy (PrivacyRender).
@@ -30,6 +68,13 @@ enum RenderUI {
                 try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
                     .write(to: dir.appendingPathComponent("whatsnew-\(pg).png"))
             }
+            exit(0)
+        }
+        // `--render-wire-colors <dir> [circuit.cdl]`: Settings > Appearance, Help's
+        // Wire colours and an export, with the default colours, some of your own
+        // and the colour-blind-friendly set, light and dark.
+        if let j = args.firstIndex(of: "--render-wire-colors"), j + 1 < args.count {
+            wireColors(URL(fileURLWithPath: args[j + 1], isDirectory: true), j + 2 < args.count ? args[j + 2] : nil)
             exit(0)
         }
         guard let i = args.firstIndex(of: "--render-ui"), i + 1 < args.count else { return }
