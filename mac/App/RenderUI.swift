@@ -38,7 +38,7 @@ enum RenderUI {
                 prefs.dark = dark
                 let t = "\(name)-\(dark ? "dark" : "light")"
                 snap("settings-\(t)", CLAppearanceSettings().padding(28), width: 640)
-                if !dark, let page = HelpBook.using.first(where: { $0.id == "wires" }) { snap("help-\(t)", HelpPageView(page: page), width: 720) }
+                if !dark, let page = HelpBook.using.first(where: { $0.id == "wiring" }) { snap("help-\(t)", HelpPageView(page: page), width: 720) }
                 guard let doc else { continue }
                 let theme = dark ? ImageExport.windowTheme(prefs: prefs, look: LookStore.shared.settings) : nil
                 if let img = ImageExport.image(doc, page: 0, multiplier: 1, blackAndWhite: false, grid: true, info: nil, screen: theme) {
