@@ -151,6 +151,7 @@ void Prefs::load() {
 		wireDots = readBool(k, "wireDots", wireDots);
 		wireDotSize = readDouble(k, "wireDotSize", wireDotSize, 0.05, 0.5);
 		lowWire = readInt(k, "lowWire", lowWire, 0, 3);
+		wireColors = readString(k, "wireColors", "");
 		mouseWheel = readInt(k, "mouseWheel", mouseWheel, 0, 1);
 		touchpadScroll = readInt(k, "touchpadScroll", touchpadScroll, 0, 1);
 		reverseWheel = readBool(k, "reverseWheel", reverseWheel);
@@ -276,6 +277,7 @@ void Prefs::save() const {
 	g_key_file_set_boolean(k, kGroup, "wireDots", wireDots);
 	g_key_file_set_double(k, kGroup, "wireDotSize", wireDotSize);
 	g_key_file_set_integer(k, kGroup, "lowWire", lowWire);
+	g_key_file_set_string(k, kGroup, "wireColors", wireColors.c_str());
 	g_key_file_set_integer(k, kGroup, "mouseWheel", mouseWheel);
 	g_key_file_set_integer(k, kGroup, "touchpadScroll", touchpadScroll);
 	g_key_file_set_boolean(k, kGroup, "reverseWheel", reverseWheel);
@@ -388,6 +390,7 @@ void Prefs::applyWireDots() const {
 	static const double colors[][3] = { { 0.62, 0.67, 0.76 }, { 0.47, 0.58, 0.84 }, { 0.86, 0.87, 0.90 } };
 	if (lowWire >= 0 && lowWire < 3) cl_set_low_wire_color(true, colors[lowWire][0], colors[lowWire][1], colors[lowWire][2]);
 	else cl_set_low_wire_color(false, 0, 0, 0);
+	cl_set_signal_colors(wireColors.c_str());
 }
 
 // The desktop's own recent list, so the file manager and file choosers know it.

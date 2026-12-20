@@ -236,6 +236,7 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	wireDots = r.b("wireDots", wireDots);
 	wireDotSize = r.d("wireDotSize", wireDotSize, 0.05, 0.5);
 	lowWire = r.i("lowWire", lowWire, 0, 3);
+	wireColors = r.s("wireColors", "");
 	mouseWheel = r.i("mouseWheel", mouseWheel, 0, 1);
 	touchpadScroll = r.i("touchpadScroll", touchpadScroll, 0, 1);
 	reverseWheel = r.b("reverseWheel", reverseWheel);
@@ -418,6 +419,7 @@ std::string Prefs::text() const {
 	o << "wireDots=" << b(wireDots) << "\n";
 	o << "wireDotSize=" << wireDotSize << "\n";
 	o << "lowWire=" << lowWire << "\n";
+	o << "wireColors=" << wireColors << "\n";
 	o << "mouseWheel=" << mouseWheel << "\n";
 	o << "touchpadScroll=" << touchpadScroll << "\n";
 	o << "reverseWheel=" << b(reverseWheel) << "\n";
@@ -520,6 +522,7 @@ void Prefs::applyWireDots() const {
 	static const double colors[][3] = { { 0.62, 0.67, 0.76 }, { 0.47, 0.58, 0.84 }, { 0.86, 0.87, 0.90 } };
 	if (lowWire >= 0 && lowWire < 3) cl_set_low_wire_color(true, colors[lowWire][0], colors[lowWire][1], colors[lowWire][2]);
 	else cl_set_low_wire_color(false, 0, 0, 0);
+	cl_set_signal_colors(wireColors.c_str());
 }
 
 void Prefs::applyPageLinks() const { cl_set_new_pages_share_links(newPagesShareLinks); }

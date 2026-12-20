@@ -335,10 +335,7 @@ void clDrawPageLayer(CLDocument* doc, int page, CLContext ctx,
 	std::vector<unsigned long> ids;
 	for (auto& w : *p->getWireList()) if (w.second && wanted(moving ? moving->wires : ids, w.first)) ids.push_back(w.first);
 	std::sort(ids.begin(), ids.end());
-	// Live dark screen only: paper, thumbnails and Simulation View keep theirs.
-	scene.wiresPhase = style.darkMode && style.colorOutput && style.showLiveState && !style.simView;
 	for (unsigned long id : ids) (*p->getWireList())[id]->drawToScene(scene, style);
-	scene.wiresPhase = false;
 	ids.clear();
 	for (auto& g : *p->getGateList()) if (g.second && wanted(moving ? moving->gates : ids, g.first)) ids.push_back(g.first);
 	std::sort(ids.begin(), ids.end());

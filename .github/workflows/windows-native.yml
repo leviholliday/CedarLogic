@@ -122,6 +122,8 @@ jobs:
           $B/check_seq.exe $L --templates res/templates
           # Page link groups in the engine (TO/FROM between linked pages only).
           $B/pagelinks_check.exe $L format/tests/fixtures/pagelinks
+          # Your own wire colours: only signals change, and never a circuit's file.
+          $B/signal_colors_check.exe $L res/samples/practice.cdl format/tests/fixtures/lab6.cdl format/tests/fixtures/Broadcast.cdl
 
       # Signed updates (update-signing/UpdateSignature.h): the signature check (built
       # with MSVC here) on RFC 8032's vectors and the ways a signature must fail; the app's

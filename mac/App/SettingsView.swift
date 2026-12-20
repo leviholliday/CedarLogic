@@ -369,7 +369,7 @@ struct CLAppearanceSettings: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            Row("App colour", hint: "Selections, highlights and buttons. CedarLogic is the icon's green. Wire colours that show signal state never change.") {
+            Row("App colour", hint: "Selections, highlights and buttons. CedarLogic is the icon's green. Wires have colours of their own, under Wire colours below.") {
                 Picker("", selection: Binding(get: { prefs.accent }, set: { i in withAnimation(.easeOut(duration: 0.15)) { prefs.accent = i } })) {
                     ForEach(accentOrder, id: \.self) { i in
                         Label { Text(accentNames[i]) } icon: { Image(nsImage: Self.swatchImage(swatch(i))) }.tag(i)
@@ -395,11 +395,33 @@ struct CLAppearanceSettings: View {
                 Picker("", selection: $prefs.wireThickness) { Text("Thin").tag(0); Text("Normal").tag(1); Text("Thick").tag(2) }
                     .labelsHidden().fixedSize()
             }
-            Row("Low wires", hint: "The colour of wires carrying a 0 on the dark background, so they stand apart from the grid. Light mode keeps black.") {
+            Row("Low wires", hint: prefs.signalColor(Int(CL_SIGNAL_LOW)).own
+                ? "Not used now: Low has a colour of its own below."
+                : "The colour of wires carrying a 0 on the dark background, so they stand apart from the grid. Light mode keeps black.") {
                 Picker("", selection: $prefs.lowWire) {
                     ForEach(LowWireColor.allCases) { c in Text(c.name).tag(c.rawValue) }
                 }
-                .labelsHidden().fixedSize()
+                .labelsHidden().fixedSize().disabled(prefs.signalColor(Int(CL_SIGNAL_LOW)).own)
+            }
+            Row("Wire colours", hint: "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save, share or hand in don't carry them.") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(Array(Self.signalNames.enumerated()), id: \.offset) { i, name in
+                            VStack(spacing: 4) {
+                                ColorPicker(name, selection: Binding(get: { prefs.signalColor(i).color }, set: { prefs.setSignalColor(i, $0) }),
+                                            supportsOpacity: false)
+                                    .labelsHidden()
+                                Text(name).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+                            }
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        Button("Colour-Blind Friendly") { prefs.wireColors = Self.colorBlindSet }
+                            .disabled(prefs.wireColors == Self.colorBlindSet)
+                            .help("Five colours that stay apart with any kind of colour blindness, on a light or a dark canvas")
+                        Button("Reset to Defaults") { prefs.wireColors = "" }.disabled(prefs.wireColors.isEmpty)
+                    }
+                }
             }
             Row("", hint: "Marks every corner of a wire. Junctions where wires join always get a dot.") {
                 Toggle("Show dots at wire bends", isOn: $prefs.wireDotsAtBends)
@@ -425,6 +447,10 @@ struct CLAppearanceSettings: View {
             }
         }
     }
+
+    /// In CL_SIGNAL_ order.
+    private static let signalNames = ["High (1)", "Low (0)", "Floating (Z)", "Unknown (X)", "Conflict (!)"]
+    private static let colorBlindSet = String(cString: cl_signal_colors_colorblind())
 
     /// A round swatch for a menu item.
     static func swatchImage(_ c: Color) -> NSImage {

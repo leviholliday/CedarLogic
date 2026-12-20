@@ -383,6 +383,9 @@ void Canvas::drawOpeningCard(cairo_t* cr, float w, float h, double t) {
 // for every switch and light, and Done.
 void Canvas::drawSimBar(cairo_t* cr, float w, float h) {
 	const Color on = colorF(0.28f, 0.93f, 1.0f), ink = colorF(0.86f, 0.93f, 1.0f);
+	// A switch or light that's on: High's colour, when it's one of yours.
+	double ownR = 0, ownG = 0, ownB = 0;
+	const Color high = cl_signal_color(CL_SIGNAL_HIGH, true, &ownR, &ownG, &ownB) ? colorF((float)ownR, (float)ownG, (float)ownB) : on;
 	const Color dim = colorF(0.48f, 0.58f, 0.68f), live = colorF(0.36f, 1.0f, 0.62f);
 	const Color amber = colorF(1.0f, 0.72f, 0.25f);
 	const float barW = std::min(1040.0f, w - 28), barH = 52;
@@ -466,8 +469,8 @@ void Canvas::drawSimBar(cairo_t* cr, float w, float h) {
 		x += 22;
 		for (size_t i = 0; i < std::min(cap, list.size()); i++) {
 			const RectF c = rectF(x, cy - 5, x + 10, cy + 5);
-			if (list[i].lit) fillRound(cr, rectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(on, 0.16f));
-			fillRound(cr, c, 3, list[i].lit ? on : colorF(1, 1, 1, 0.10f));
+			if (list[i].lit) fillRound(cr, rectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(high, 0.16f));
+			fillRound(cr, c, 3, list[i].lit ? high : colorF(1, 1, 1, 0.10f));
 			x += 15;
 		}
 		x += 14;
@@ -985,6 +988,10 @@ void Canvas::drawWireTag(cairo_t* cr, float w, float h) {
 	if (!tagShown || !wireTagText(text, state)) return;
 	Color c = state == '1' ? colorF(0.13f, 0.68f, 0.3f) : state == '0' ? colorF(0.42f, 0.42f, 0.42f) : state == 'Z' ? colorF(0.2f, 0.47f, 0.96f)
 	        : state == '!' ? colorF(0.92f, 0.26f, 0.24f) : state == 'X' ? colorF(0.96f, 0.58f, 0.13f) : colorF(0.25f, 0.25f, 0.25f);
+	// Your own colour for that signal (Settings > Appearance > Wire colours) takes its place.
+	double ownR = 0, ownG = 0, ownB = 0;
+	bool darkText = false;
+	if (cl_signal_tag_color(state, &ownR, &ownG, &ownB, &darkText)) c = colorF((float)ownR, (float)ownG, (float)ownB);
 	const float tw = faceWidth(text, "Monospace", 12, true);
 	RectF r = rectF((float)lastX + 14, (float)lastY - 30, (float)lastX + 14 + tw + 14, (float)lastY - 30 + 20);
 	if (r.right > w - 4) { const float rw = r.right - r.left; r.left = (float)lastX - 14 - rw; r.right = r.left + rw; }
@@ -992,7 +999,7 @@ void Canvas::drawWireTag(cairo_t* cr, float w, float h) {
 	(void)h;
 	fillRound(cr, rectF(r.left, r.top + 1, r.right, r.bottom + 2), 10, colorF(0, 0, 0, 0.25f));
 	fillRound(cr, r, 10, c);
-	drawFace(cr, text, r.left + 7, r.top + 2, "Monospace", 12, colorF(1, 1, 1), true);
+	drawFace(cr, text, r.left + 7, r.top + 2, "Monospace", 12, darkText ? colorF(0, 0, 0) : colorF(1, 1, 1), true);
 }
 
 // ---- Camera --------------------------------------------------------------------

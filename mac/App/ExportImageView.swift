@@ -24,8 +24,9 @@ enum ImageExport {
     /// light or dark canvas (CLPalette, the engine's RenderStyle), its grid
     /// colours and style (lines or dots, every fifth darker or not), and the
     /// accent. The classic window's preset and overrides (Settings >
-    /// Appearance's look) when `classic`. Low-wire colour and wire dots are
-    /// engine-wide settings, so the export already draws with them.
+    /// Appearance's look) when `classic`. Wire colours and wire dots are
+    /// engine-wide settings, so the export already draws with them
+    /// (Light draws with the classic wire colours: draw, below).
     @MainActor static func windowTheme(prefs: Prefs, look: LookSettings, classic: Bool = false) -> Theme {
         if classic { return look.theme }
         let pal = CLPalette(dark: prefs.dark, simView: false)
@@ -136,8 +137,11 @@ enum ImageExport {
                                   wireScale: theme == nil ? 1 : prefs.wireScale, simView: false,
                                   thumbnail: false, showSelection: false, selectionFade: 1,
                                   ink: Int32(ink ? CL_INK_ALWAYS_PRINT : CL_INK_NEVER))
-            cl_document_draw_ex(document.handle, Int32(page), ctx, scale, box.midX - size.width / 2 * upp,
-                                box.midY + circuitH / 2 * upp, upp, &o)
+            // Match Window has your wire colours, as the window does; Light
+            // (and a lab report) the classic ones everyone else sees.
+            let draw = theme == nil ? cl_document_draw_classic : cl_document_draw_ex
+            draw(document.handle, Int32(page), ctx, scale, box.midX - size.width / 2 * upp,
+                 box.midY + circuitH / 2 * upp, upp, &o)
         }
         ctx.restoreGState()
 

@@ -281,20 +281,8 @@ void D2DScene::popTransform() {
 	if (!stack.empty()) stack.pop_back();
 }
 
-bool D2DScene::remapLowWire = false;
-render::Color D2DScene::lowWire(0.62f, 0.67f, 0.76f, 1);
-
-render::Color D2DScene::mapped(const render::Color& c) const {
-	if (!wiresPhase || !remapLowWire) return c;
-	const float g = 0.35f, e = 0.004f;
-	if (std::fabs(c.r - g) < e && std::fabs(c.g - g) < e && std::fabs(c.b - g) < e)
-		return render::Color(lowWire.r, lowWire.g, lowWire.b, c.a);
-	return c;
-}
-
-ID2D1SolidColorBrush* D2DScene::paint(const render::Color& c0) {
+ID2D1SolidColorBrush* D2DScene::paint(const render::Color& c) {
 	if (brush == nullptr) return nullptr;
-	const render::Color c = mapped(c0);
 	brush->SetColor(D2D1::ColorF(c.r, c.g, c.b, c.a));
 	return brush;
 }

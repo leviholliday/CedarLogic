@@ -343,9 +343,13 @@ void Canvas::drawWireTag(ID2D1RenderTarget* rt, float w, float h) {
 	char state = 0;
 	IDWriteTextFormat* f = tagFormat();
 	if (!tagShown || f == nullptr || !wireTagText(text, state)) return;
-	const D2D1_COLOR_F c = state == '1' ? D2D1::ColorF(0.13f, 0.68f, 0.3f) : state == '0' ? D2D1::ColorF(0.42f, 0.42f, 0.42f)
+	D2D1_COLOR_F c = state == '1' ? D2D1::ColorF(0.13f, 0.68f, 0.3f) : state == '0' ? D2D1::ColorF(0.42f, 0.42f, 0.42f)
 	                     : state == 'Z' ? D2D1::ColorF(0.2f, 0.47f, 0.96f) : state == '!' ? D2D1::ColorF(0.92f, 0.26f, 0.24f)
 	                     : state == 'X' ? D2D1::ColorF(0.96f, 0.58f, 0.13f) : D2D1::ColorF(0.25f, 0.25f, 0.25f);
+	// Your own colour for that signal (Settings > Appearance > Wire colours) takes its place.
+	double ownR = 0, ownG = 0, ownB = 0;
+	bool darkText = false;
+	if (cl_signal_tag_color(state, &ownR, &ownG, &ownB, &darkText)) c = D2D1::ColorF((float)ownR, (float)ownG, (float)ownB);
 	const std::wstring wt = W(text);
 	IDWriteTextLayout* layout = nullptr;
 	if (FAILED(dwFactory()->CreateTextLayout(wt.c_str(), (UINT32)wt.size(), f, 2000, 20, &layout))) return;
@@ -359,10 +363,10 @@ void Canvas::drawWireTag(ID2D1RenderTarget* rt, float w, float h) {
 	(void)h;
 	fillRound(rt, D2D1::RectF(r.left, r.top + 1, r.right, r.bottom + 2), 10, D2D1::ColorF(0, 0, 0, 0.25f));
 	fillRound(rt, r, 10, c);
-	ID2D1SolidColorBrush* white = nullptr;
-	if (SUCCEEDED(rt->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1), &white))) {
-		rt->DrawTextLayout(D2D1::Point2F(r.left + 7, r.top), layout, white);
-		white->Release();
+	ID2D1SolidColorBrush* ink = nullptr;
+	if (SUCCEEDED(rt->CreateSolidColorBrush(darkText ? D2D1::ColorF(0, 0, 0) : D2D1::ColorF(1, 1, 1), &ink))) {
+		rt->DrawTextLayout(D2D1::Point2F(r.left + 7, r.top), layout, ink);
+		ink->Release();
 	}
 	layout->Release();
 }
@@ -487,6 +491,9 @@ void Canvas::drawOpeningCard(ID2D1RenderTarget* rt, float w, float h, double t) 
 // every switch and light, and Done.
 void Canvas::drawSimBar(ID2D1RenderTarget* rt, float w, float h) {
 	const D2D1_COLOR_F on = D2D1::ColorF(0.28f, 0.93f, 1.0f), ink = D2D1::ColorF(0.86f, 0.93f, 1.0f);
+	// A switch or light that's on: High's colour, when it's one of yours.
+	double ownR = 0, ownG = 0, ownB = 0;
+	const D2D1_COLOR_F high = cl_signal_color(CL_SIGNAL_HIGH, true, &ownR, &ownG, &ownB) ? D2D1_COLOR_F(D2D1::ColorF((float)ownR, (float)ownG, (float)ownB)) : on;
 	const D2D1_COLOR_F dim = D2D1::ColorF(0.48f, 0.58f, 0.68f), live = D2D1::ColorF(0.36f, 1.0f, 0.62f);
 	const D2D1_COLOR_F amber = D2D1::ColorF(1.0f, 0.72f, 0.25f);
 	const float barW = std::min(1040.0f, w - 28), barH = 52;
@@ -579,8 +586,8 @@ void Canvas::drawSimBar(ID2D1RenderTarget* rt, float w, float h) {
 		x += 22;
 		for (size_t i = 0; i < std::min(cap, list.size()); i++) {
 			const D2D1_RECT_F c = D2D1::RectF(x, cy - 5, x + 10, cy + 5);
-			if (list[i].lit) fillRound(rt, D2D1::RectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(on, 0.16f));
-			fillRound(rt, c, 3, list[i].lit ? on : D2D1::ColorF(1, 1, 1, 0.10f));
+			if (list[i].lit) fillRound(rt, D2D1::RectF(c.left - 3, c.top - 3, c.right + 3, c.bottom + 3), 5, withAlpha(high, 0.16f));
+			fillRound(rt, c, 3, list[i].lit ? high : D2D1::ColorF(1, 1, 1, 0.10f));
 			x += 15;
 		}
 		x += 14;

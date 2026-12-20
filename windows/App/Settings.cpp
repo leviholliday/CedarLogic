@@ -22,6 +22,7 @@
 #include "Window.h"
 
 #include <imm.h>
+#include <commdlg.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <algorithm>
@@ -139,6 +140,53 @@ void paintSwatches(ID2D1RenderTarget* rt, float, float h, bool focused) {
 	}
 }
 
+// ---- Wire colours: a swatch for each signal, Windows' colour dialog to change one -----
+
+const char* const kSignalNames[] = { "High (1)", "Low (0)", "Floating (Z)", "Unknown (X)", "Conflict (!)" };
+const float kSignalW = 74;
+const char* const kLowWiresHint =
+	"The colour of wires carrying a 0 on the dark background, so they stand apart from the grid. Light mode keeps black.";
+
+// As the canvas draws them now. `at`: the one the arrows are on, or -1.
+void paintSignals(ID2D1RenderTarget* rt, float, float h, int at) {
+	const FormLook look = formLook();
+	for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
+		double r = 0, g = 0, b = 0;
+		const bool own = cl_signal_color(i, prefs().dark, &r, &g, &b);
+		const float mid = kSignalW / 2 + i * kSignalW;
+		const D2D1_RECT_F box = D2D1::RectF(mid - 20, 5, mid + 20, 29);
+		if (i == at) strokeRound(rt, D2D1::RectF(box.left - 3, box.top - 3, box.right + 3, box.bottom + 3), 8, chrome().accent(), 2);
+		fillRound(rt, box, 5, D2D1::ColorF((float)r, (float)g, (float)b));
+		strokeRound(rt, box, 5, withAlpha(look.ink, 0.35f), 1);
+		drawText(rt, kSignalNames[i], D2D1::RectF(mid - kSignalW / 2, h - 17, mid + kSignalW / 2, h), 10.5f, withAlpha(look.ink, own ? 0.95f : 0.75f),
+		         TextAlign::Center, own);
+	}
+}
+
+// Asks for a signal's colour; false if it was cancelled.
+bool pickSignalColor(HWND owner, int state) {
+	double r = 0, g = 0, b = 0;
+	static COLORREF custom[16];
+	auto toRef = [&] { return RGB(std::lround(r * 255), std::lround(g * 255), std::lround(b * 255)); };
+	for (int i = 0; i < 16; i++) {
+		if (i < CL_SIGNAL_COUNT) { cl_signal_color(i, prefs().dark, &r, &g, &b); custom[i] = toRef(); }   // the five as they are
+		else if (custom[i] == 0) custom[i] = RGB(255, 255, 255);
+	}
+	cl_signal_color(state, prefs().dark, &r, &g, &b);
+	CHOOSECOLORW c = {};
+	c.lStructSize = sizeof c;
+	c.hwndOwner = owner;
+	c.rgbResult = toRef();
+	c.lpCustColors = custom;
+	c.Flags = CC_RGBINIT | CC_FULLOPEN | CC_ANYCOLOR;
+	if (!ChooseColorW(&c)) return false;
+	char spec[64];
+	cl_signal_colors_with(prefs().wireColors.c_str(), state, GetRValue(c.rgbResult) / 255.0, GetGValue(c.rgbResult) / 255.0,
+	                      GetBValue(c.rgbResult) / 255.0, spec, sizeof spec);
+	prefs().wireColors = spec;
+	return true;
+}
+
 // ---- A toolbar style, as a picture of it --------------------------------------------
 
 struct Style { int id; const char* name; const char* blurb; };
@@ -193,7 +241,8 @@ void paintStyles(HWND owner, ID2D1RenderTarget* rt, float w, float, bool focused
 	}
 }
 
-// The colours and the styles by keyboard too: Tab to them, the arrows pick.
+// The colours and the styles by keyboard too: Tab to them, the arrows pick
+// (and Space, a step of 0, opens a wire colour).
 LRESULT CALLBACK arrowPickProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data) {
 	const std::function<void(int)>* step = reinterpret_cast<const std::function<void(int)>*>(data);
 	switch (msg) {
@@ -202,6 +251,10 @@ LRESULT CALLBACK arrowPickProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR,
 		const int by = wp == VK_LEFT || wp == VK_UP ? -1 : wp == VK_RIGHT || wp == VK_DOWN ? 1 : 0;
 		if (by != 0) {
 			guarded("a setting", [&] { (*step)(by); });
+			return 0;
+		}
+		if (wp == VK_SPACE) {
+			guarded("a setting", [&] { (*step)(0); });
 			return 0;
 		}
 		break;
@@ -679,7 +732,7 @@ void showPreferencesDialog(HWND parent) {
 	int swatchField = -1, styleField = -1;   // (for the pictures: whether they have the keyboard)
 	auto focused = [&f](int field) { return field >= 0 && GetFocus() == f.fields[field].hwnd; };
 	const int swatches = f.add(picture("App colour:", 52, [&](ID2D1RenderTarget* rt, float w, float h) { paintSwatches(rt, w, h, focused(swatchField)); },
-	                                   "Selections, highlights and buttons. CedarLogic is the icon's green. Wire colours that show signal state never change."));
+	                                   "Selections, highlights and buttons. CedarLogic is the icon's green. Wires have colours of their own, under Wire colours below."));
 	on[f.add(choice("Tabs:", { "Modern", "Classic" }, p.classicTabs ? 1 : 0,
 	                "Modern tabs drag to reorder or to split the view, and rename with a double-click. Classic are plain segments."))] =
 		[](Form& form, int i) { prefs().classicTabs = form.choice(i) == 1; apply(); };
@@ -696,9 +749,29 @@ void showPreferencesDialog(HWND parent) {
 	on[major] = [](Form& form, int i) { prefs().majorGrid = form.checked(i); apply(); };
 	on[f.add(choice("Wire thickness:", { "Thin", "Normal", "Thick" }, p.wireThickness, "On screen only. Printouts always use the standard weight."))] =
 		[](Form& form, int i) { prefs().wireThickness = form.choice(i); apply(); };
-	on[f.add(choice("Low wires:", { "Silver", "Slate blue", "Soft white", "Classic grey" }, p.lowWire,
-	                "The colour of wires carrying a 0 on the dark background, so they stand apart from the grid. Light mode keeps black."))] =
-		[](Form& form, int i) { prefs().lowWire = form.choice(i); apply(); };
+	const int lowWires = f.add(choice("Low wires:", { "Silver", "Slate blue", "Soft white", "Classic grey" }, p.lowWire, kLowWiresHint));
+	int signalField = -1, signalAt = 0;
+	const int signals = f.add(picture("Wire colours:", 50, [&](ID2D1RenderTarget* rt, float w, float h) {
+		paintSignals(rt, w, h, focused(signalField) ? signalAt : -1);
+	}));
+	signalField = signals;
+	FormField friendly = button("Colour-Blind Friendly", false);
+	friendly.tip = "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.";
+	friendly.tipLines = 2;
+	const int friendlySet = f.add(friendly);
+	const int resetSignals = f.add(button("Reset to Defaults", true));
+	auto showSignals = [lowWires, signals, friendlySet, resetSignals](Form& form) {
+		double r, g, b;
+		const bool ownLow = cl_signal_color(CL_SIGNAL_LOW, prefs().dark, &r, &g, &b);
+		form.enable(lowWires, !ownLow);
+		form.setTip(lowWires, ownLow ? "Not used now: Low has a colour of its own below." : kLowWiresHint);
+		form.enable(friendlySet, prefs().wireColors != cl_signal_colors_colorblind());
+		form.enable(resetSignals, !prefs().wireColors.empty());
+		form.refresh(signals);
+	};
+	on[lowWires] = [showSignals](Form& form, int i) { prefs().lowWire = form.choice(i); apply(); showSignals(form); };
+	on[friendlySet] = [showSignals](Form& form, int) { prefs().wireColors = cl_signal_colors_colorblind(); apply(); showSignals(form); };
+	on[resetSignals] = [showSignals](Form& form, int) { prefs().wireColors.clear(); apply(); showSignals(form); };
 	on[f.add(check("", "Show dots at wire bends", p.wireDots, "Marks every corner of a wire. Junctions where wires join always get a dot."))] =
 		[](Form& form, int i) { prefs().wireDots = form.checked(i); apply(); };
 	on[f.add(slider("Wire dot size:", 0.08, 0.4, 0.01, p.wireDotSize, "%.2f", "Radius of the dots on wires, in grid units."))] =
@@ -930,12 +1003,24 @@ void showPreferencesDialog(HWND parent) {
 		pickStyle(std::max(0, std::min(2, at + by)));
 	};
 
+	auto changeSignal = [&f, showSignals](int i) {
+		if (i < 0 || i >= CL_SIGNAL_COUNT || !pickSignalColor(f.dialog, i)) return;
+		apply();
+		showSignals(f);
+	};
+	const std::function<void(int)> stepSignal = [&](int by) {
+		if (by == 0) { changeSignal(signalAt); return; }
+		signalAt = std::max(0, std::min(CL_SIGNAL_COUNT - 1, signalAt + by));
+		f.refresh(signals);
+	};
+
 	f.onInit = [&](Form& form) {
 		form.enable(gridStyle, prefs().showGrid);
+		showSignals(form);
 		actionsList.init(form);
 		form.enable(hoverField, prefs().actionsOn);
 		actionsList.setDisabled(!prefs().actionsOn);
-		for (const auto& picker : { std::make_pair(swatches, &stepAccent), std::make_pair(styles, &stepStyle) }) {
+		for (const auto& picker : { std::make_pair(swatches, &stepAccent), std::make_pair(styles, &stepStyle), std::make_pair(signals, &stepSignal) }) {
 			HWND h = form.fields[picker.first].hwnd;
 			SetWindowSubclass(h, arrowPickProc, 2, (DWORD_PTR)picker.second);
 			SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) | WS_TABSTOP);
@@ -967,6 +1052,7 @@ void showPreferencesDialog(HWND parent) {
 	f.onClick = [&](Form& form, int field, float x, float y) {
 		if (sync.clicked(form, field, x, y)) return;
 		if (field == swatches && x >= 0) pickAccent((int)(x / kSwatchW));
+		else if (field == signals && x >= 0) changeSignal((int)(x / kSignalW));
 		else if (field == styles && y >= 0) pickStyle((int)(y / kStyleH));
 	};
 	f.onWheel = [&](Form& form, int field, int delta) {

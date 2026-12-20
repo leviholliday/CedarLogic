@@ -85,11 +85,15 @@ const std::vector<Page>& pages() {
 		      "first: Enter keeps it, Escape puts it back, Tab tries the other way."),
 		    p("**Point at a wire** and every branch of it lights up, so you can follow it across the page."),
 		    h("Wire colours"),
-		    keys({ { "Silver", "0 (black on white when printed)" },
-		           { "Red", "1. A bus is redder the more of its bits are 1" },
-		           { "Green", "Nothing driving it (high-Z), like a tri-state buffer that's off" },
-		           { "Blue", "Unknown: the simulation can't tell yet" },
-		           { "Cyan", "Conflict: two outputs fighting over one wire" } }) },
+		    keys({ { "{signal1}", "Low: 0 (black on a light canvas, unless you've chosen a colour)" },
+		           { "{signal0}", "High: 1. A bus goes from Low's colour to this the more of its bits are 1" },
+		           { "{signal2}", "Floating: nothing driving it (high-Z), like a tri-state buffer that's off" },
+		           { "{signal3}", "Unknown: the simulation can't tell yet" },
+		           { "{signal4}", "Conflict: two outputs fighting over one wire" } }),
+		    p("Change any of them in Settings ▸ Appearance ▸ **Wire colours**, where there's a colour-blind-friendly set too. They're "
+		      "only how your copy of CedarLogic looks: your circuits don't carry them, so a classmate or teacher sees their own."),
+		    p("Simulation View has colours of its own (bright cyan for 1, dim for 0, amber for floating or unknown, pink for a "
+		      "conflict) until you pick yours. **Export as Image** uses yours in Match Window; the other looks and printing never do.") },
 		  false },
 		{ "editing", "Selecting and Editing", 0xE8B0, "Move, copy, rotate and delete.",
 		  { p("Click a gate or wire to select it; Shift-click to add more; drag across empty canvas to box-select. **Ctrl+A** selects "
@@ -146,7 +150,7 @@ const std::vector<Page>& pages() {
 		    p("**Simulation View (Ctrl+R)** is a dark, live presentation of the circuit: signals flow along the wires that are on, and the "
 		      "bar at the bottom shows every switch and light. Point at a wire and all of it lights up. Space pauses, Escape leaves."),
 		    p("To see what a wire carries, turn on **Show a wire's value when you rest on it** (Settings ▸ Canvas): rest the "
-		      "pointer on a wire and its value appears beside it, 1 in green and 0 in grey, a bus's bits and what they make, or "
+		      "pointer on a wire and its value appears beside it, 1 in green and 0 in grey (or in your own wire colours), a bus's bits and what they make, or "
 		      "floating, a conflict or unknown."),
 		    p("**Lock** (in the toolbar) stops edits, so a circuit can be shown and played with but not changed. Switches still work.") },
 		  false },
@@ -209,7 +213,7 @@ const std::vector<Page>& pages() {
 		{ "settings", "Settings", 0xE713, "Make it yours (Ctrl+,).",
 		  { p("**General**: your name (for exports and the Lab Page), whether opening a circuit replaces the one you're in, a "
 		      "template for every new circuit, whether Ctrl+Q asks first, the status bar, update checks and (for a copy run from the zip) the Start menu. **Appearance**: the theme and the "
-		      "app's colour, the grid, wires, and the side panel. **Canvas**: a wire's value where you rest the pointer, what the "
+		      "app's colour, the grid, wires and their colours, and the side panel. **Canvas**: a wire's value where you rest the pointer, what the "
 		      "wheel and touchpad do, right-click, duplicating, and Tidy Up."),
 		    p("**Toolbar**: Seamless (one surface with the canvas), Classic (tools in rounded groups) or Minimal (the essentials, "
 		      "the rest in the menus), and which tools it shows. **Shortcuts**: click one and press new keys; Restore Defaults puts "
@@ -230,11 +234,17 @@ std::string lower(std::string s) {
 	return s;
 }
 
+// `{signal0}`..`{signal4}` (CL_SIGNAL_): what that signal's colour is called, as it's set now.
+std::string keyText(const std::string& s) {
+	if (s.size() == 9 && s.compare(0, 7, "{signal") == 0) return cl_signal_color_name(s[7] - '0');
+	return s;
+}
+
 std::string pageText(const Page& pg) {
 	std::string t = std::string(pg.title) + " " + pg.line;
 	for (const Block& b : pg.blocks) {
 		t += " " + b.text;
-		for (auto& k : b.keys) t += " " + k.first + " " + k.second;
+		for (auto& k : b.keys) t += " " + keyText(k.first) + " " + k.second;
 	}
 	std::string out;
 	for (char c : t) if (c != '*') out += c;
@@ -449,7 +459,7 @@ struct HelpWindow {
 			}
 			case Block::Keys: {
 				float kw = 0;
-				for (auto& k : b.keys) kw = std::max(kw, textWidth(k.first, 12.5f, true));
+				for (auto& k : b.keys) kw = std::max(kw, textWidth(keyText(k.first), 12.5f, true));
 				kw = std::min(170.0f, kw + 22);
 				const float top = y;
 				for (size_t i = 0; i < b.keys.size(); i++) {
@@ -457,7 +467,7 @@ struct HelpWindow {
 					if (i > 0) fillRect(rt, D2D1::RectF(left + 10, y, left + width - 10, y + 1), withAlpha(ink, 0.07f));
 					const D2D1_RECT_F chip = D2D1::RectF(left + 10, y + 5, left + 10 + kw, y + 25);
 					fillRound(rt, chip, 6, withAlpha(ink, dark ? 0.09f : 0.06f));
-					drawText(rt, b.keys[i].first, D2D1::RectF(chip.left, chip.top + 2, chip.right, chip.bottom), 12.5f, ink, TextAlign::Center, true);
+					drawText(rt, keyText(b.keys[i].first), D2D1::RectF(chip.left, chip.top + 2, chip.right, chip.bottom), 12.5f, ink, TextAlign::Center, true);
 					rich(rt, b.keys[i].second, left + kw + 22, y + 5, width - kw - 30, 13.5f, ink);
 					y += rh;
 				}

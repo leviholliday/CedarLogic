@@ -359,8 +359,10 @@ void readInState(GtkWidget* top, const std::vector<GtkWidget*>& controls, GtkSta
 
 // The buttons, ticks, dots, dropdowns and rows of `root`, each lit
 // (:hover), pressed (:active), ticked or open (:checked) and chosen
-// (:selected) as it can be, read as drawn.
-void checkStates(GtkWidget* root, const std::string& where) {
+// (:selected) as it can be, read as drawn. `sc`: what the page scrolls in,
+// read a screenful at a time (on a small screen a screenful can have none
+// of them).
+void checkStates(GtkWidget* root, const std::string& where, GtkWidget* sc = nullptr) {
 	std::vector<GtkWidget*> push, toggles, ticks, combos, rows;
 	walk(root, [&](GtkWidget* w) {
 		if (!showing(w) || !gtk_widget_is_sensitive(w)) return;
@@ -392,7 +394,21 @@ void checkStates(GtkWidget* root, const std::string& where) {
 	};
 	StateTally tally;
 	GtkWidget* top = gtk_widget_get_toplevel(root);
-	for (const Pass& p : passes) readInState(top, *p.list, p.state, p.name, where, tally);
+	GtkAdjustment* v = sc ? gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(sc)) : nullptr;
+	const double end = v ? std::max(0.0, gtk_adjustment_get_upper(v) - gtk_adjustment_get_page_size(v)) : 0;
+	const double step = v ? std::max(120.0, gtk_adjustment_get_page_size(v) - 40) : 1;
+	for (double at = 0;; at = std::min(end, at + step)) {
+		if (v && end > 1) {
+			gtk_adjustment_set_value(v, at);
+			pump(100);
+		}
+		for (const Pass& p : passes) readInState(top, *p.list, p.state, p.name, where, tally);
+		if (at >= end) break;
+	}
+	if (v && end > 1) {
+		gtk_adjustment_set_value(v, 0);
+		pump(100);
+	}
 	expect(tally.n > 0 && tally.bad == 0,
 	       format("%s: lit, pressed, ticked, open and chosen, all %d readings of %zu buttons, %zu toggles, %zu boxes and dots, %zu dropdowns and "
 	              "%zu rows read at 4.5:1 or better (the lowest %.2f:1)",
@@ -980,7 +996,7 @@ int check(CircuitWindow* w, const std::string& dir, const std::string& tag) {
 		}
 		if (sc && pg) checkClearOfBar(sc, where);
 		checkText(win, where);
-		checkStates(win, where);
+		checkStates(win, where, sc);
 		// A dropdown's list open (the first on the page, and "When CedarLogic opens").
 		{
 			std::vector<GtkWidget*> combos;

@@ -2328,7 +2328,7 @@ struct CLCanvasHost: View {
 
     var body: some View {
         let _ = prefs.dark, _ = prefs.accent, _ = prefs.showGrid, _ = prefs.gridStyle, _ = prefs.majorGrid
-        let _ = prefs.wireThickness, _ = prefs.wireDotsAtBends, _ = prefs.wireDotSize, _ = prefs.lowWire
+        let _ = prefs.wireThickness, _ = prefs.wireDotsAtBends, _ = prefs.wireDotSize, _ = prefs.lowWire, _ = prefs.wireColors
         CanvasView(document: document, page: page, theme: LookStore.shared.settings.theme, controller: controller,
                    clMode: true)
     }
