@@ -325,7 +325,6 @@ void checkPartColorActions(CircuitWindow* w) {
 	if (g < 0 || other < 0) { say("two AND gates to try", false); return; }
 	cl_edit_select_gate(doc, pg, g);
 	w->selectionChanged();
-	w->updateActions();
 	pick("4");
 	say("the menu's Teal colours the selected part only", of(g) == "4" && of(other) == "default");
 	GVariant* state = g_action_group_get_action_state(G_ACTION_GROUP(w->window()), "part-color");
@@ -337,7 +336,6 @@ void checkPartColorActions(CircuitWindow* w) {
 	say("Undo takes Apply to All back in one step", of(g) == "4" && of(other) == "default");
 	cl_edit_select_all(doc, pg);
 	w->selectionChanged();
-	w->updateActions();
 	say("a mixed selection marks nothing", partcolors::selectionChoice(doc, pg) == "mixed");
 	pick("7");
 	say("Pink colours every selected part", of(g) == "7" && of(other) == "7" && partcolors::selectionChoice(doc, pg) == "7");

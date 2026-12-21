@@ -3,11 +3,14 @@
 // a circuit without colours saving byte for byte as before, undo, paste,
 // Apply to All, values that aren't colours, and the colour each canvas draws.
 //   part_colors_check <cl_gatedefs.xml> <circuit.cdl>...
+#if !defined(CL_HEADLESS)   // (the headless suite draws nothing)
 #include "Bitmap.h"   // first (see Bitmap.h)
+#endif
 #include "DocumentImpl.h"
 #include "guiGate.h"
 #include "render/RenderStyle.h"
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -53,7 +56,7 @@ static void untouched(const char* path) {
 	cl_set_settle_on_open(false);
 	const std::string text = readFile(path);
 	CLDocument* d = openText(text);
-	if (d == nullptr) { printf("  --   %s doesn't open\n", path); return; }
+	if (d == nullptr) { CHECK(false, (std::string("opens: ") + path).c_str()); return; }
 	if (count(text, "COLOR")) { cl_document_close(d); return; }
 	const std::string before = save(d);
 	bool ok = count(before, "COLOR") == 0;
@@ -71,6 +74,7 @@ static void untouched(const char* path) {
 	cl_set_settle_on_open(true);
 }
 
+#if !defined(CL_HEADLESS)
 // How many pixels are plainly red (a thin line's edges are mixed with the canvas).
 static int redPixels(CLDocument* d, bool dark, bool sim, int style) {
 	const int W = 500, H = 300;
@@ -87,6 +91,7 @@ static int redPixels(CLDocument* d, bool dark, bool sim, int style) {
 		if (px[i] > px[i + 1] + 70 && px[i] > px[i + 2] + 70) n++;
 	return n;
 }
+#endif
 
 int main(int argc, char** argv) {
 	setvbuf(stdout, nullptr, _IONBF, 0);
