@@ -44,7 +44,15 @@ let brandAccent = 6
 @MainActor
 final class Prefs: ObservableObject {
     static let shared = Prefs()
-    private let d = UserDefaults.standard
+    private let d = Prefs.store
+    /// This Mac's settings; for `--render-wire-colors`, which changes them for
+    /// its pictures, an empty set of its own, so yours are never touched.
+    private static let store: UserDefaults = {
+        let suite = "com.leviholliday.cedarlogic.render-wire-colors"
+        guard CommandLine.arguments.contains("--render-wire-colors"), let own = UserDefaults(suiteName: suite) else { return .standard }
+        own.removePersistentDomain(forName: suite)
+        return own
+    }()
 
     @Published var testingGroup: TestingGroup {
         didSet {
@@ -149,7 +157,7 @@ final class Prefs: ObservableObject {
     static let actionsOpenedKey = "cl.actions.open04"
 
     private init() {
-        let d = UserDefaults.standard
+        let d = Prefs.store
         Prefs.importWxPrefsOnce()
         func int(_ k: String, _ v: Int) -> Int { d.object(forKey: k) == nil ? v : d.integer(forKey: k) }
         func bool(_ k: String, _ v: Bool) -> Bool { d.object(forKey: k) == nil ? v : d.bool(forKey: k) }
