@@ -11,6 +11,7 @@
 #include "Fade.h"
 
 #include <uxtheme.h>
+#include <commdlg.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -1720,6 +1721,112 @@ bool askText(HWND parent, const std::string& title, const std::string& prompt, s
 	return true;
 }
 
+// ---- A part's own colour ------------------------------------------------------------
+
+namespace partcolor {
+
+int count() { return std::max(0, std::min(16, cl_part_color_count())); }
+
+std::string name(int index, Rgb* color) {
+	Rgb c;
+	const char* n = cl_part_color(index, &c.r, &c.g, &c.b);
+	if (color) *color = c;
+	return n ? n : "";
+}
+
+namespace {
+int byte(double v) { return (int)std::lround(std::max(0.0, std::min(1.0, v)) * 255); }
+COLORREF ref(const Rgb& c) { return RGB(byte(c.r), byte(c.g), byte(c.b)); }
+}  // namespace
+
+int presetOf(const Rgb& c) {
+	for (int i = 0; i < count(); i++) {
+		Rgb p;
+		name(i, &p);
+		if (ref(p) == ref(c)) return i;
+	}
+	return -1;
+}
+
+bool pick(HWND owner, Rgb& c) {
+	static COLORREF custom[16];
+	for (int i = 0; i < 16; i++) {
+		Rgb p;
+		if (i < count()) { name(i, &p); custom[i] = ref(p); }
+		else if (custom[i] == 0) custom[i] = RGB(255, 255, 255);
+	}
+	CHOOSECOLORW cc = {};
+	cc.lStructSize = sizeof cc;
+	cc.hwndOwner = owner;
+	cc.rgbResult = ref(c);
+	cc.lpCustColors = custom;
+	cc.Flags = CC_RGBINIT | CC_FULLOPEN | CC_ANYCOLOR;
+	if (!ChooseColorW(&cc)) return false;
+	c = { GetRValue(cc.rgbResult) / 255.0, GetGValue(cc.rgbResult) / 255.0, GetBValue(cc.rgbResult) / 255.0 };
+	return true;
+}
+
+}  // namespace partcolor
+
+namespace {
+
+// The gate settings' Colour row: the ready-made colours in a row of
+// swatches, then Default and Custom... under them. The one the part has is
+// ringed in the accent (Custom..., with its swatch, for any other colour).
+const float kColorGap = 6, kColorRowH = 26, kDefaultW = 76, kCustomW = 92;
+
+float swatchSize(float w) {
+	const int n = std::max(1, partcolor::count());
+	return std::max(12.0f, std::min(24.0f, (w - 4 - (n - 1) * kColorGap) / n));
+}
+
+void paintPartColors(ID2D1RenderTarget* rt, float w, bool own, const partcolor::Rgb& c) {
+	const FormLook look = formLook();
+	const D2D1_COLOR_F accent = chrome().accent();
+	const int at = own ? partcolor::presetOf(c) : -2;   // -2 Default, -1 Custom
+	const float s = swatchSize(w);
+	for (int i = 0; i < partcolor::count(); i++) {
+		partcolor::Rgb p;
+		partcolor::name(i, &p);
+		const float x = 2 + i * (s + kColorGap), y = 2 + (kColorRowH - 4 - s) / 2;
+		const D2D1_RECT_F box = D2D1::RectF(x, y, x + s, y + s);
+		if (i == at) strokeRound(rt, D2D1::RectF(box.left - 2.5f, box.top - 2.5f, box.right + 2.5f, box.bottom + 2.5f), s / 2 + 2.5f, accent, 2);
+		fillRound(rt, box, s / 2, D2D1::ColorF((float)p.r, (float)p.g, (float)p.b));
+		strokeRound(rt, box, s / 2, withAlpha(look.ink, 0.25f), 1);
+	}
+	// Default and Custom..., as small buttons.
+	auto chip = [&](float x, float cw, const char* text, bool on, const partcolor::Rgb* swatch) {
+		const D2D1_RECT_F r = D2D1::RectF(x, kColorRowH + 4, x + cw, kColorRowH + 28);
+		if (on) fillRound(rt, r, 6, withAlpha(accent, 0.16f));
+		strokeRound(rt, r, 6, on ? accent : withAlpha(look.ink, 0.3f), on ? 2.0f : 1.0f);
+		float tx = r.left;
+		if (swatch) {
+			const D2D1_RECT_F sw = D2D1::RectF(r.left + 8, r.top + 6, r.left + 20, r.top + 18);
+			fillRound(rt, sw, 6, D2D1::ColorF((float)swatch->r, (float)swatch->g, (float)swatch->b));
+			strokeRound(rt, sw, 6, withAlpha(look.ink, 0.25f), 1);
+			tx += 16;
+		}
+		drawText(rt, text, D2D1::RectF(tx, r.top + 3, r.right, r.bottom), 12, look.ink, TextAlign::Center, on);
+	};
+	chip(2, kDefaultW, "Default", at == -2, nullptr);
+	chip(2 + kDefaultW + 8, kCustomW, "Custom\u2026", at == -1, at == -1 ? &c : nullptr);
+}
+
+// What a click there picks: a ready-made colour (0...), Default (-2),
+// Custom... (-1), or nothing (-3).
+int partColorAt(float w, float x, float y) {
+	if (y < kColorRowH) {
+		const float s = swatchSize(w);
+		const int i = (int)std::floor((x - 2 + kColorGap / 2) / (s + kColorGap));
+		return i >= 0 && i < partcolor::count() ? i : -3;
+	}
+	if (x >= 2 && x < 2 + kDefaultW) return -2;
+	if (x >= 2 + kDefaultW + 8 && x < 2 + kDefaultW + 8 + kCustomW) return -1;
+	return -3;
+}
+
+}  // namespace
+
 // ---- A gate's settings -----------------------------------------------------------
 // The same settings the wx app's parameters dialog lists, each with a control
 // that suits its type. Each change is one undo step.
@@ -1813,6 +1920,55 @@ void showGateSettings(CircuitWindow* w, long gate) {
 		x.label = "This part has no settings.";
 		f.add(x);
 	}
+	// Its own colour (saved in the circuit): a click applies it, one undo
+	// step, as the settings above are. Read afresh each time it's drawn, so
+	// Ctrl+Z shows too.
+	const int page = w->currentPage();
+	auto ownColor = [doc, gate](partcolor::Rgb& c) { return cl_gate_color(doc, gate, &c.r, &c.g, &c.b); };
+	FormField colorRow;
+	colorRow.kind = FormField::Picture;
+	colorRow.side = "Colour";
+	colorRow.height = (int)kColorRowH + 30;
+	colorRow.paint = [&](ID2D1RenderTarget* rt, float pw, float) {
+		partcolor::Rgb c;
+		const bool own = ownColor(c);
+		paintPartColors(rt, pw, own, c);
+	};
+	const int colorField = f.add(colorRow);
+	// Apply to All: every part of this type on the page, this one's colour.
+	const int sameType = cl_document_count_same_type(doc, page, gate);
+	int applyField = -1;
+	const std::string applyTip = strf("All %d on this page get this part's colour (or Default).", sameType);
+	if (sameType > 1) {
+		FormField x;
+		x.kind = FormField::Button;
+		x.label = strf("Apply to All %s Parts", caption.c_str());
+		x.tip = applyTip;
+		x.tipLines = 2;
+		applyField = f.add(x);
+	}
+	auto setColor = [&](Form& form, bool own, const partcolor::Rgb& c) {
+		cl_edit_select_gate(doc, page, gate);
+		if (cl_edit_color_selection(doc, page, own, c.r, c.g, c.b) > 0) w->edited();
+		form.refresh(colorField);
+		if (applyField >= 0) form.setTip(applyField, applyTip);
+	};
+	f.onClick = [&](Form& form, int field, float x, float y) {
+		if (field != colorField) return;
+		RECT r;
+		GetClientRect(form.fields[field].hwnd, &r);
+		const int at = partColorAt((r.right - r.left) / (dpiOf(form.fields[field].hwnd) / 96.0f), x, y);
+		partcolor::Rgb c;
+		if (at >= 0) {
+			partcolor::name(at, &c);
+			setColor(form, true, c);
+		} else if (at == -2) {
+			setColor(form, false, c);
+		} else if (at == -1) {
+			if (!ownColor(c)) partcolor::name(0, &c);
+			if (partcolor::pick(form.dialog, c)) setColor(form, true, c);
+		}
+	};
 	// A number is checked against the library's range, as the wx dialog does.
 	// A whole number is just digits: the engine would read 1e3 as 1 and 0x20
 	// as 0. `value` is what's applied (a whole number as the engine reads it).
@@ -1848,6 +2004,15 @@ void showGateSettings(CircuitWindow* w, long gate) {
 	// A switch at once; typing shows what's wrong as it goes and is applied
 	// when the box is left (a file from Choose... at once).
 	f.onChange = [&](Form& form, int field) {
+		if (field == applyField && applyField >= 0) {
+			partcolor::Rgb c;
+			const bool own = ownColor(c);
+			const int changed = cl_edit_color_same_type(doc, page, gate, own, c.r, c.g, c.b);
+			if (changed > 0) w->edited();
+			form.setTip(applyField, changed > 0 ? strf("Done: %d changed. Ctrl+Z undoes it.", changed)
+			                                    : std::string("They're all this colour already."));
+			return;
+		}
 		for (Setting& s : settings) {
 			if (s.field != field) continue;
 			if (s.type == "BOOL") {

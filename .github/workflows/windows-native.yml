@@ -485,6 +485,15 @@ jobs:
           timeout 90 "$A" --dialog help --help-page first --screenshot "$PWD/renders/help-first.png" || true
           timeout 90 "$A" --select "Clock" --dialog gate-settings --screenshot "$PWD/renders/gate-settings.png" format/tests/fixtures/lab6.cdl || true
           timeout 90 "$A" --dark --select "AND" --dialog gate-settings --screenshot "$PWD/renders/gate-settings-dark.png" res/samples/practice.cdl || true
+          # Part colours: a coloured part's settings (Colour row, Apply to All), the canvas with
+          # coloured gates and labels (near-black OR lightened on dark), and the right-click Colour menu.
+          timeout 90 "$A" --light --color "AND" 3B6FE0 --select "AND" --dialog gate-settings --screenshot "$PWD/renders/gate-settings-color.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --dark --color "AND" 123456 --select "AND" --dialog gate-settings --screenshot "$PWD/renders/gate-settings-color-dark.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --light --color "AND" E03131 --color "OR" 101010 --color "XOR" 3B6FE0 --color "Flip" 8B5CF6 --screenshot "$PWD/renders/part-colors.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --dark --color "AND" E03131 --color "OR" 101010 --color "XOR" 3B6FE0 --color "Flip" 8B5CF6 --screenshot "$PWD/renders/part-colors-dark.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --dark --sim-view --color "AND" E03131 --color "XOR" 3B6FE0 --color "Flip" 8B5CF6 --screenshot "$PWD/renders/part-colors-sim.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --light --color "AND" E03131 --select "AND" --context-menu --screenshot "$PWD/renders/part-colors-menu.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --dark --color "AND" E03131 --select "AND" --context-menu --screenshot "$PWD/renders/part-colors-menu-dark.png" res/samples/practice.cdl || true
           timeout 90 "$A" --place AE_RAM_8x8 --dialog gate-settings --screenshot "$PWD/renders/ram-editor.png" || true
           timeout 90 "$A" --dark --place AA_RAM_4x4 --dialog gate-settings --screenshot "$PWD/renders/ram-editor-dark.png" || true
           timeout 90 "$A" --dialog export --screenshot "$PWD/renders/export-image.png" format/tests/fixtures/Lab5.cdl || true

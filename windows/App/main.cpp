@@ -81,6 +81,12 @@ std::string gRenderIntro;
 intro::Trigger gRenderIntroTrigger = intro::Trigger::First;
 std::string gPlace;     // --place: a gate by library name, put on the page and selected
 std::string gSelect;    // --select: the first part Find finds, selected (for --dialog gate-settings)
+// --color <find text> <RRGGBB or default> (test only, repeatable): every part
+// Find finds gets that colour of its own, before --select (for the pictures).
+std::vector<std::pair<std::string, std::string>> gColors;
+// --context-menu (test only): the right-click menu on the selection, its
+// Colour submenu open, for the picture.
+bool gContextMenu = false;
 std::string gHelpPage;  // --help-page: Help opens on it (--dialog help)
 // --dialog sync, sync-on (Settings on its Sync page, off or on with sample devices),
 // sync-code, sync-link, sync-pair, sync-pair-expired, sync-remove (Remove's question): sync's screens, for the pictures.
@@ -223,6 +229,25 @@ void CALLBACK menuShotStart(HWND, UINT, UINT_PTR id, DWORD) {
 	if (w && w->toolbarWidget()) w->toolbarWidget()->openMenu(gMenuShot, true);   // returns when the picture's taken
 }
 
+// --context-menu: the right-click menu on the selected part, at the middle
+// of the window, and (once it's open) its Colour submenu, by its letter.
+void CALLBACK contextColourKey(HWND, UINT, UINT_PTR id, DWORD) {
+	KillTimer(nullptr, id);
+	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	if (w) PostMessageW(w->window(), WM_CHAR, 'o', 0);
+}
+
+void CALLBACK contextShotStart(HWND, UINT, UINT_PTR id, DWORD) {
+	KillTimer(nullptr, id);
+	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	if (!w) return;
+	RECT r;
+	GetWindowRect(w->window(), &r);
+	SetForegroundWindow(w->window());
+	SetTimer(nullptr, 0, 400, contextColourKey);
+	w->showContextMenu(CL_CONTEXT_GATE, 0, 0, POINT{ (r.left + r.right) / 2 - 120, (r.top + r.bottom) / 2 - 200 });   // returns when the picture's taken
+}
+
 void restoreRunPrefs() {
 	if (gToolbarStyle >= 0) prefs().toolbarStyle = gPrefsBefore.toolbarStyle;
 	if (gWireTag) prefs().wireValueTag = gPrefsBefore.wireValueTag;
@@ -275,6 +300,23 @@ void CALLBACK panelCardTimer(HWND, UINT, UINT_PTR id, DWORD) {
 void CALLBACK screenshotTimer(HWND, UINT, UINT_PTR id, DWORD) {
 	KillTimer(nullptr, id);
 	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	if (gContextMenu) {
+		// The window with the right-click menu and its Colour submenu over it.
+		std::vector<HWND> popups;
+		EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM lp) -> BOOL {
+			wchar_t cls[16] = L"";
+			GetClassNameW(h, cls, 16);
+			if (wcscmp(cls, L"#32768") == 0 && IsWindowVisible(h)) reinterpret_cast<std::vector<HWND>*>(lp)->push_back(h);
+			return TRUE;
+		}, reinterpret_cast<LPARAM>(&popups));
+		IWICBitmap* b = w ? capture::windowAndPopups(w->window(), popups) : nullptr;
+		const bool ok = b && !popups.empty() && capture::savePng(b, gScreenshot);
+		if (b) b->Release();
+		writeOut(strf("%s %s (%zu menu(s) open)\n", ok ? "wrote" : "couldn't write", gScreenshot.c_str(), popups.size()));
+		prefs() = gPrefsBefore;
+		prefs().save();
+		ExitProcess(ok ? 0 : 1);
+	}
 	if (gMenuShot >= 0) {
 		// The window with its menu open (the menu is a window of its own).
 		const HWND popup = openPopupMenu();
@@ -1257,6 +1299,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		if (a == "--card-frame" && i + 1 < argc) { CircuitWindow::cardFreeze = atof(U(argv[++i]).c_str()); continue; }
 		if (a == "--place" && i + 1 < argc) { gPlace = U(argv[++i]); continue; }
 		if (a == "--select" && i + 1 < argc) { gSelect = U(argv[++i]); continue; }
+		if (a == "--color" && i + 2 < argc) { const std::string what = U(argv[++i]); gColors.push_back({ what, U(argv[++i]) }); continue; }
+		if (a == "--context-menu") { gContextMenu = true; continue; }
 		if (a == "--help-page" && i + 1 < argc) { gHelpPage = U(argv[++i]); continue; }
 		if (a == "--page" && i + 1 < argc) { gPage = atoi(U(argv[++i]).c_str()); continue; }
 		if (a == "--note" && i + 1 < argc) { gNote = U(argv[++i]); continue; }
@@ -1461,6 +1505,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		CircuitWindow* w = circuitWindows().back();
 		if (cl_edit_add_gate(w->document(), w->currentPage(), gPlace.c_str(), 0, 0)) w->redraw();
 	}
+	for (const auto& color : gColors) {
+		if (circuitWindows().empty()) break;
+		CircuitWindow* w = circuitWindows().back();
+		CLDocument* d = w->document();
+		const bool own = color.second != "default";
+		const long v = strtol(color.second.c_str(), nullptr, 16);
+		CLFindResult found[64];
+		const int n = cl_find(d, color.first.c_str(), found, 64);
+		int changed = 0;
+		for (int k = 0; k < std::min(n, 64); k++) {
+			if (found[k].gate < 0 || !cl_edit_select_gate(d, found[k].page, found[k].gate)) continue;
+			changed += cl_edit_color_selection(d, found[k].page, own, ((v >> 16) & 255) / 255.0, ((v >> 8) & 255) / 255.0, (v & 255) / 255.0);
+			cl_edit_select_none(d, found[k].page);
+		}
+		writeOut(strf("color: %s -> %s, %d of %d found\n", color.first.c_str(), color.second.c_str(), changed, n));
+		w->edited();
+	}
 	if (!gSelect.empty() && !circuitWindows().empty()) {
 		CircuitWindow* w = circuitWindows().back();
 		CLFindResult found;
@@ -1509,6 +1570,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	if (gDialog == -11) SetTimer(nullptr, 0, 400, feedbackSampleTimer);
 	if (gWireTag) SetTimer(nullptr, 0, 1500, wireTagTimer);
 	if (gMenuShot >= 0 && !gScreenshot.empty()) SetTimer(nullptr, 0, 1200, menuShotStart);
+	if (gContextMenu && !gScreenshot.empty()) SetTimer(nullptr, 0, 1000, contextShotStart);
 	if (!gScreenshot.empty()) SetTimer(nullptr, 0, 2000, screenshotTimer);
 	else if (!gRenderIntro.empty()) SetTimer(nullptr, 0, 2000, renderIntroTimer);
 	else if (gMenuTest) SetTimer(nullptr, 0, 500, menuTestTick);
