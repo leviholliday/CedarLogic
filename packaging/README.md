@@ -6,11 +6,11 @@ builds), and all checking what they download.
 
 | Platform | Command | Works | Files here |
 |---|---|---|---|
-| Mac | `brew install --cask leviholliday/tap/cedarlogic` | now (0.3.4; 0.4 after step 9) | `homebrew/` (cask, `bump.sh`, README) |
-| Windows | `irm https://cedarlogic.netlify.app/install.ps1 \| iex` | from release day | `windows/install.ps1` (+ README) |
-| Windows | `winget install --id LeviHolliday.CedarLogic -e` | after release day, once Microsoft merges the PR | `winget/` (manifests, `bump.sh`, `validate.py`, README) |
-| Windows | `scoop bucket add cedarlogic https://github.com/leviholliday/scoop-cedarlogic` then `scoop install cedarlogic/cedarlogic` | from release day (step 10 makes the bucket) | `scoop/` (manifest, `bump.sh`, README) |
-| Linux | `curl -fsSL https://cedarlogic.netlify.app/install.sh \| sh` | from release day (before, it installs the test build) | the repo's `linux/install.sh`: one script for releases and the test build (`--preview`); `packaging/linux/` has a symlink to it and the README |
+| Mac | `brew install --cask leviholliday/tap/cedarlogic` | now | `homebrew/` (cask, `bump.sh`, README) |
+| Windows | `irm https://cedarlogic.netlify.app/install.ps1 \| iex` | now | `windows/install.ps1` (+ README) |
+| Windows | `winget install --id LeviHolliday.CedarLogic -e` | once Microsoft merges the PR (microsoft/winget-pkgs#472090) | `winget/` (manifests, `bump.sh`, `validate.py`, README) |
+| Windows | `scoop bucket add cedarlogic https://github.com/leviholliday/scoop-cedarlogic` then `scoop install cedarlogic/cedarlogic` | now | `scoop/` (manifest, `bump.sh`, README) |
+| Linux | `curl -fsSL https://cedarlogic.netlify.app/install.sh \| sh` | now | the repo's `linux/install.sh`: one script for releases and the test build (`--preview`); `packaging/linux/` has a symlink to it and the README |
 | all | signed `SHA256SUMS` for a release | | `sign-release.sh` |
 
 Linux has no package manager of its own here: an apt repository, Flathub or

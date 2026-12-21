@@ -1111,7 +1111,7 @@ jobs:
             ZIPS="Pick the file for your computer:"
           fi
           NOTES=$(cat <<EOT
-          Native Windows test build from windows/native (${GITHUB_SHA::7}). Not a release: expect missing pieces.
+          Native Windows test build from windows/native (${GITHUB_SHA::7}). This is what Beta testers get: newer than the release and less tested. For the normal version, see https://cedarlogic.netlify.app/download/
 
           $SETUP
 

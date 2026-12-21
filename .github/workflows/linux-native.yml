@@ -1121,7 +1121,7 @@ jobs:
           ls -la appimages
           TAG=linux-native-testing
           NOTES=$(cat <<EOT
-          Native Linux test build from linux/native (${GITHUB_SHA::7}). Not a release: expect missing pieces.
+          Native Linux test build from linux/native (${GITHUB_SHA::7}). This is what Beta testers get: newer than the release and less tested. For the normal version, see https://cedarlogic.netlify.app/download/
 
           This is CedarLogic rebuilt natively for Linux, the way the Mac app was: GTK and Cairo on the same engine as every other CedarLogic, with no OpenGL at all, so it draws the same on a Raspberry Pi as on a PC.
 
