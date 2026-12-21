@@ -733,6 +733,11 @@ jobs:
           timeout 90 "$A" --export-image format/tests/fixtures/Lab5.cdl "$PWD/renders/export-Lab5.pdf"
           timeout 90 "$A" --export-image format/tests/fixtures/drawing/cdl/drawing-and-notes.cdl "$PWD/renders/export-drawing.pdf"
           test -s renders/export-Lab5.png
+          # And what Copy to Clipboard leaves there, read back.
+          for look in light dark; do
+            timeout 90 "$A" --$look --copy-image res/samples/practice.cdl "$PWD/renders/copied-$look.png"
+            test -s renders/copied-$look.png
+          done
           for f in renders/export-*.pdf; do
             test -s "$f"
             head -c 5 "$f" | grep -q '^%PDF-'

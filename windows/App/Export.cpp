@@ -28,6 +28,7 @@ struct ExportInfo {
 	std::string name, why, fileName;
 	bool works = true;
 	bool ink = false;   // the drawing on the circuit too (in its print colours)
+	bool report = false;   // for a lab report: the classic wire colours everyone sees
 };
 
 // The page's extent, with the drawing's when it's included.
@@ -125,7 +126,7 @@ void drawImage(ID2D1RenderTarget* rt, CLDocument* doc, int page, float w, float 
 		}
 	}
 	if (look == kLookPrint) {
-		cl_document_draw_fitted_ink(doc, page, rt, w, circuitH, kMargin, scale, CL_STYLE_PRINT, info.ink);
+		cl_document_draw_fitted_picture(doc, page, rt, w, circuitH, kMargin, scale, CL_STYLE_PRINT, info.ink);
 	} else {
 		const double upp = std::max((r - l) / (w - 2 * kMargin), (t - b) / (circuitH - 2 * kMargin));
 		CLDrawOptions o = {};
@@ -137,9 +138,9 @@ void drawImage(ID2D1RenderTarget* rt, CLDocument* doc, int page, float w, float 
 		o.showSelection = false;
 		o.selectionFade = 1;
 		o.ink = info.ink ? CL_INK_ALWAYS_PRINT : CL_INK_NEVER;
-		// Match Window has your wire colours, as the window does; Light (and a
-		// lab report) the classic ones everyone else sees.
-		(look == kLookWindow ? cl_document_draw_ex : cl_document_draw_classic)(doc, page, rt, scale, midX - w / 2 * upp, midY + circuitH / 2 * upp, upp, &o);
+		// Match Window has your wire colours for the theme that's on, Light the
+		// ones for light mode; a lab report the classic ones everyone sees.
+		cl_document_draw_picture(doc, page, rt, scale, midX - w / 2 * upp, midY + circuitH / 2 * upp, upp, &o, info.report);
 	}
 	rt->PopAxisAlignedClip();
 	if (!info.enabled) return;
@@ -194,12 +195,25 @@ bool writeExportImage(CLDocument* doc, const std::string& name, const std::strin
 	return ok;
 }
 
+// --copy-image in.cdl out.png: the first page copied as Copy to Clipboard
+// does, then what's on the clipboard, written out: how it pastes.
+bool writeCopiedImage(CLDocument* doc, const std::string& file, std::string& error) {
+	IWICBitmap* bmp = makeImage(doc, 0, prefs().exportScale, prefs().exportLook, prefs().exportGrid, ExportInfo());
+	if (bmp == nullptr) { error = "the picture couldn't be made"; return false; }
+	const bool copied = images::copyToClipboard(nullptr, bmp);
+	bmp->Release();
+	if (!copied) { error = "it couldn't be copied"; return false; }
+	if (!images::saveClipboardPng(file)) { error = "the clipboard has no picture to read back"; return false; }
+	return true;
+}
+
 // For the lab report (LabReport.cpp): a page as Export as Image draws it,
 // without the name strip. `scale` is pixels a point of the picture.
 // The drawing is in it when it's shown.
 ExportInfo reportInfo(CLDocument* doc) {
 	ExportInfo i;
 	i.ink = cl_ink_shown(doc);
+	i.report = true;
 	return i;
 }
 bool reportCircuitSize(CLDocument* doc, int page, float& w, float& h) { return imageSize(doc, page, reportInfo(doc), w, h); }

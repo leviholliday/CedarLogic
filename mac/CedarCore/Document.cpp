@@ -330,6 +330,7 @@ void clDrawPageLayer(CLDocument* doc, int page, CLContext ctx,
 	// under the parts, like a real highlighter, and pen strokes over them.
 	const bool ink = clInkDrawn(doc, inkMode) && !p->ink.strokes.empty() && !(split && layer == CL_LAYER_MOVING);
 	if (ink) clDrawInkLayer(scene, p->ink, true, inkLook, scale, style.projector);
+	scene.strokeScale = style.strokeScale;   // (a drawing's own widths grow with the page already)
 	// In id order: the page's lists are hash maps, whose order depends on how
 	// they were built, and where things overlap the order shows.
 	std::vector<unsigned long> ids;
@@ -340,6 +341,7 @@ void clDrawPageLayer(CLDocument* doc, int page, CLContext ctx,
 	for (auto& g : *p->getGateList()) if (g.second && wanted(moving ? moving->gates : ids, g.first)) ids.push_back(g.first);
 	std::sort(ids.begin(), ids.end());
 	for (unsigned long id : ids) (*p->getGateList())[id]->drawToScene(scene, style);
+	scene.strokeScale = 1;
 	if (ink) clDrawInkLayer(scene, p->ink, false, inkLook, scale, style.projector);
 	// Lock badges: on the canvas being edited only (the styles that show the
 	// selection), never in Simulation View, a picture or a thumbnail.
@@ -363,9 +365,8 @@ bool cl_document_draw_fitted(CLDocument* doc, int page, CLContext ctx,
 	return cl_document_draw_fitted_ink(doc, page, ctx, width, height, margin, backingScale, style, false);
 }
 
-bool cl_document_draw_fitted_ink(CLDocument* doc, int page, CLContext ctx,
-                                 double width, double height, double margin,
-                                 double backingScale, int style, bool ink) {
+static bool drawFitted(CLDocument* doc, int page, CLContext ctx, double width, double height, double margin,
+                       double backingScale, int style, bool ink, bool picture) {
 	double l, b, r, t;
 	if (width <= 2 * margin || height <= 2 * margin) return false;
 	bool any = cl_document_page_bounds(doc, page, &l, &b, &r, &t);
@@ -385,9 +386,22 @@ bool cl_document_draw_fitted_ink(CLDocument* doc, int page, CLContext ctx,
 		? cl::render::RenderStyle::print()
 		: cl::render::RenderStyle::screen(style == CL_STYLE_DARK);
 	rs.showSelection = false;
+	if (picture) rs.strokeScale = (float)std::max(1.0, backingScale);
 	const int look = style == CL_STYLE_PRINT ? kInkLookBW : style == CL_STYLE_DARK ? kInkLookDark : kInkLookPrint;
 	clDrawPage(doc, page, ctx, backingScale, originX, originY, upp, rs, ink ? CL_INK_ALWAYS : CL_INK_NEVER, look);
 	return true;
+}
+
+bool cl_document_draw_fitted_ink(CLDocument* doc, int page, CLContext ctx,
+                                 double width, double height, double margin,
+                                 double backingScale, int style, bool ink) {
+	return drawFitted(doc, page, ctx, width, height, margin, backingScale, style, ink, false);
+}
+
+bool cl_document_draw_fitted_picture(CLDocument* doc, int page, CLContext ctx,
+                                     double width, double height, double margin,
+                                     double backingScale, int style, bool ink) {
+	return drawFitted(doc, page, ctx, width, height, margin, backingScale, style, ink, true);
 }
 
 int cl_document_tick(CLDocument* doc, double elapsedMs) {

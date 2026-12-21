@@ -26,7 +26,7 @@ enum ImageExport {
     /// accent. The classic window's preset and overrides (Settings >
     /// Appearance's look) when `classic`. Wire colours and wire dots are
     /// engine-wide settings, so the export already draws with them
-    /// (Light draws with the classic wire colours: draw, below).
+    /// (Light draws with the ones for light mode).
     @MainActor static func windowTheme(prefs: Prefs, look: LookSettings, classic: Bool = false) -> Theme {
         if classic { return look.theme }
         let pal = CLPalette(dark: prefs.dark, simView: false)
@@ -82,8 +82,9 @@ enum ImageExport {
     /// Draws into a y-up context `size` points big.
     /// `screen`: the window's theme, to draw the circuit exactly as it shows
     /// (its canvas, dark or light ink, its grid colour); nil, light on white.
+    /// `report`: for a lab report, in the classic wire colours everyone sees.
     static func draw(_ document: CoreDocument, page: Int, in ctx: CGContext, size: CGSize, scale: CGFloat,
-                     blackAndWhite: Bool, grid: Bool, info: ExportInfo?, ink: Bool = false, screen: Theme? = nil) {
+                     blackAndWhite: Bool, grid: Bool, info: ExportInfo?, ink: Bool = false, screen: Theme? = nil, report: Bool = false) {
         let prefs = Prefs.shared
         let stripH = (info?.enabled == true) ? strip(info!, width: size.width).height : 0
         let circuitH = size.height - stripH
@@ -129,19 +130,18 @@ enum ImageExport {
         }
         if blackAndWhite {
             // The drawing in black and white too (DRAWING-NOTES 4.8).
-            _ = cl_document_draw_fitted_ink(document.handle, Int32(page), ctx, size.width, circuitH, margin, scale,
-                                            Int32(CL_STYLE_PRINT), ink)
+            _ = cl_document_draw_fitted_picture(document.handle, Int32(page), ctx, size.width, circuitH, margin, scale,
+                                                Int32(CL_STYLE_PRINT), ink)
         } else if let box = box(document, page: page, ink: ink) {
             let upp = max(box.width / (size.width - 2 * margin), box.height / (circuitH - 2 * margin))
             var o = CLDrawOptions(dark: theme?.darkCircuit ?? false, accent: Int32(prefs.accent),
                                   wireScale: theme == nil ? 1 : prefs.wireScale, simView: false,
                                   thumbnail: false, showSelection: false, selectionFade: 1,
                                   ink: Int32(ink ? CL_INK_ALWAYS_PRINT : CL_INK_NEVER))
-            // Match Window has your wire colours, as the window does; Light
-            // (and a lab report) the classic ones everyone else sees.
-            let draw = theme == nil ? cl_document_draw_classic : cl_document_draw_ex
-            draw(document.handle, Int32(page), ctx, scale, box.midX - size.width / 2 * upp,
-                 box.midY + circuitH / 2 * upp, upp, &o)
+            // Match Window has your wire colours for the theme that's on,
+            // Light the ones for light mode.
+            cl_document_draw_picture(document.handle, Int32(page), ctx, scale, box.midX - size.width / 2 * upp,
+                 box.midY + circuitH / 2 * upp, upp, &o, report)
         }
         ctx.restoreGState()
 
@@ -187,6 +187,19 @@ enum ImageExport {
         ctx.scaleBy(x: scale, y: scale)
         draw(document, page: page, in: ctx, size: size, scale: scale, blackAndWhite: blackAndWhite, grid: grid, info: info, ink: ink, screen: screen)
         return ctx.makeImage()
+    }
+
+    /// Copy Image: the picture on a pasteboard, at its real size.
+    static func put(_ img: CGImage, multiplier: CGFloat, on pb: NSPasteboard) {
+        let rep = NSBitmapImageRep(cgImage: img)
+        rep.size = NSSize(width: CGFloat(img.width) / multiplier, height: CGFloat(img.height) / multiplier)
+        pb.clearContents()
+        // An image object first (what every Mac app pastes), then the PNG
+        // and TIFF bytes for the ones that ask for those.
+        let image = NSImage(size: rep.size)
+        image.addRepresentation(rep)
+        pb.writeObjects([image])
+        if let png = rep.representation(using: .png, properties: [:]) { pb.setData(png, forType: .png) }
     }
 
     static func pdf(_ document: CoreDocument, page: Int, blackAndWhite: Bool, grid: Bool, info: ExportInfo?, ink: Bool = false,
@@ -359,16 +372,7 @@ struct ExportImageView: View {
 
     private func copy() {
         guard let img = picture(CGFloat(multiplier)) else { return }
-        let rep = NSBitmapImageRep(cgImage: img)
-        rep.size = NSSize(width: CGFloat(img.width) / CGFloat(multiplier), height: CGFloat(img.height) / CGFloat(multiplier))
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        // An image object first (what every Mac app pastes), then the PNG
-        // and TIFF bytes for the ones that ask for those.
-        let image = NSImage(size: rep.size)
-        image.addRepresentation(rep)
-        pb.writeObjects([image])
-        if let png = rep.representation(using: .png, properties: [:]) { pb.setData(png, forType: .png) }
+        ImageExport.put(img, multiplier: CGFloat(multiplier), on: .general)
         copied = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { dismiss() }
     }

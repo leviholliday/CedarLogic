@@ -403,7 +403,10 @@ struct CLAppearanceSettings: View {
                 }
                 .labelsHidden().fixedSize().disabled(prefs.signalColor(Int(CL_SIGNAL_LOW)).own)
             }
-            Row("Wire colours", hint: "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save, share or hand in don't carry them.") {
+            Row("Wire colours", hint: (prefs.dark
+                ? "For dark mode, and Simulation View: what each signal looks like on wires, switches, lights and displays. Light mode keeps its own."
+                : "For light mode: what each signal looks like on wires, switches, lights and displays. Dark mode and Simulation View keep their own.")
+                + " They're yours alone: circuits you save, share or hand in don't carry them.") {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(Array(Self.signalNames.enumerated()), id: \.offset) { i, name in
@@ -416,9 +419,9 @@ struct CLAppearanceSettings: View {
                         }
                     }
                     HStack(spacing: 8) {
-                        Button("Colour-Blind Friendly") { prefs.wireColors = Self.colorBlindSet }
-                            .disabled(prefs.wireColors == Self.colorBlindSet)
-                            .help("Five colours that stay apart with any kind of colour blindness, on a light or a dark canvas")
+                        Button("Colour-Blind Friendly") { prefs.wireColors = colorBlindSet }
+                            .disabled(prefs.wireColors == colorBlindSet)
+                            .help("Okabe and Ito's published colours, chosen to stay apart with any kind of colour blindness")
                         Button("Reset to Defaults") { prefs.wireColors = "" }.disabled(prefs.wireColors.isEmpty)
                     }
                 }
@@ -450,7 +453,7 @@ struct CLAppearanceSettings: View {
 
     /// In CL_SIGNAL_ order.
     private static let signalNames = ["High (1)", "Low (0)", "Floating (Z)", "Unknown (X)", "Conflict (!)"]
-    private static let colorBlindSet = String(cString: cl_signal_colors_colorblind())
+    private var colorBlindSet: String { String(cString: cl_signal_colors_colorblind(prefs.dark)) }
 
     /// A round swatch for a menu item.
     static func swatchImage(_ c: Color) -> NSImage {

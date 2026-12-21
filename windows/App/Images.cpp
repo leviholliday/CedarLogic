@@ -244,4 +244,29 @@ bool copyToClipboard(HWND owner, IWICBitmap* bmp) {
 	return ok;
 }
 
+bool saveClipboardPng(const std::string& file) {
+	if (wic() == nullptr || !OpenClipboard(nullptr)) return false;
+	bool ok = false;
+	if (HGLOBAL mem = GetClipboardData(CF_DIB)) {
+		if (const BYTE* p = (const BYTE*)GlobalLock(mem)) {
+			BITMAPINFOHEADER bi;
+			memcpy(&bi, p, sizeof bi);
+			const size_t row = (size_t)std::max<LONG>(0, bi.biWidth) * 4, rows = (size_t)std::max<LONG>(0, bi.biHeight);
+			if (bi.biBitCount == 32 && row > 0 && rows > 0 && GlobalSize(mem) >= bi.biSize + row * rows) {
+				std::vector<BYTE> px(row * rows);
+				for (size_t y = 0; y < rows; y++) memcpy(&px[y * row], p + bi.biSize + (rows - 1 - y) * row, row);
+				IWICBitmap* bmp = nullptr;
+				if (SUCCEEDED(wic()->CreateBitmapFromMemory((UINT)bi.biWidth, (UINT)bi.biHeight, GUID_WICPixelFormat32bppBGR, (UINT)row,
+				                                            (UINT)px.size(), px.data(), &bmp))) {
+					ok = savePng(bmp, file);
+					bmp->Release();
+				}
+			}
+			GlobalUnlock(mem);
+		}
+	}
+	CloseClipboard();
+	return ok;
+}
+
 }  // namespace images

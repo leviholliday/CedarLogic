@@ -85,15 +85,16 @@ const std::vector<Page>& pages() {
 		      "first: Enter keeps it, Escape puts it back, Tab tries the other way."),
 		    p("**Point at a wire** and every branch of it lights up, so you can follow it across the page."),
 		    h("Wire colours"),
-		    keys({ { "{signal1}", "Low: 0 (black on a light canvas, unless you've chosen a colour)" },
+		    keys({ { "{signal1}", "Low: 0" },
 		           { "{signal0}", "High: 1. A bus goes from Low's colour to this the more of its bits are 1" },
 		           { "{signal2}", "Floating: nothing driving it (high-Z), like a tri-state buffer that's off" },
 		           { "{signal3}", "Unknown: the simulation can't tell yet" },
 		           { "{signal4}", "Conflict: two outputs fighting over one wire" } }),
-		    p("Change any of them in Settings ▸ Appearance ▸ **Wire colours**, where there's a colour-blind-friendly set too. They're "
-		      "only how your copy of CedarLogic looks: your circuits don't carry them, so a classmate or teacher sees their own."),
+		    p("Change any of them in Settings ▸ Appearance ▸ **Wire colours**, where there's a colour-blind-friendly set too. Light mode "
+		      "and dark mode each keep their own: you change the ones for the mode you're in. They're only how your copy of CedarLogic looks: your circuits don't carry them, so a classmate or teacher sees their own."),
 		    p("Simulation View has colours of its own (bright cyan for 1, dim for 0, amber for floating or unknown, pink for a "
-		      "conflict) until you pick yours. **Export as Image** uses yours in Match Window; the other looks and printing never do.") },
+		      "conflict) until you pick yours in dark mode, which it shares. **Export as Image** uses yours: Match Window the ones "
+		      "you're seeing, Light the ones for light mode. Black & White, lab reports and printing never do.") },
 		  false },
 		{ "editing", "Selecting and Editing", "edit-select-all-symbolic", "Move, copy, rotate and delete.",
 		  { p("Click a gate or wire to select it; Shift-click to add more; drag across empty canvas to box-select. **Ctrl+A** selects "
@@ -239,7 +240,7 @@ std::string lower(const std::string& s) {
 
 // `{signal0}`..`{signal4}` (CL_SIGNAL_): what that signal's colour is called, as it's set now.
 std::string keyText(const std::string& s) {
-	if (s.size() == 9 && s.compare(0, 7, "{signal") == 0) return cl_signal_color_name(s[7] - '0');
+	if (s.size() == 9 && s.compare(0, 7, "{signal") == 0) return cl_signal_color_name(s[7] - '0', prefs().dark);
 	return s;
 }
 

@@ -21,6 +21,7 @@ void showTruthTable(CircuitWindow* w, int page, bool check = false);   // TruthT
 void setCheckForScreenshot(const std::string& text);
 // Export as Image (ExportImage.cpp): the page as a picture, with your name and result.
 void showExportImage(CircuitWindow* w, int page);
+bool writeCopiedImage(CLDocument* doc, const std::string& file);   // --copy-image
 // Export Lab Report (LabReport.cpp): one PDF to hand in.
 struct LabReportOptions {
 	bool circuit = true, truthTable = true, formulas = true, timing = true, color = true;
