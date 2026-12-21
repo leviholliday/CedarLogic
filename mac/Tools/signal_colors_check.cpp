@@ -252,7 +252,7 @@ void preference() {
 	cl_set_signal_colors(true, cbDark.c_str());
 	std::string names;
 	for (bool d : { false, true }) for (int i = 0; i < CL_SIGNAL_COUNT; i++) names += std::string(names.empty() ? "" : ", ") + cl_signal_color_name(i, d);
-	check(names == "NAMES", "Help's names for the colour-blind-friendly sets: " + names);
+	check(names == "Orange, Black, Green, Blue, Magenta, Yellow, White, Green, Blue, Magenta", "Help's names for the colour-blind-friendly sets: " + names);
 	bool darkText;
 	check(cl_signal_tag_color('1', false, &r, &g, &b, &darkText) && !darkText && cl_signal_tag_color('1', true, &r, &g, &b, &darkText) && darkText &&
 	      !cl_signal_tag_color('b', true, &r, &g, &b, &darkText) && !cl_signal_tag_color(0, true, &r, &g, &b, &darkText),
