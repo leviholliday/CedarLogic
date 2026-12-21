@@ -416,20 +416,17 @@ void showGateSettings(CircuitWindow* w, long gate) {
 		gtk_box_pack_start(GTK_BOX(cardBox), rowBox, FALSE, FALSE, 0);
 		rows.push_back(std::move(r));
 	}
-	if (rows.empty()) {
-		GtkWidget* l = gtk_label_new("This part has no settings.");
-		gtk_style_context_add_class(gtk_widget_get_style_context(l), "hint");
-		gtk_label_set_xalign(GTK_LABEL(l), 0);
-		gtk_container_set_border_width(GTK_CONTAINER(cardBox), 12);
-		gtk_box_pack_start(GTK_BOX(cardBox), l, FALSE, FALSE, 0);
-	}
+	// A part with no settings of its own has only its Colour (below).
 	GtkWidget* scroll = gtk_scrolled_window_new(nullptr, nullptr);
 	gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
 	gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
 	gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 320);
 	gtk_container_add(GTK_CONTAINER(scroll), cardBox);
-	gtk_box_pack_start(GTK_BOX(box), scroll, FALSE, FALSE, 0);
-	gtk_box_pack_start(GTK_BOX(box), colorCard(w, gate, d), FALSE, FALSE, 0);
+	if (!rows.empty()) gtk_box_pack_start(GTK_BOX(box), scroll, FALSE, FALSE, 0);
+	else gtk_widget_destroy(scroll);
+	GtkWidget* colors = colorCard(w, gate, d);
+	if (rows.empty()) gtk_widget_set_margin_top(colors, 0);
+	gtk_box_pack_start(GTK_BOX(box), colors, FALSE, FALSE, 0);
 
 	// Rotate and Delete; Done.
 	GtkWidget* foot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);

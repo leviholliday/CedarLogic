@@ -260,19 +260,20 @@ gboolean menuCheckCb(gpointer) {
 
 // For the part-colour pictures: the practice circuit's parts given colours
 // of their own, as Apply to All and the right-click menu give them (each
-// reported). ANDs red, XORs blue, the OR purple; the labels orange, teal and
-// a near-black of their own (lightened on the dark canvas).
-long firstOfType(CLDocument* doc, const char* type, int nth = 0) {
-	CLFindResult found[64];
-	const int n = cl_find(doc, type, found, 64);
-	return nth < std::min(n, 64) ? found[nth].gate : -1;
+// reported): ANDs red, the XOR blue, the lights green, the label orange.
+long firstOfType(CLDocument* doc, int page, const char* type, int nth = 0) {
+	CLFindResult found[256];
+	const int n = std::min(cl_find(doc, type, found, 256), 256);
+	for (int i = 0; i < n; i++)
+		if (found[i].page == page && nth-- == 0) return found[i].gate;
+	return -1;
 }
 
 void colourPartsForPicture(CircuitWindow* w) {
 	CLDocument* doc = w->document();
 	const int pg = w->currentPage();
 	auto own = [&](const char* type, int preset) {
-		const long g = firstOfType(doc, type);
+		const long g = firstOfType(doc, pg, type);
 		if (g < 0) { fprintf(stderr, "part colours: no %s\n", type); return; }
 		double r, gr, b;
 		const char* name = cl_part_color(preset, &r, &gr, &b);
@@ -284,14 +285,18 @@ void colourPartsForPicture(CircuitWindow* w) {
 	};
 	own("AA_AND2", 0);
 	own("AI_XOR3", 5);
-	own("AE_OR3", 6);
-	const double labels[][3] = { { 0.91, 0.35, 0.05 }, { 0.05, 0.58, 0.53 }, { 0.08, 0.08, 0.10 } };
-	for (int i = 0; i < 3; i++) {
-		const long g = firstOfType(doc, "AA_LABEL", i);
-		if (g < 0) break;
-		cl_edit_select_gate(doc, pg, g);
-		w->colorSelection(true, labels[i][0], labels[i][1], labels[i][2]);
-		fprintf(stderr, "part colours: label %d is %s\n", i + 1, partcolors::selectionChoice(doc, pg).c_str());
+	own("GA_LED", 3);
+	// The label orange; the TO links a near-black of their own (lightened on the dark canvas).
+	const long label = firstOfType(doc, pg, "AA_LABEL");
+	if (label >= 0 && cl_edit_select_gate(doc, pg, label)) {
+		w->colorSelection(true, 0.91, 0.35, 0.05);
+		fprintf(stderr, "part colours: the label is %s\n", partcolors::selectionChoice(doc, pg).c_str());
+	}
+	const long to = firstOfType(doc, pg, "DE_TO");
+	if (to >= 0 && cl_edit_select_gate(doc, pg, to)) {
+		w->colorSelection(true, 0.08, 0.08, 0.10);
+		w->colorAllOfType(to);
+		fprintf(stderr, "part colours: all %d TO links near-black, %s\n", cl_document_count_same_type(doc, pg, to), partcolors::selectionChoice(doc, pg).c_str());
 	}
 	const std::string saved = cl_document_save_text_ex(doc, 0);
 	int colors = 0;
@@ -573,7 +578,7 @@ gboolean showCb(gpointer) {
 	else if (what == "gatecolors") {
 		// An AND gate's settings, its Colour (Red) marked and Apply to All under it.
 		colourPartsForPicture(w);
-		const long g = firstOfType(w->document(), "AA_AND2");
+		const long g = firstOfType(w->document(), w->currentPage(), "AA_AND2");
 		if (g >= 0 && cl_edit_select_gate(w->document(), w->currentPage(), g)) {
 			w->selectionChanged();
 			w->showSettings();
@@ -583,7 +588,7 @@ gboolean showCb(gpointer) {
 		// The Colour submenu, open: :0 a part's right-click menu (an AND gate,
 		// Red ticked); :1 the Edit menu's.
 		colourPartsForPicture(w);
-		const long g = firstOfType(w->document(), "AA_AND2");
+		const long g = firstOfType(w->document(), w->currentPage(), "AA_AND2");
 		if (g >= 0) cl_edit_select_gate(w->document(), w->currentPage(), g);
 		w->selectionChanged();
 		static int which = 0;
@@ -593,8 +598,18 @@ gboolean showCb(gpointer) {
 			if (!cw) return G_SOURCE_REMOVE;
 			if (which == 1) {
 				if (!cw->menuRowWidget() || !cw->menuRowWidget()->openMenu(1)) fprintf(stderr, "colour menu: no Edit menu\n");
-			} else {
-				cw->showContextMenu(CL_CONTEXT_GATE, 0, 0, nullptr);
+			} else if (Canvas* c = cw->currentCanvas()) {
+				// As a right-click near the canvas's top, so the whole submenu is in the picture.
+				GdkEvent* ev = gdk_event_new(GDK_BUTTON_PRESS);
+				GdkWindow* gw = gtk_widget_get_window(c->widget());
+				ev->button.window = gw ? GDK_WINDOW(g_object_ref(gw)) : nullptr;
+				ev->button.x = 560;
+				ev->button.y = 40;
+				ev->button.button = 3;
+				ev->button.time = GDK_CURRENT_TIME;
+				if (GdkSeat* seat = gdk_display_get_default_seat(gdk_display_get_default())) gdk_event_set_device(ev, gdk_seat_get_pointer(seat));
+				cw->showContextMenu(CL_CONTEXT_GATE, 0, 0, &ev->button);
+				gdk_event_free(ev);
 			}
 			return G_SOURCE_REMOVE;
 		}, nullptr);
