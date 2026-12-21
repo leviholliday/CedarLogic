@@ -19,6 +19,7 @@
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <memory>
 #include <vector>
 
 #ifndef PW_RENDERFULLCONTENT
@@ -157,21 +158,30 @@ IWICBitmap* window(HWND h, std::string* why) {
 	return b;
 }
 
-IWICBitmap* windowAndPopup(HWND h, HWND popup) {
-	Dib main, pop;
-	RECT mainVisible, popVisible, mainRect, popRect;
-	bool screenA = false, screenB = false;
+IWICBitmap* windowAndPopup(HWND h, HWND popup) { return windowAndPopups(h, popup ? std::vector<HWND>{ popup } : std::vector<HWND>{}); }
+
+IWICBitmap* windowAndPopups(HWND h, const std::vector<HWND>& popups) {
+	Dib main;
+	RECT mainVisible, mainRect;
+	bool screenA = false;
 	if (!grab(h, main, mainVisible, screenA)) return nullptr;
 	bounds(h, mainRect, mainVisible);
-	const bool hasPopup = popup && IsWindowVisible(popup) && grab(popup, pop, popVisible, screenB);
-	if (hasPopup) bounds(popup, popRect, popVisible);
 	// Both, on the screen: their union, around the window as you see it.
 	RECT a = { mainRect.left + mainVisible.left, mainRect.top + mainVisible.top, mainRect.left + mainVisible.right, mainRect.top + mainVisible.bottom };
 	RECT all = a;
-	RECT b = {};
-	if (hasPopup) {
-		b = { popRect.left + popVisible.left, popRect.top + popVisible.top, popRect.left + popVisible.right, popRect.top + popVisible.bottom };
-		UnionRect(&all, &a, &b);
+	struct Shot { std::unique_ptr<Dib> dib; RECT visible, at; };
+	std::vector<Shot> shots;
+	for (HWND popup : popups) {
+		Shot s{ std::make_unique<Dib>(), {}, {} };
+		RECT popRect;
+		bool screenB = false;
+		if (!popup || !IsWindowVisible(popup) || !grab(popup, *s.dib, s.visible, screenB)) continue;
+		bounds(popup, popRect, s.visible);
+		s.at = { popRect.left + s.visible.left, popRect.top + s.visible.top, popRect.left + s.visible.right, popRect.top + s.visible.bottom };
+		RECT u;
+		UnionRect(&u, &all, &s.at);
+		all = u;
+		shots.push_back(std::move(s));
 	}
 	Dib out;
 	if (!out.make(all.right - all.left, all.bottom - all.top)) return nullptr;
@@ -180,8 +190,9 @@ IWICBitmap* windowAndPopup(HWND h, HWND popup) {
 	FillRect(out.dc, &whole, back);
 	DeleteObject(back);
 	BitBlt(out.dc, a.left - all.left, a.top - all.top, a.right - a.left, a.bottom - a.top, main.dc, mainVisible.left, mainVisible.top, SRCCOPY);
-	if (hasPopup)
-		BitBlt(out.dc, b.left - all.left, b.top - all.top, b.right - b.left, b.bottom - b.top, pop.dc, popVisible.left, popVisible.top, SRCCOPY);
+	for (const Shot& s : shots)
+		BitBlt(out.dc, s.at.left - all.left, s.at.top - all.top, s.at.right - s.at.left, s.at.bottom - s.at.top, s.dib->dc, s.visible.left,
+		       s.visible.top, SRCCOPY);
 	return toWic(out, whole);
 }
 

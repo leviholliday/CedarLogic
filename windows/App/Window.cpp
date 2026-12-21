@@ -360,6 +360,9 @@ void CircuitWindow::buildMenus() {
 	// Parts locked in place stay put: a teacher's starter parts.
 	item(circuit, CMD_LOCK_IN_PLACE, "&Lock in Place");
 	item(circuit, CMD_UNLOCK_ALL_PARTS, "Unloc&k All Parts");
+	// A part's own colour, saved in the circuit (filled as it opens).
+	colorMenu = submenu(circuit, "Colou&r");
+	circuitMenu = circuit;
 	separator(circuit);
 	item(circuit, CMD_STRAIGHTEN, "Straighten &Wires\tS");
 	item(circuit, CMD_TIDY, "T&idy Up\tShift+S");
@@ -1393,13 +1396,20 @@ bool CircuitWindow::commandEnabled(int command) const {
 	case CMD_CONNECT_ALL_PAGES: return cl_document_page_count(doc) > 1 && !cl_pages_all_linked(doc);
 	case CMD_DISCONNECT_ALL_PAGES: return cl_document_page_count(doc) > 1 && !cl_pages_none_linked(doc);
 	case CMD_GATE_SETTINGS: return cl_edit_single_gate(doc, currentPage()) >= 0;
+	case CMD_PART_COLOR_DEFAULT: case CMD_PART_COLOR_CUSTOM: return edit && cl_edit_selected_gate_count(doc, currentPage()) > 0;
+	case CMD_PART_COLOR_SAME_TYPE: {
+		const long g = cl_edit_single_gate(doc, currentPage());
+		return edit && g >= 0 && cl_document_count_same_type(doc, currentPage(), g) > 1;
+	}
 	case CMD_REOPEN_TAB: return cl_edit_undo_is_close_page(doc);
 	case CMD_CLEAR_DRAWING: return pageHasInk() && !pageInkReadOnly();
 	case CMD_INK_WIDTH: case CMD_INK_WIDTH + 1: case CMD_INK_WIDTH_LAST: return ink::tool() != ink::Eraser;
 	case CMD_SWITCH_PANE: case CMD_CLOSE_SPLIT: return splitOpen();
 	case CMD_PASTE: case CMD_ADD_GATE: case CMD_STRAIGHTEN: case CMD_TIDY: case CMD_TIDY_FLOW: case CMD_CONNECT_NEARBY:
 		return edit;
-	default: return true;
+	default:
+		if (command >= CMD_PART_COLOR && command <= CMD_PART_COLOR_LAST) return edit && cl_edit_selected_gate_count(doc, currentPage()) > 0;
+		return true;
 	}
 }
 
@@ -1419,12 +1429,29 @@ int CircuitWindow::commandChecked(int command) const {
 	case CMD_PREDICT: return predict.on;
 	case CMD_INK_PEN: case CMD_INK_HIGHLIGHTER: case CMD_INK_ERASER: return drawOn && ink::tool() == command - CMD_INK_PEN;
 	case CMD_INK_WIDTH: case CMD_INK_WIDTH + 1: case CMD_INK_WIDTH_LAST: return ink::tool() != ink::Eraser && ink::widthIndex() == command - CMD_INK_WIDTH;
-	default: return -1;
+	default: break;
 	}
+	// The selection's colour: Default, the ready-made one it is, or Custom...
+	// (none when the parts differ).
+	if (command == CMD_PART_COLOR_DEFAULT || command == CMD_PART_COLOR_CUSTOM || (command >= CMD_PART_COLOR && command <= CMD_PART_COLOR_LAST)) {
+		partcolor::Rgb c;
+		const int state = cl_edit_selection_color(doc, currentPage(), &c.r, &c.g, &c.b);
+		const int preset = state == CL_COLOR_OWN ? partcolor::presetOf(c) : -2;
+		if (command == CMD_PART_COLOR_DEFAULT) return state == CL_COLOR_DEFAULT;
+		if (command == CMD_PART_COLOR_CUSTOM) return state == CL_COLOR_OWN && preset < 0;
+		return state == CL_COLOR_OWN && preset == command - CMD_PART_COLOR;
+	}
+	return -1;
 }
 
 void CircuitWindow::updateMenu(HMENU menu) {
 	if (menu == windowMenu) rebuildWindowList();
+	if (menu == colorMenu) fillColorMenu(menu);
+	// Circuit > Colour: only with parts selected that can change.
+	if (menu == circuitMenu)
+		for (int i = 0; i < GetMenuItemCount(menu); i++)
+			if (GetSubMenu(menu, i) == colorMenu)
+				EnableMenuItem(menu, i, MF_BYPOSITION | (commandEnabled(CMD_PART_COLOR_DEFAULT) ? MF_ENABLED : MF_GRAYED));
 	shortcuts::relabel(menu);   // the keys each command has now (Settings > Shortcuts)
 	const int n = GetMenuItemCount(menu);
 	for (int i = 0; i < n; i++) {
@@ -2162,6 +2189,7 @@ void CircuitWindow::run(int command) {
 	case CMD_LOCK_PARTS: lockSelection(true); break;
 	case CMD_UNLOCK_PARTS: lockSelection(false); break;
 	case CMD_UNLOCK_ALL_PARTS: unlockAllParts(); break;
+	case CMD_PART_COLOR_DEFAULT: case CMD_PART_COLOR_CUSTOM: case CMD_PART_COLOR_SAME_TYPE: colorParts(command); break;
 	case CMD_CONNECT_ALL_PAGES: connectAllPages(); break;
 	case CMD_DISCONNECT_ALL_PAGES: disconnectAllPages(); break;
 	case CMD_STRAIGHTEN: editing(&CircuitWindow::straighten); break;
@@ -2261,6 +2289,7 @@ void CircuitWindow::run(int command) {
 	default:
 		if (command >= CMD_INK_WIDTH && command <= CMD_INK_WIDTH_LAST) setInkWidth(command - CMD_INK_WIDTH);
 		else if (command >= CMD_INK_COLOR && command <= CMD_INK_COLOR_LAST) setInkColor(command - CMD_INK_COLOR);
+		else if (command >= CMD_PART_COLOR && command <= CMD_PART_COLOR_LAST) colorParts(command);
 		break;
 	}
 }
@@ -2733,6 +2762,129 @@ void CircuitWindow::lockSelection(bool lock) {
 	note(lock ? "Locked " + parts + " in place." : "Unlocked " + parts + ".");
 }
 
+// ---- A part's own colour -------------------------------------------------------------
+
+namespace {
+
+// A round swatch for a Colour menu item, `size` pixels (premultiplied, so
+// its edge is smooth on any menu). A hollow ring for Default. Kept.
+HBITMAP colorSwatch(const partcolor::Rgb* c, int size) {
+	static std::map<std::pair<COLORREF, int>, HBITMAP> made;
+	const COLORREF key = c ? RGB((int)std::lround(c->r * 255), (int)std::lround(c->g * 255), (int)std::lround(c->b * 255)) : 0xFF000000u;
+	auto it = made.find({ key, size });
+	if (it != made.end()) return it->second;
+	BITMAPINFO bi = {};
+	bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+	bi.bmiHeader.biWidth = size;
+	bi.bmiHeader.biHeight = -size;
+	bi.bmiHeader.biPlanes = 1;
+	bi.bmiHeader.biBitCount = 32;
+	bi.bmiHeader.biCompression = BI_RGB;
+	void* bits = nullptr;
+	HBITMAP b = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+	if (b == nullptr || bits == nullptr) return nullptr;
+	uint32_t* px = static_cast<uint32_t*>(bits);
+	const double mid = (size - 1) / 2.0, radius = size / 2.0 - 1.5;
+	for (int y = 0; y < size; y++)
+		for (int x = 0; x < size; x++) {
+			const double d = std::hypot(x - mid, y - mid);
+			double a = std::max(0.0, std::min(1.0, radius + 0.5 - d));   // inside the disc
+			double r = 0, g = 0, bl = 0;
+			if (c) {
+				// The colour, with a faint grey edge so a pale one still has a shape.
+				const double edge = std::max(0.0, std::min(1.0, 1.0 - std::fabs(d - radius + 0.5)));
+				r = c->r * (1 - edge * 0.3) + 0.5 * edge * 0.3;
+				g = c->g * (1 - edge * 0.3) + 0.5 * edge * 0.3;
+				bl = c->b * (1 - edge * 0.3) + 0.5 * edge * 0.3;
+			} else {
+				// A ring in mid grey.
+				a = std::max(0.0, std::min(1.0, 1.2 - std::fabs(d - radius + 0.6)));
+				r = g = bl = 0.55;
+			}
+			const auto ch = [&](double v) { return (uint32_t)std::lround(std::max(0.0, std::min(1.0, v)) * a * 255); };
+			px[y * size + x] = ((uint32_t)std::lround(a * 255) << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(bl);
+		}
+	made[{ key, size }] = b;
+	return b;
+}
+
+void setItemBitmap(HMENU m, UINT command, HBITMAP b) {
+	if (b == nullptr) return;
+	MENUITEMINFOW mi = { sizeof mi };
+	mi.fMask = MIIM_BITMAP;
+	mi.hbmpItem = b;
+	SetMenuItemInfoW(m, command, FALSE, &mi);
+}
+
+}  // namespace
+
+void CircuitWindow::fillColorMenu(HMENU m) {
+	while (GetMenuItemCount(m) > 0) DeleteMenu(m, 0, MF_BYPOSITION);
+	const int size = std::max(12, MulDiv(14, (int)GetDpiForWindow(hwnd), 96));
+	// Each name with a letter of its own to pick it by (Default's D, Custom's C, Apply's A).
+	std::string used = "dca";
+	auto withKey = [&used](const std::string& name) {
+		for (size_t i = 0; i < name.size(); i++) {
+			const char k = (char)tolower((unsigned char)name[i]);
+			if (!isalpha((unsigned char)k) || used.find(k) != std::string::npos) continue;
+			used += k;
+			return name.substr(0, i) + "&" + name.substr(i);
+		}
+		return name;
+	};
+	item(m, CMD_PART_COLOR_DEFAULT, "&Default");
+	setItemBitmap(m, CMD_PART_COLOR_DEFAULT, colorSwatch(nullptr, size));
+	for (int i = 0; i < partcolor::count(); i++) {
+		partcolor::Rgb c;
+		const std::string name = partcolor::name(i, &c);
+		item(m, CMD_PART_COLOR + i, withKey(name).c_str());
+		setItemBitmap(m, CMD_PART_COLOR + i, colorSwatch(&c, size));
+	}
+	item(m, CMD_PART_COLOR_CUSTOM, "&Custom\u2026");
+	partcolor::Rgb now;
+	if (cl_edit_selection_color(doc, currentPage(), &now.r, &now.g, &now.b) == CL_COLOR_OWN && partcolor::presetOf(now) < 0)
+		setItemBitmap(m, CMD_PART_COLOR_CUSTOM, colorSwatch(&now, size));
+	// Apply to All: for one part, when there are others like it on the page.
+	const long g = cl_edit_single_gate(doc, currentPage());
+	if (g >= 0 && cl_document_count_same_type(doc, currentPage(), g) > 1) {
+		separator(m);
+		const char* caption = cl_gate_caption(doc, g);
+		item(m, CMD_PART_COLOR_SAME_TYPE, strf("&Apply to All %s Parts", caption && *caption ? caption : "These").c_str());
+	}
+}
+
+void CircuitWindow::colorParts(int command) {
+	if (!canEdit()) { lockNudge(); return; }
+	const int page = currentPage();
+	partcolor::Rgb c;
+	if (command == CMD_PART_COLOR_SAME_TYPE) {
+		const long g = cl_edit_single_gate(doc, page);
+		if (g < 0) return;
+		const bool own = cl_gate_color(doc, g, &c.r, &c.g, &c.b);
+		const int all = cl_document_count_same_type(doc, page, g);
+		const std::string caption = cl_gate_caption(doc, g) ? cl_gate_caption(doc, g) : "";
+		if (cl_edit_color_same_type(doc, page, g, own, c.r, c.g, c.b) <= 0) {
+			note(strf("All %d %s parts here are this colour already.", all, caption.c_str()));
+			return;
+		}
+		edited();
+		note(strf("All %d %s parts here are %s now.", all, caption.c_str(), own ? "this colour" : "the default colour"));
+		return;
+	}
+	bool own = true;
+	if (command == CMD_PART_COLOR_DEFAULT) {
+		own = false;
+	} else if (command == CMD_PART_COLOR_CUSTOM) {
+		if (cl_edit_selection_color(doc, page, &c.r, &c.g, &c.b) != CL_COLOR_OWN) partcolor::name(0, &c);
+		if (!partcolor::pick(hwnd, c)) return;
+	} else if (command >= CMD_PART_COLOR && command < CMD_PART_COLOR + partcolor::count()) {
+		partcolor::name(command - CMD_PART_COLOR, &c);
+	} else {
+		return;
+	}
+	if (cl_edit_color_selection(doc, page, own, c.r, c.g, c.b) > 0) edited();
+}
+
 void CircuitWindow::unlockAllParts() {
 	if (!canEdit()) { lockNudge(); return; }
 	const int n = cl_edit_unlock_all(doc, currentPage());
@@ -2867,6 +3019,15 @@ void CircuitWindow::showContextMenu(int target, double wx, double wy, POINT scre
 		} else {
 			item(m, CMD_LOCK_PARTS, "&Lock in Place");
 			if (lockedN > 0) item(m, CMD_UNLOCK_PARTS, lockedN > 1 ? "&Unlock Parts" : "&Unlock Part");
+		}
+		// Its own colour (or every selected part's).
+		{
+			HMENU colors = CreatePopupMenu();
+			fillColorMenu(colors);
+			updateMenu(colors);
+			AppendMenuW(m, MF_POPUP | (canEdit() ? 0 : MF_GRAYED), (UINT_PTR)colors, L"C&olour");
+		}
+		if (!locked) {
 			separator(m);
 			item(m, CMD_DELETE, "&Delete\tDel");
 		}
