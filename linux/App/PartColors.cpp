@@ -236,7 +236,7 @@ void CircuitWindow::colorAllOfType(long gate) {
 	double r = 0, g = 0, b = 0;
 	const bool own = cl_gate_color(doc, gate, &r, &g, &b);
 	const int n = cl_edit_color_same_type(doc, currentPage(), gate, own, r, g, b);
-	edited();
+	if (n > 0) edited();
 	const int all = cl_document_count_same_type(doc, currentPage(), gate);
 	const char* caption = cl_gate_caption(doc, gate);
 	note(n <= 0 ? format("Every %s part already has that colour.", caption ? caption : "")

@@ -307,6 +307,61 @@ void colourPartsForPicture(CircuitWindow* w) {
 	w->redraw();
 }
 
+// The menus' actions, run as a menu runs them, and Undo: each reported, and
+// "FAILED" (which fails CI) if one didn't do its part.
+void checkPartColorActions(CircuitWindow* w) {
+	CLDocument* doc = w->document();
+	const int pg = w->currentPage();
+	const long g = firstOfType(doc, pg, "AA_AND2"), other = firstOfType(doc, pg, "AA_AND2", 1);
+	auto say = [](const char* what, bool ok) { fprintf(stderr, "part colours: %s: %s\n", what, ok ? "ok" : "FAILED"); };
+	auto pick = [&](const char* choice) {
+		g_action_group_activate_action(G_ACTION_GROUP(w->window()), "part-color", g_variant_new_string(choice));
+	};
+	auto of = [&](long gate) {
+		double r = 0, gr = 0, b = 0;
+		const bool own = cl_gate_color(doc, gate, &r, &gr, &b);
+		return partcolors::choiceOf(own, r, gr, b);
+	};
+	if (g < 0 || other < 0) { say("two AND gates to try", false); return; }
+	cl_edit_select_gate(doc, pg, g);
+	w->selectionChanged();
+	w->updateActions();
+	pick("4");
+	say("the menu's Teal colours the selected part only", of(g) == "4" && of(other) == "default");
+	GVariant* state = g_action_group_get_action_state(G_ACTION_GROUP(w->window()), "part-color");
+	say("the menu marks Teal", state && strcmp(g_variant_get_string(state, nullptr), "4") == 0);
+	if (state) g_variant_unref(state);
+	g_action_group_activate_action(G_ACTION_GROUP(w->window()), "part-color-all", nullptr);
+	say("Apply to All gives the others Teal", of(other) == "4");
+	w->undo();
+	say("Undo takes Apply to All back in one step", of(g) == "4" && of(other) == "default");
+	cl_edit_select_all(doc, pg);
+	w->selectionChanged();
+	w->updateActions();
+	say("a mixed selection marks nothing", partcolors::selectionChoice(doc, pg) == "mixed");
+	pick("7");
+	say("Pink colours every selected part", of(g) == "7" && of(other) == "7" && partcolors::selectionChoice(doc, pg) == "7");
+	pick("default");
+	say("Default puts them all back", partcolors::selectionChoice(doc, pg) == "default");
+}
+
+// A button in the gate settings, by its tooltip.
+GtkWidget* buttonTipped(GtkWidget* in, const char* tip) {
+	if (GTK_IS_BUTTON(in)) {
+		gchar* t = gtk_widget_get_tooltip_text(in);
+		const bool is = t && strcmp(t, tip) == 0;
+		g_free(t);
+		if (is) return in;
+	}
+	GtkWidget* found = nullptr;
+	if (GTK_IS_CONTAINER(in)) {
+		GList* kids = gtk_container_get_children(GTK_CONTAINER(in));
+		for (GList* k = kids; k && !found; k = k->next) found = buttonTipped(GTK_WIDGET(k->data), tip);
+		g_list_free(kids);
+	}
+	return found;
+}
+
 gboolean showCb(gpointer) {
 	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
 	if (w == nullptr) return G_SOURCE_REMOVE;
@@ -572,6 +627,7 @@ gboolean showCb(gpointer) {
 	}
 	else if (what == "partcolors") {
 		// Parts with colours of their own on the canvas; :1 in Simulation View.
+		if (page == 0) checkPartColorActions(w);
 		colourPartsForPicture(w);
 		if (page == 1) w->toggleSimView();
 	}
@@ -581,6 +637,19 @@ gboolean showCb(gpointer) {
 		const long g = firstOfType(w->document(), w->currentPage(), "AA_AND2");
 		if (g >= 0 && cl_edit_select_gate(w->document(), w->currentPage(), g)) {
 			w->selectionChanged();
+			// While the sheet is up: Blue, Default and Red again, clicked.
+			g_timeout_add(700, +[](gpointer) -> gboolean {
+				CircuitWindow* cw = circuitWindows().empty() ? nullptr : circuitWindows().back();
+				GtkWidget* sheet = toplevelNamed("gate-settings");
+				for (const char* tip : { "Blue", "Default", "Red" }) {
+					GtkWidget* b = sheet ? buttonTipped(sheet, tip) : nullptr;
+					if (b) gtk_button_clicked(GTK_BUTTON(b));
+					const std::string now = cw ? partcolors::selectionChoice(cw->document(), cw->currentPage()) : "";
+					const char* want = strcmp(tip, "Blue") == 0 ? "5" : strcmp(tip, "Red") == 0 ? "0" : "default";
+					fprintf(stderr, "part colours: the settings' %s: %s\n", tip, b && now == want ? "ok" : "FAILED");
+				}
+				return G_SOURCE_REMOVE;
+			}, nullptr);
 			w->showSettings();
 		}
 	}
@@ -603,11 +672,19 @@ gboolean showCb(gpointer) {
 				GdkEvent* ev = gdk_event_new(GDK_BUTTON_PRESS);
 				GdkWindow* gw = gtk_widget_get_window(c->widget());
 				ev->button.window = gw ? GDK_WINDOW(g_object_ref(gw)) : nullptr;
-				ev->button.x = 560;
+				ev->button.x = 300;
 				ev->button.y = 40;
 				ev->button.button = 3;
 				ev->button.time = GDK_CURRENT_TIME;
-				if (GdkSeat* seat = gdk_display_get_default_seat(gdk_display_get_default())) gdk_event_set_device(ev, gdk_seat_get_pointer(seat));
+				// (The menu opens where the pointer really is.)
+				if (GdkSeat* seat = gdk_display_get_default_seat(gdk_display_get_default())) {
+					int ox = 0, oy = 0;
+					if (gw) gdk_window_get_origin(gw, &ox, &oy);
+					GdkDevice* pointer = gdk_seat_get_pointer(seat);
+					gdk_device_warp(pointer, gdk_screen_get_default(), ox + 300, oy + 40);
+					gdk_display_sync(gdk_display_get_default());
+					gdk_event_set_device(ev, pointer);
+				}
 				cw->showContextMenu(CL_CONTEXT_GATE, 0, 0, &ev->button);
 				gdk_event_free(ev);
 			}

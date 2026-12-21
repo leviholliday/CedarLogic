@@ -421,6 +421,10 @@ jobs:
             done
           done
           ls renders/colors
+          if grep -h "part colours.*FAILED\|NO Colour submenu" renders/colors/*.log; then echo "::error::part colours: a check failed"; exit 1; fi
+          for tried in "Default puts them all back: ok" "the settings' Red: ok"; do
+            grep -q "$tried" renders/colors/*.log || { echo "::error::part colours: not checked: $tried"; exit 1; }
+          done
           # Show Me Around (linux/App/ShowMeAround.h), on aarch64 only (x86_64 has the session
           # check to fit in its time; the pictures are the same), light and dark, from a new install's
           # settings: each of its seven stops (walk:N), the first with the Actions panel off
