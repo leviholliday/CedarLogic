@@ -261,6 +261,8 @@ jobs:
           done
           # Your own wire colours: only signals change, and never a circuit's file.
           $B/signal_colors_check $L res/samples/practice.cdl format/tests/fixtures/lab6.cdl format/tests/fixtures/Broadcast.cdl
+          # Part colours: saved the way every version can open, and nothing saved without one.
+          $B/part_colors_check $L res/samples/practice.cdl format/tests/fixtures/*.cdl
 
       # Sync (docs/SYNC.md): the engine's own self-test with the app's hooks (libcrypto, zlib, the
       # curl program) -- the vectors every device must agree on, and the protocol's scenarios --
