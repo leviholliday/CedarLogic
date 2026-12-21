@@ -35,6 +35,7 @@ struct Point2 { float x, y; };
 
 class D2DScene : public render::Scene {
 public:
+	float strokeScale = 1;   // times every line's width (RenderStyle::strokeScale)
 	explicit D2DScene(ID2D1RenderTarget* rt);
 	~D2DScene() override;
 

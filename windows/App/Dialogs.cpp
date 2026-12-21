@@ -1576,6 +1576,7 @@ void Form::retheme() {
 		if (f.kind == FormField::Text || f.kind == FormField::Choice) darkenControl(f.hwnd, prefs().dark, L"CFD");
 	if (scrollHeight > 0) darkenControl(dialog, prefs().dark, L"Explorer");
 	RedrawWindow(dialog, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+	if (onRetheme) onRetheme(*this);
 }
 
 FormLook formLook() {

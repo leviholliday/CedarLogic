@@ -19,6 +19,7 @@ namespace mac {
 
 class CGScene : public render::Scene {
 public:
+	float strokeScale = 1;   // times every line's width (RenderStyle::strokeScale)
 	explicit CGScene(CGContextRef ctx);
 
 	void setViewport(const render::Transform& worldToDevice) override;

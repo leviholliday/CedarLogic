@@ -32,6 +32,7 @@ struct ExportInfo {
 	std::string name, why, fileName;
 	bool works = true;
 	bool ink = false;   // the drawing too (Include the drawing), in the colour-print colours
+	bool report = false;   // for a lab report: the classic wire colours everyone sees
 };
 
 // The page's extent, with the drawing's when it's included.
@@ -141,7 +142,7 @@ void drawImage(cairo_t* cr, CLDocument* doc, int page, float w, float h, double 
 		}
 	}
 	if (look == BlackAndWhite) {
-		cl_document_draw_fitted_ink(doc, page, cr, w, circuitH, kMargin, scale, CL_STYLE_PRINT, info.ink);
+		cl_document_draw_fitted_picture(doc, page, cr, w, circuitH, kMargin, scale, CL_STYLE_PRINT, info.ink);
 	} else {
 		const double upp = std::max((r - l) / (w - 2 * kMargin), (t - b) / (circuitH - 2 * kMargin));
 		CLDrawOptions o = {};
@@ -153,9 +154,9 @@ void drawImage(cairo_t* cr, CLDocument* doc, int page, float w, float h, double 
 		o.showSelection = false;
 		o.selectionFade = 1;
 		o.ink = info.ink ? (look == MatchWindow ? CL_INK_ALWAYS : CL_INK_ALWAYS_PRINT) : CL_INK_NEVER;
-		// Match Window has your wire colours, as the window does; Light (and a
-		// lab report) the classic ones everyone else sees.
-		(look == MatchWindow ? cl_document_draw_ex : cl_document_draw_classic)(doc, page, cr, scale, midX - w / 2 * upp, midY + circuitH / 2 * upp, upp, &o);
+		// Match Window has your wire colours for the theme that's on, Light the
+		// ones for light mode; a lab report the classic ones everyone sees.
+		cl_document_draw_picture(doc, page, cr, scale, midX - w / 2 * upp, midY + circuitH / 2 * upp, upp, &o, info.report);
 	}
 	cairo_restore(cr);
 	if (!info.enabled) return;
@@ -294,7 +295,9 @@ GtkWidget* comboOf(const std::vector<const char*>& items, int active) {
 // without the name strip.
 bool reportCircuitSize(CLDocument* doc, int page, float& w, float& h) { return imageSize(doc, page, ExportInfo(), w, h); }
 void reportCircuitDraw(cairo_t* cr, CLDocument* doc, int page, float w, float h, bool color) {
-	drawImage(cr, doc, page, w, h, 1, color ? Light : BlackAndWhite, false, ExportInfo());
+	ExportInfo info;
+	info.report = true;
+	drawImage(cr, doc, page, w, h, 1, color ? Light : BlackAndWhite, false, info);
 }
 
 std::string safeFileName(const std::string& name) {

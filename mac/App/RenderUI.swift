@@ -31,6 +31,7 @@ enum RenderUI {
             write(rep, name)
         }
         let doc = circuit.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }.flatMap { try? CoreDocument(data: $0) }
+        if let doc { copiedImages(doc, write) }
         let sets = [("default", ""), ("custom", "FF8800,5577FF,,,"), ("colour-blind", String(cString: cl_signal_colors_colorblind()))]
         for (name, spec) in sets {
             prefs.wireColors = spec
@@ -44,6 +45,33 @@ enum RenderUI {
                 if let img = ImageExport.image(doc, page: 0, multiplier: 1, blackAndWhite: false, grid: true, info: nil, screen: theme) {
                     write(NSBitmapImageRep(cgImage: img), "export-\(name)-\(dark ? "match-window" : "light")")
                 }
+            }
+        }
+    }
+
+    /// What Copy Image puts on the clipboard (a private one here, not yours),
+    /// read back: every format's pixels, and how the picture looks pasted into
+    /// a page at its real size.
+    private static func copiedImages(_ doc: CoreDocument, _ write: (NSBitmapImageRep, String) -> Void) {
+        let prefs = Prefs.shared
+        let pb = NSPasteboard(name: NSPasteboard.Name("com.leviholliday.cedarlogic.rendercopy.\(getpid())"))
+        defer { pb.releaseGlobally() }
+        for look in ["light", "match-window-dark", "black-and-white"] {
+            prefs.dark = look == "match-window-dark"
+            let screen = prefs.dark ? ImageExport.windowTheme(prefs: prefs, look: LookStore.shared.settings) : nil
+            guard let img = ImageExport.image(doc, page: 0, multiplier: 4, blackAndWhite: look == "black-and-white", grid: false, info: nil,
+                                              screen: screen) else { continue }
+            ImageExport.put(img, multiplier: 4, on: pb)
+            for (type, ext) in [(NSPasteboard.PasteboardType.png, "png"), (.tiff, "tiff")] {
+                guard let data = pb.data(forType: type), let rep = NSBitmapImageRep(data: data) else { print("no \(ext) for \(look)"); continue }
+                print("copied \(look) \(ext): \(rep.pixelsWide)x\(rep.pixelsHigh) pixels, \(rep.size.width)x\(rep.size.height) points, alpha \(rep.hasAlpha)")
+                if ext == "png" { write(rep, "copied-\(look)") }
+                guard ext == "tiff", let ctx = CGContext(data: nil, width: Int(rep.size.width), height: Int(rep.size.height), bitsPerComponent: 8,
+                                                         bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let cg = rep.cgImage else { continue }
+                ctx.interpolationQuality = .high
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
+                if let out = ctx.makeImage() { write(NSBitmapImageRep(cgImage: out), "pasted-\(look)") }
             }
         }
     }

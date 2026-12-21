@@ -163,6 +163,12 @@ void paintSignals(ID2D1RenderTarget* rt, float, float h, int at) {
 	}
 }
 
+// Which set the swatches change: the theme's that's on.
+const char* wireColorsHint() {
+	return prefs().dark ? "For dark mode, and Simulation View: what each signal looks like on wires, switches, lights and displays. Light mode keeps its own. They're yours alone: circuits you save or share don't carry them."
+	                    : "For light mode: what each signal looks like on wires, switches, lights and displays. Dark mode and Simulation View keep their own. They're yours alone: circuits you save or share don't carry them.";
+}
+
 // Asks for a signal's colour; false if it was cancelled.
 bool pickSignalColor(HWND owner, int state) {
 	double r = 0, g = 0, b = 0;
@@ -181,9 +187,9 @@ bool pickSignalColor(HWND owner, int state) {
 	c.Flags = CC_RGBINIT | CC_FULLOPEN | CC_ANYCOLOR;
 	if (!ChooseColorW(&c)) return false;
 	char spec[64];
-	cl_signal_colors_with(prefs().wireColors.c_str(), state, GetRValue(c.rgbResult) / 255.0, GetGValue(c.rgbResult) / 255.0,
+	cl_signal_colors_with(prefs().wireColors().c_str(), prefs().dark, state, GetRValue(c.rgbResult) / 255.0, GetGValue(c.rgbResult) / 255.0,
 	                      GetBValue(c.rgbResult) / 255.0, spec, sizeof spec);
-	prefs().wireColors = spec;
+	prefs().wireColors() = spec;
 	return true;
 }
 
@@ -756,7 +762,7 @@ void showPreferencesDialog(HWND parent) {
 	}));
 	signalField = signals;
 	FormField friendly = button("Colour-Blind Friendly", false);
-	friendly.tip = "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.";
+	friendly.tip = wireColorsHint();
 	friendly.tipLines = 2;
 	const int friendlySet = f.add(friendly);
 	const int resetSignals = f.add(button("Reset to Defaults", true));
@@ -765,13 +771,15 @@ void showPreferencesDialog(HWND parent) {
 		const bool ownLow = cl_signal_color(CL_SIGNAL_LOW, prefs().dark, &r, &g, &b);
 		form.enable(lowWires, !ownLow);
 		form.setTip(lowWires, ownLow ? "Not used now: Low has a colour of its own below." : kLowWiresHint);
-		form.enable(friendlySet, prefs().wireColors != cl_signal_colors_colorblind());
-		form.enable(resetSignals, !prefs().wireColors.empty());
+		form.setTip(friendlySet, wireColorsHint());
+		form.enable(friendlySet, prefs().wireColors() != cl_signal_colors_colorblind(prefs().dark));
+		form.enable(resetSignals, !prefs().wireColors().empty());
 		form.refresh(signals);
 	};
+	f.onRetheme = showSignals;   // (each theme has its own colours)
 	on[lowWires] = [showSignals](Form& form, int i) { prefs().lowWire = form.choice(i); apply(); showSignals(form); };
-	on[friendlySet] = [showSignals](Form& form, int) { prefs().wireColors = cl_signal_colors_colorblind(); apply(); showSignals(form); };
-	on[resetSignals] = [showSignals](Form& form, int) { prefs().wireColors.clear(); apply(); showSignals(form); };
+	on[friendlySet] = [showSignals](Form& form, int) { prefs().wireColors() = cl_signal_colors_colorblind(prefs().dark); apply(); showSignals(form); };
+	on[resetSignals] = [showSignals](Form& form, int) { prefs().wireColors().clear(); apply(); showSignals(form); };
 	on[f.add(check("", "Show dots at wire bends", p.wireDots, "Marks every corner of a wire. Junctions where wires join always get a dot."))] =
 		[](Form& form, int i) { prefs().wireDots = form.checked(i); apply(); };
 	on[f.add(slider("Wire dot size:", 0.08, 0.4, 0.01, p.wireDotSize, "%.2f", "Radius of the dots on wires, in grid units."))] =

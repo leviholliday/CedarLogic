@@ -213,7 +213,7 @@ enum LabReport {
             ctx.clip(to: CGRect(x: 0, y: 0, width: w, height: h))
             ctx.scaleBy(x: s, y: s)
             ImageExport.draw(document, page: page, in: ctx, size: size, scale: s, blackAndWhite: options.blackAndWhite, grid: false,
-                             info: nil, ink: options.ink)
+                             info: nil, ink: options.ink, report: true)
             ctx.restoreGState()
             ctx.setStrokeColor(CGColor(gray: 0.82, alpha: 1)); ctx.setLineWidth(0.5)
             ctx.stroke(CGRect(x: x, y: pageH - y - h, width: w, height: h))

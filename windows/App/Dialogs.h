@@ -125,6 +125,7 @@ public:
 	void markTip(int field, int tone);
 	// The theme changed while it's open: its title bar, fields and paper.
 	void retheme();
+	std::function<void(Form&)> onRetheme;   // and what else shows the theme
 
 	// For the dialog procedure.
 	HWND problem = nullptr;

@@ -236,7 +236,8 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	wireDots = r.b("wireDots", wireDots);
 	wireDotSize = r.d("wireDotSize", wireDotSize, 0.05, 0.5);
 	lowWire = r.i("lowWire", lowWire, 0, 3);
-	wireColors = r.s("wireColors", "");
+	wireColorsLight = r.s("wireColorsLight", "");
+	wireColorsDark = r.s("wireColorsDark", "");
 	mouseWheel = r.i("mouseWheel", mouseWheel, 0, 1);
 	touchpadScroll = r.i("touchpadScroll", touchpadScroll, 0, 1);
 	reverseWheel = r.b("reverseWheel", reverseWheel);
@@ -388,6 +389,12 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	case 3: break;   // as last time
 	default: dark = systemPrefersDark(); break;
 	}
+	// One set of wire colours for both themes, before each had its own.
+	const std::string oneSet = r.has("wireColorsLight") || r.has("wireColorsDark") ? "" : r.s("wireColors", "");
+	if (!oneSet.empty()) {
+		wireColorsLight = cl_signal_colors_migrated(oneSet.c_str(), false, dark);
+		wireColorsDark = cl_signal_colors_migrated(oneSet.c_str(), true, dark);
+	}
 }
 
 void Prefs::save() const {
@@ -419,7 +426,8 @@ std::string Prefs::text() const {
 	o << "wireDots=" << b(wireDots) << "\n";
 	o << "wireDotSize=" << wireDotSize << "\n";
 	o << "lowWire=" << lowWire << "\n";
-	o << "wireColors=" << wireColors << "\n";
+	o << "wireColorsLight=" << wireColorsLight << "\n";
+	o << "wireColorsDark=" << wireColorsDark << "\n";
 	o << "mouseWheel=" << mouseWheel << "\n";
 	o << "touchpadScroll=" << touchpadScroll << "\n";
 	o << "reverseWheel=" << b(reverseWheel) << "\n";
@@ -522,7 +530,8 @@ void Prefs::applyWireDots() const {
 	static const double colors[][3] = { { 0.62, 0.67, 0.76 }, { 0.47, 0.58, 0.84 }, { 0.86, 0.87, 0.90 } };
 	if (lowWire >= 0 && lowWire < 3) cl_set_low_wire_color(true, colors[lowWire][0], colors[lowWire][1], colors[lowWire][2]);
 	else cl_set_low_wire_color(false, 0, 0, 0);
-	cl_set_signal_colors(wireColors.c_str());
+	cl_set_signal_colors(false, wireColorsLight.c_str());
+	cl_set_signal_colors(true, wireColorsDark.c_str());
 }
 
 void Prefs::applyPageLinks() const { cl_set_new_pages_share_links(newPagesShareLinks); }

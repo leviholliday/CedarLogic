@@ -42,8 +42,8 @@ long packed(const Color& c) { return packed(c.r, c.g, c.b); }
 // A state's default on the light or dark canvas, with the Low wires choice.
 Color defaultColor(int state, bool dark) {
 	SignalColors c;
-	c.lowOnDark = cl::render::signalColors().lowOnDark;
-	c.lowDark = cl::render::signalColors().lowDark;
+	c.lowOnDark = cl::render::signalColors(true).lowOnDark;
+	c.lowDark = cl::render::signalColors(true).lowDark;
 	RenderStyle s;
 	s.darkMode = dark;
 	s.signals = &c;
@@ -56,9 +56,9 @@ bool valid(int state) { return state >= 0 && state < CL_SIGNAL_COUNT; }
 
 extern "C" {
 
-void cl_set_signal_colors(const char* spec) {
+void cl_set_signal_colors(bool dark, const char* spec) {
 	const Spec in = parse(spec);
-	SignalColors& c = cl::render::signalColors();
+	SignalColors& c = cl::render::signalColors(dark);
 	for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
 		const long v = in.at[i];
 		c.own[i] = v >= 0;
@@ -66,11 +66,11 @@ void cl_set_signal_colors(const char* spec) {
 	}
 }
 
-void cl_signal_colors_with(const char* spec, int state, double r, double g, double b, char* out, int outSize) {
+void cl_signal_colors_with(const char* spec, bool dark, int state, double r, double g, double b, char* out, int outSize) {
 	Spec s = parse(spec);
 	if (valid(state)) {
 		const long v = packed(r, g, b);
-		s.at[state] = v == packed(defaultColor(state, false)) || v == packed(defaultColor(state, true)) ? -1 : v;
+		s.at[state] = v == packed(defaultColor(state, dark)) ? -1 : v;
 	}
 	std::string t;
 	bool any = false;
@@ -86,9 +86,31 @@ void cl_signal_colors_with(const char* spec, int state, double r, double g, doub
 	if (out && outSize > 0) std::snprintf(out, (size_t)outSize, "%s", t.c_str());
 }
 
-// Vermilion, grey, green, lavender, magenta: near the defaults' own hues where
-// they can be.
-const char* cl_signal_colors_colorblind(void) { return "D55C03,64626B,14A87E,B383C1,A407CC"; }
+// The colour-blind-friendly sets are Okabe and Ito's palette, their exact
+// values: Masataka Okabe and Kei Ito, "Color Universal Design (CUD): How to
+// make figures and presentations that are friendly to Colorblind people",
+// 2002, revised 2008, https://jfly.uni-koeln.de/color/ (hex values as in
+// Claus Wilke, Fundamentals of Data Visualization, table 19.1,
+// https://clauswilke.com/dataviz/color-pitfalls.html). Its eight colours are
+// black 000000, orange E69F00, sky blue 56B4E9, bluish green 009E73, yellow
+// F0E442, blue 0072B2, vermilion D55E00 and reddish purple CC79A7.
+//   On light: High vermilion, the palette's red, and Low black, as ever.
+//   Orange, sky blue and yellow are too pale for thin wires on white.
+//   On dark: Low is white, since black can't be seen there (the one value
+//   that isn't the palette's: it's the paper its colours are printed on), and
+//   High is yellow. Vermilion fading into a white Low, as a bus does, passes
+//   for the reddish purple of a conflict with tritanopia.
+//   On both: Floating bluish green and Unknown blue, near their usual green
+//   and blue, and Conflict reddish purple, the one left that nothing passes for.
+const char* cl_signal_colors_colorblind(bool dark) {
+	return dark ? "F0E442,FFFFFF,009E73,0072B2,CC79A7" : "D55E00,000000,009E73,0072B2,CC79A7";
+}
+
+const char* cl_signal_colors_migrated(const char* oneSet, bool forDark, bool darkNow) {
+	// 4.1.2 beta 1's colour-blind-friendly set, made for both canvases.
+	if (oneSet && std::strcmp(oneSet, "D55C03,64626B,14A87E,B383C1,A407CC") == 0) return cl_signal_colors_colorblind(forDark);
+	return oneSet && forDark == darkNow ? oneSet : "";
+}
 
 bool cl_signal_color(int state, bool dark, double* r, double* g, double* b) {
 	if (!valid(state)) return false;
@@ -115,17 +137,18 @@ const char* cl_color_name(double r, double g, double b) {
 	     : h < 300 ? "Purple" : h < 330 ? "Magenta" : "Red";
 }
 
-const char* cl_signal_color_name(int state) {
+const char* cl_signal_color_name(int state, bool dark) {
 	double r, g, b;
-	if (cl_signal_color(state, true, &r, &g, &b)) return cl_color_name(r, g, b);
+	if (cl_signal_color(state, dark, &r, &g, &b)) return cl_color_name(r, g, b);
 	static const char* names[] = { "Red", "Silver", "Green", "Blue", "Cyan" };
+	if (state == CL_SIGNAL_LOW && !dark) return "Black";
 	return valid(state) ? names[state] : "";
 }
 
-bool cl_signal_tag_color(char value, double* r, double* g, double* b, bool* darkText) {
+bool cl_signal_tag_color(char value, bool dark, double* r, double* g, double* b, bool* darkText) {
 	const char* at = value ? std::strchr("10ZX!", value) : nullptr;   // in CL_SIGNAL_ order
 	double x = 0, y = 0, z = 0;
-	if (at == nullptr || !cl_signal_color((int)(at - std::strchr("10ZX!", '1')), true, &x, &y, &z)) return false;
+	if (at == nullptr || !cl_signal_color((int)(at - std::strchr("10ZX!", '1')), dark, &x, &y, &z)) return false;
 	if (r) *r = x;
 	if (g) *g = y;
 	if (b) *b = z;

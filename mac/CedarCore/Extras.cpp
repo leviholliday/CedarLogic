@@ -55,7 +55,7 @@ extern "C" {
 
 static void drawEx(CLDocument* doc, int page, CLContext ctx, double backingScale,
                    double originX, double originY, double unitsPerPoint,
-                   const CLDrawOptions* o, bool classic) {
+                   const CLDrawOptions* o, bool classic, bool picture) {
 	if (o == nullptr) return;
 	using cl::render::RenderStyle;
 	RenderStyle s = o->thumbnail ? RenderStyle::thumbnail(o->dark) : RenderStyle::screen(o->dark);
@@ -66,7 +66,9 @@ static void drawEx(CLDocument* doc, int page, CLContext ctx, double backingScale
 		s.showSelection = o->showSelection && !o->simView;
 		s.selectionFade = (float)std::min(1.0, std::max(0.0, o->selectionFade));
 	}
+	if (o->simView && !o->thumbnail) s.signals = &cl::render::signalColors(true);
 	if (classic) s.signals = nullptr;
+	if (picture) s.strokeScale = (float)std::max(1.0, backingScale);
 	// Thumbnails (the minimap, Ctrl+Tab) show topology only, never the drawing.
 	const int inkMode = o->thumbnail ? CL_INK_NEVER : o->ink;
 	const int look = o->ink == CL_INK_ALWAYS_PRINT ? kInkLookPrint : (o->dark || o->simView) ? kInkLookDark : kInkLookLight;
@@ -76,13 +78,13 @@ static void drawEx(CLDocument* doc, int page, CLContext ctx, double backingScale
 void cl_document_draw_ex(CLDocument* doc, int page, CLContext ctx, double backingScale,
                          double originX, double originY, double unitsPerPoint,
                          const CLDrawOptions* o) {
-	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, false);
+	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, false, false);
 }
 
-void cl_document_draw_classic(CLDocument* doc, int page, CLContext ctx, double backingScale,
+void cl_document_draw_picture(CLDocument* doc, int page, CLContext ctx, double backingScale,
                               double originX, double originY, double unitsPerPoint,
-                              const CLDrawOptions* o) {
-	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, true);
+                              const CLDrawOptions* o, bool classic) {
+	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, classic, true);
 }
 
 // What a move in progress on a page moves: its gates, and the wires that go
@@ -148,6 +150,7 @@ bool cl_document_draw_layer(CLDocument* doc, int page, CLContext ctx, double bac
 	s.accentIndex = o->accent;
 	s.wireScale = (float)o->wireScale;
 	s.simView = o->simView;
+	if (o->simView) s.signals = &cl::render::signalColors(true);
 	s.showSelection = o->showSelection && !o->simView;
 	s.selectionFade = (float)std::min(1.0, std::max(0.0, o->selectionFade));
 	const int look = o->ink == CL_INK_ALWAYS_PRINT ? kInkLookPrint : (o->dark || o->simView) ? kInkLookDark : kInkLookLight;
@@ -217,7 +220,7 @@ void cl_set_wire_dots(bool atBends, double radius) {
 }
 
 void cl_set_low_wire_color(bool on, double r, double g, double b) {
-	cl::render::SignalColors& c = cl::render::signalColors();
+	cl::render::SignalColors& c = cl::render::signalColors(true);
 	c.lowOnDark = on;
 	c.lowDark = cl::render::Color((float)r, (float)g, (float)b, 1);
 }

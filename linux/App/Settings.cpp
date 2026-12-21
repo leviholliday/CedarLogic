@@ -226,9 +226,15 @@ const char* const kLowWiresHint =
 	"The colour of wires carrying a 0 on the dark background, so they stand apart from the grid. Light mode keeps black.";
 const char* const kLowWiresOwnHint = "Not used now: Low has a colour of its own below.";
 
+// Which set the buttons change: the theme's that's on.
+const char* wireColorsHint() {
+	return prefs().dark ? "For dark mode, and Simulation View: what each signal looks like on wires, switches, lights and displays. Light mode keeps its own. They're yours alone: circuits you save or share don't carry them."
+	                    : "For light mode: what each signal looks like on wires, switches, lights and displays. Dark mode and Simulation View keep their own. They're yours alone: circuits you save or share don't carry them.";
+}
+
 struct WireColors {
 	GtkWidget* pick[CL_SIGNAL_COUNT] = {};
-	GtkWidget *box = nullptr, *set = nullptr, *reset = nullptr, *low = nullptr, *lowHint = nullptr;
+	GtkWidget *box = nullptr, *set = nullptr, *reset = nullptr, *low = nullptr, *lowHint = nullptr, *hint = nullptr;
 	bool shown = false;
 
 	WireColors() {
@@ -246,7 +252,7 @@ struct WireColors {
 				GdkRGBA c;
 				gtk_color_chooser_get_rgba(GTK_COLOR_CHOOSER(pick[i]), &c);
 				char spec[64];
-				cl_signal_colors_with(prefs().wireColors.c_str(), i, c.red, c.green, c.blue, spec, sizeof spec);
+				cl_signal_colors_with(prefs().wireColors().c_str(), prefs().dark, i, c.red, c.green, c.blue, spec, sizeof spec);
 				change(spec);
 			});
 			GtkWidget* name = gtk_label_new(names[i]);
@@ -257,19 +263,19 @@ struct WireColors {
 		}
 		gtk_box_pack_start(GTK_BOX(box), row, FALSE, FALSE, 0);
 		GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-		set = button("Colour-Blind Friendly", [this] { change(cl_signal_colors_colorblind()); });
-		gtk_widget_set_tooltip_text(set, "Five colours that stay apart with any kind of colour blindness, on a light or a dark canvas");
+		set = button("Colour-Blind Friendly", [this] { change(cl_signal_colors_colorblind(prefs().dark)); });
+		gtk_widget_set_tooltip_text(set, "Okabe and Ito's published colours, chosen to stay apart with any kind of colour blindness");
 		reset = button("Reset to Defaults", [this] { change(""); });
 		gtk_box_pack_start(GTK_BOX(buttons), set, FALSE, FALSE, 0);
 		gtk_box_pack_start(GTK_BOX(buttons), reset, FALSE, FALSE, 0);
 		gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
-		// Low's default is another colour in the other theme.
+		// The other theme has a set of its own.
 		g_signal_connect(box, "style-updated", CL_CALLBACK(+[](GtkWidget*, gpointer p) { static_cast<WireColors*>(p)->show(); }), this);
 		g_signal_connect(box, "destroy", CL_CALLBACK(+[](GtkWidget*, gpointer p) { delete static_cast<WireColors*>(p); }), this);
 	}
 
 	void change(const std::string& spec) {
-		prefs().wireColors = spec;
+		prefs().wireColors() = spec;
 		apply();
 		show();
 	}
@@ -289,8 +295,9 @@ struct WireColors {
 			if (lowHint) gtk_label_set_text(GTK_LABEL(lowHint), own ? kLowWiresOwnHint : kLowWiresHint);
 		}
 		shown = true;
-		gtk_widget_set_sensitive(set, prefs().wireColors != cl_signal_colors_colorblind());
-		gtk_widget_set_sensitive(reset, !prefs().wireColors.empty());
+		if (hint) gtk_label_set_text(GTK_LABEL(hint), wireColorsHint());
+		gtk_widget_set_sensitive(set, prefs().wireColors() != cl_signal_colors_colorblind(prefs().dark));
+		gtk_widget_set_sensitive(reset, !prefs().wireColors().empty());
 	}
 };
 
@@ -568,7 +575,7 @@ GtkWidget* appearancePage() {
 		colors->show();
 	});
 	colors->lowHint = r.add("Low wires", colors->low, kLowWiresHint);
-	r.add("Wire colours", colors->box, "What each signal looks like on your screen: wires, switches, lights and displays, in light, dark and Simulation View. They're yours alone: circuits you save or share don't carry them.");
+	colors->hint = r.add("Wire colours", colors->box, wireColorsHint());
 	colors->show();
 	r.add("", check("Show dots at wire bends", p.wireDots, [](bool on) { prefs().wireDots = on; apply(); }),
 	      "Marks every corner of a wire. Junctions where wires join always get a dot.");
