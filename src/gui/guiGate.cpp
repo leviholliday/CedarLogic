@@ -670,6 +670,8 @@ void guiGate::saveGate(XMLParser* xparse) {
 	while (pParams != gparams.end()) {
 		// Hit boxes and draw boxes are the library's, not the circuit's.
 		if (lg.ownsGUIParam( pParams->first )) { pParams++; continue; }
+		// A COLOR that isn't one (a '#' among them) damages the file in 2.3.8.
+		if (pParams->first == "COLOR" && normalizedColor(pParams->second).empty()) { pParams++; continue; }
 		xparse->openTag("gparam");
 		oss.str("");
 		oss << pParams->first << " " << pParams->second;
@@ -747,6 +749,8 @@ void guiGate::saveGateLegacy(XMLParser* xparse) {
 	while (pParams != gparams.end()) {
 		// Hit boxes and draw boxes are the library's, not the circuit's.
 		if (lg.ownsGUIParam( pParams->first )) { pParams++; continue; }
+		// A COLOR that isn't one (a '#' among them) damages the file in 2.3.8.
+		if (pParams->first == "COLOR" && normalizedColor(pParams->second).empty()) { pParams++; continue; }
 		xparse->openTag("gparam");
 		oss.str("");
 		oss << pParams->first << " " << pParams->second;

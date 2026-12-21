@@ -156,6 +156,12 @@ int main(int argc, char** argv) {
 	for (int format = 1; format <= 2; format++) {
 		const std::string path = "part-colors-check.tmp.cdl";
 		char e[512] = "";
+		// First one with a '#' in it (a file from elsewhere): left out.
+		std::string hash = two;
+		hash.replace(hash.find("\"CC3300\""), 8, "\"#CC3300\"");
+		CLDocument* h = openText(hash);
+		CHECK(h && cl_document_export_legacy(h, path.c_str(), format, e, 512) >= 0 && count(readFile(path), "COLOR") == 1, "an older format leaves out a colour with a '#'");
+		cl_document_close(h);
 		const bool wrote = cl_document_export_legacy(d, path.c_str(), format, e, 512) >= 0;
 		const std::string xml = readFile(path);
 		remove(path.c_str());
