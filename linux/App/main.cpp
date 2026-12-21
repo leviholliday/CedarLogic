@@ -38,6 +38,7 @@
 #include "Capture.h"
 #include "Notes.h"
 #include "Window.h"
+#include "PartColors.h"
 
 #include <algorithm>
 #include <glib/gstdio.h>
@@ -202,14 +203,14 @@ gboolean showCaptureCb(gpointer) {
 	else if (what == "about") top = toplevelTitled("About CedarLogic");
 	else if (what == "rename") top = toplevelTitled("Rename Circuit");
 	else if (what == "ram") top = toplevelNamed("cl-sheet-ram");
-	else if (what == "gatesettings") top = toplevelNamed("gate-settings");
+	else if (what == "gatesettings" || what == "gatecolors") top = toplevelNamed("gate-settings");
 	else if (what == "switcher") top = toplevelNamed("tab-switcher");
 	else if (!circuitWindows().empty()) top = GTK_WIDGET(circuitWindows().back()->window());
 	if (what == "combo") top = settings::window();
 	if (what == "customize") top = actions::customizeWindow();
 	if (what == "scope" && !circuitWindows().empty())
 		if (ScopeWindow* scope = circuitWindows().back()->scopeWindow()) scope->describe();
-	const bool ok = top && (what == "menu" || what == "submenu" || what == "combo" || what == "primary" ? writeWindowWithMenu(top, gScreenshot)
+	const bool ok = top && (what == "menu" || what == "submenu" || what == "combo" || what == "primary" || what == "colormenu" ? writeWindowWithMenu(top, gScreenshot)
 	                                                                                                      : writeWindow(top, gScreenshot));
 	if (!top) {
 		fprintf(stderr, "nothing to picture for --show %s; the windows open:", gShow.c_str());
@@ -255,6 +256,50 @@ gboolean menuCheckCb(gpointer) {
 	fflush(stderr);
 	_exit(code);
 	return G_SOURCE_REMOVE;
+}
+
+// For the part-colour pictures: the practice circuit's parts given colours
+// of their own, as Apply to All and the right-click menu give them (each
+// reported). ANDs red, XORs blue, the OR purple; the labels orange, teal and
+// a near-black of their own (lightened on the dark canvas).
+long firstOfType(CLDocument* doc, const char* type, int nth = 0) {
+	CLFindResult found[64];
+	const int n = cl_find(doc, type, found, 64);
+	return nth < std::min(n, 64) ? found[nth].gate : -1;
+}
+
+void colourPartsForPicture(CircuitWindow* w) {
+	CLDocument* doc = w->document();
+	const int pg = w->currentPage();
+	auto own = [&](const char* type, int preset) {
+		const long g = firstOfType(doc, type);
+		if (g < 0) { fprintf(stderr, "part colours: no %s\n", type); return; }
+		double r, gr, b;
+		const char* name = cl_part_color(preset, &r, &gr, &b);
+		cl_edit_select_gate(doc, pg, g);
+		w->colorSelection(true, r, gr, b);
+		w->colorAllOfType(g);
+		fprintf(stderr, "part colours: all %d %s %s, the selection's choice %s\n", cl_document_count_same_type(doc, pg, g), type, name,
+		        partcolors::selectionChoice(doc, pg).c_str());
+	};
+	own("AA_AND2", 0);
+	own("AI_XOR3", 5);
+	own("AE_OR3", 6);
+	const double labels[][3] = { { 0.91, 0.35, 0.05 }, { 0.05, 0.58, 0.53 }, { 0.08, 0.08, 0.10 } };
+	for (int i = 0; i < 3; i++) {
+		const long g = firstOfType(doc, "AA_LABEL", i);
+		if (g < 0) break;
+		cl_edit_select_gate(doc, pg, g);
+		w->colorSelection(true, labels[i][0], labels[i][1], labels[i][2]);
+		fprintf(stderr, "part colours: label %d is %s\n", i + 1, partcolors::selectionChoice(doc, pg).c_str());
+	}
+	const std::string saved = cl_document_save_text_ex(doc, 0);
+	int colors = 0;
+	for (size_t at = saved.find("\"COLOR\""); at != std::string::npos; at = saved.find("\"COLOR\"", at + 1)) colors++;
+	fprintf(stderr, "part colours: %d part(s) save a COLOR\n", colors);
+	cl_edit_select_none(doc, pg);
+	w->selectionChanged();
+	w->redraw();
 }
 
 gboolean showCb(gpointer) {
@@ -520,6 +565,61 @@ gboolean showCb(gpointer) {
 			fprintf(stderr, "projector: off again %d\n", !prefs().projector);
 		}
 	}
+	else if (what == "partcolors") {
+		// Parts with colours of their own on the canvas; :1 in Simulation View.
+		colourPartsForPicture(w);
+		if (page == 1) w->toggleSimView();
+	}
+	else if (what == "gatecolors") {
+		// An AND gate's settings, its Colour (Red) marked and Apply to All under it.
+		colourPartsForPicture(w);
+		const long g = firstOfType(w->document(), "AA_AND2");
+		if (g >= 0 && cl_edit_select_gate(w->document(), w->currentPage(), g)) {
+			w->selectionChanged();
+			w->showSettings();
+		}
+	}
+	else if (what == "colormenu") {
+		// The Colour submenu, open: :0 a part's right-click menu (an AND gate,
+		// Red ticked); :1 the Edit menu's.
+		colourPartsForPicture(w);
+		const long g = firstOfType(w->document(), "AA_AND2");
+		if (g >= 0) cl_edit_select_gate(w->document(), w->currentPage(), g);
+		w->selectionChanged();
+		static int which = 0;
+		which = page;
+		g_timeout_add(400, +[](gpointer) -> gboolean {
+			CircuitWindow* cw = circuitWindows().empty() ? nullptr : circuitWindows().back();
+			if (!cw) return G_SOURCE_REMOVE;
+			if (which == 1) {
+				if (!cw->menuRowWidget() || !cw->menuRowWidget()->openMenu(1)) fprintf(stderr, "colour menu: no Edit menu\n");
+			} else {
+				cw->showContextMenu(CL_CONTEXT_GATE, 0, 0, nullptr);
+			}
+			return G_SOURCE_REMOVE;
+		}, nullptr);
+		g_timeout_add(900, +[](gpointer) -> gboolean {
+			GList* all = gtk_window_list_toplevels();
+			bool opened = false;
+			for (GList* l = all; l && !opened; l = l->next) {
+				GtkWidget* child = gtk_bin_get_child(GTK_BIN(l->data));
+				if (!gtk_widget_get_visible(GTK_WIDGET(l->data)) || !child || !GTK_IS_MENU(child)) continue;
+				GList* items = gtk_container_get_children(GTK_CONTAINER(child));
+				for (GList* i = items; i; i = i->next) {
+					const char* label = GTK_IS_MENU_ITEM(i->data) ? gtk_menu_item_get_label(GTK_MENU_ITEM(i->data)) : nullptr;
+					if (label && strstr(label, "C_olour")) {
+						gtk_menu_shell_select_item(GTK_MENU_SHELL(child), GTK_WIDGET(i->data));
+						g_signal_emit_by_name(i->data, "activate-item");   // opens its submenu now
+						opened = true;
+					}
+				}
+				g_list_free(items);
+			}
+			g_list_free(all);
+			fprintf(stderr, "colour menu: %s\n", opened ? "its Colour submenu is open" : "NO Colour submenu");
+			return G_SOURCE_REMOVE;
+		}, nullptr);
+	}
 	else if (what == "lockinplace") {
 		// Every part locked in place (a lock on each), then a nudge that
 		// leaves them put, each reported; :1 unlocks one again.
@@ -666,6 +766,7 @@ GMenuModel* buildMenubar() {
 	add(s, "R_otate", "win.rotate");
 	add(s, "_Lock in Place", "win.lock-in-place");
 	add(s, "Unlock All Pa_rts", "win.unlock-all");
+	partcolors::fillMenu(submenu(s, "C_olour"), "Apply to All Parts of This Kind");
 	add(s, "Gate _Settings…", "win.gate-settings");
 	s = section(edit);
 	GMenu* find = submenu(s, "_Find");

@@ -112,7 +112,11 @@ const std::vector<Page>& pages() {
 		      "can't be moved, rotated or deleted (closing its tab still removes it, and Undo brings it back), but wires to it still work, "
 		      "its settings still change and switches still flip. Teachers: lock the switches and lights, then share the circuit. **Unlock "
 		      "Part** takes the lock off one part, and **Unlock All Parts** in the Edit menu takes every lock off. This is different from "
-		      "**Lock the Circuit** in the Simulation menu, which stops all editing.") },
+		      "**Lock the Circuit** in the Simulation menu, which stops all editing."),
+		    p("**Colour** (right-click a part, or its settings) gives a gate or a label a colour of its own, saved in the circuit. "
+		      "**Apply to All** gives every part of that kind on the page the same colour. **Default** puts it back. Very dark colours "
+		      "are lightened a little on the dark canvas so they stay visible. Black & White and printing draw parts black. Older "
+		      "versions of CedarLogic open these circuits fine; they just draw them without the colours.") },
 		  false },
 		{ "drawing", "Drawing and Notes", "document-edit-symbolic", "Mark up a circuit, and keep notes with it.",
 		  { p("**Draw on the Circuit (Ctrl+Alt+P)** (the View menu, or the pencil in the toolbar) turns the pointer into a pen. Draw "

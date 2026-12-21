@@ -404,6 +404,23 @@ jobs:
             done
           done
           ls renders/rail
+          # Part colours (linux/App/PartColors.h), light and dark: the practice circuit with
+          # coloured gates and labels (partcolors:0), in Simulation View (:1), an AND gate's
+          # settings with its Colour (gatecolors), and the Colour submenu open from a part's
+          # right-click menu (colormenu:0) and the Edit menu (:1). What each run said goes with them.
+          mkdir -p renders/colors
+          for look in light dark; do
+            for show in partcolors:0 partcolors:1 gatecolors colormenu:0 colormenu:1; do
+              name=$(echo "$show" | tr ':' '-')
+              home=$(mktemp -d)
+              XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$look --show "$show" --screenshot "renders/colors/$name-$look.png" res/samples/practice.cdl \
+                > "renders/colors/$name-$look.log" 2>&1 || echo "no $show $look"
+              grep -h "part colours\|colour menu" "renders/colors/$name-$look.log" || true
+              rm -rf "$home"
+            done
+          done
+          ls renders/colors
           # Show Me Around (linux/App/ShowMeAround.h), on aarch64 only (x86_64 has the session
           # check to fit in its time; the pictures are the same), light and dark, from a new install's
           # settings: each of its seven stops (walk:N), the first with the Actions panel off
@@ -500,7 +517,7 @@ jobs:
             for look in PiXflat:light PiXnoir:dark PiXflat:dark; do
               theme=${look%%:*}; mode=${look##*:}
               printf '[Settings]\ngtk-theme-name=%s\ngtk-font-name=PibotoLt 12\n' "$theme" > ~/.config/gtk-3.0/settings.ini
-              for show in settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 menu primary submenu combo gatesettings rename shortcuts draw:0; do
+              for show in settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 menu primary submenu combo gatesettings gatecolors colormenu:0 rename shortcuts draw:0; do
                 name=$(echo "$show" | tr ':' '-')
                 xvfb-run -a -s "-screen 0 1600x1000x24" \
                   timeout 60 "$APPIMAGE" --$mode --show "$show" --screenshot "renders/pi-$theme-$mode-$name.png" res/samples/practice.cdl || echo "no pi $show"
