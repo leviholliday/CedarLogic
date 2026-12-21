@@ -23,6 +23,8 @@
 #ifndef CL_RENDER_RENDERSTYLE_H
 #define CL_RENDER_RENDERSTYLE_H
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -245,6 +247,35 @@ struct RenderStyle {
 		if (!colorOutput) return Color(0, 0, 0, 1);
 		if (simView) return projector ? Color(0.86f, 0.92f, 0.98f, 1) : Color(0.52f, 0.62f, 0.72f, 1);
 		return darkMode ? Color(0.90f, 0.90f, 0.92f, 1) : Color(0.05f, 0.05f, 0.05f, 1);
+	}
+
+	// A part's own colour (its COLOR: a gate's body, a label's text), as this
+	// style draws it. Paper (Black & White, printing) is always black. Else
+	// the colour as chosen, unless it's too close to the background to see
+	// (black on the dark canvas or Simulation View, white or yellow on the
+	// light one): then it's moved toward the theme's own ink, just far enough
+	// to stand out (3:1, the contrast asked of lines and shapes), keeping its
+	// hue. The colours the apps offer all pass on every canvas, so they draw
+	// exactly as chosen.
+	Color partColor(const Color& own) const {
+		if (!colorOutput) return Color(0, 0, 0, 1);
+		const Color bg = background();
+		const float target = luminance(bg) > 0.5f ? 0.0f : 1.0f;   // black on light, white on dark
+		Color c(own.r, own.g, own.b, 1);
+		for (int i = 0; i < 60 && contrast(c, bg) < 3.0f; i++) {
+			const float t = 0.05f;
+			c = Color(c.r + (target - c.r) * t, c.g + (target - c.g) * t, c.b + (target - c.b) * t, 1);
+		}
+		return c;
+	}
+	// WCAG relative luminance (sRGB) and contrast ratio.
+	static float luminance(const Color& c) {
+		auto lin = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+		return 0.2126f * lin(c.r) + 0.7152f * lin(c.g) + 0.0722f * lin(c.b);
+	}
+	static float contrast(const Color& a, const Color& b) {
+		const float la = luminance(a), lb = luminance(b);
+		return ((std::max)(la, lb) + 0.05f) / ((std::min)(la, lb) + 0.05f);
 	}
 
 	// Page/canvas background. Print/export always white; the live screen

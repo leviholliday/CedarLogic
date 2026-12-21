@@ -15,6 +15,8 @@
 #include <climits>
 #include <cstdlib>
 #include <cstring>
+#include <cctype>
+#include <cstdio>
 #ifndef CL_NO_WX
 #include "wx/wx.h"
 #include "MainApp.h"
@@ -236,6 +238,56 @@ unsigned long long guiGate::appearanceHash() const {
 	return h;
 }
 
+// ---- A part's own colour (COLOR) ----------------------------------------------
+
+string guiGate::normalizedColor( const string& hex ) {
+	if (hex.size() != 6) return "";
+	string out;
+	for (char c : hex) {
+		if (!isxdigit((unsigned char)c)) return "";
+		out += (char)toupper((unsigned char)c);
+	}
+	return out;
+}
+
+string guiGate::colorHex( double r, double g, double b ) {
+	auto byte = [](double v) { return (int)std::lround((std::min)(1.0, (std::max)(0.0, std::isfinite(v) ? v : 0.0)) * 255); };
+	char buf[8];
+	snprintf(buf, sizeof buf, "%02X%02X%02X", byte(r), byte(g), byte(b));
+	return buf;
+}
+
+bool guiGate::ownColor( float& r, float& g, float& b ) const {
+	map < string, string >::const_iterator it = gparams.find("COLOR");
+	if (it == gparams.end()) return false;
+	const string hex = normalizedColor(it->second);
+	if (hex.empty()) return false;
+	const long v = strtol(hex.c_str(), nullptr, 16);
+	r = (float)((v >> 16) & 255) / 255.0f;
+	g = (float)((v >> 8) & 255) / 255.0f;
+	b = (float)(v & 255) / 255.0f;
+	return true;
+}
+
+bool guiGate::setOwnColor( const string& hex ) {
+	const string v = normalizedColor(hex);
+	map < string, string >::iterator it = gparams.find("COLOR");
+	if (v.empty()) {
+		if (it == gparams.end()) return false;
+		gparams.erase(it);
+		return true;
+	}
+	if (it != gparams.end() && it->second == v) return false;
+	gparams["COLOR"] = v;
+	return true;
+}
+
+cl::render::Color guiGate::inkColor( const cl::render::RenderStyle& style, int kind ) const {
+	float r, g, b;
+	if (ownColor(r, g, b)) return style.partColor(cl::render::Color(r, g, b, 1));
+	return style.gateStroke((cl::render::GateKind)kind);
+}
+
 // Base gate render: outline vertices + label lines under the gate's model
 // transform. Interactive subtypes override to add their widgets on top.
 void guiGate::drawToScene(cl::render::Scene& scene,
@@ -256,7 +308,7 @@ void guiGate::drawToScene(cl::render::Scene& scene,
 	// near-black/white line. Figma/Sketch-style: selection reads as a color,
 	// not a line-pattern squint.
 	const bool isSelectedNow = selected && style.showSelection;
-	Stroke s(style.gateStroke(GateKind::Generic), style.projectorOutline());
+	Stroke s(inkColor(style, (int)GateKind::Generic), style.projectorOutline());
 	Stroke halo;
 	if (isSelectedNow) {
 		const Color a = style.accent();
@@ -775,7 +827,7 @@ void guiGateTOGGLE::drawToScene(cl::render::Scene& scene,
 	} else {
 		const Point box[] = {Point(x1, y1), Point(x2, y1),
 		                     Point(x2, y2), Point(x1, y2)};
-		scene.polyline(box, 4, Stroke(style.gateStroke(GateKind::Input), 1.0f),
+		scene.polyline(box, 4, Stroke(inkColor(style, (int)GateKind::Input), 1.0f),
 		               true);
 	}
 	scene.popTransform();
@@ -1009,7 +1061,7 @@ void guiGateREGISTER::drawToScene(cl::render::Scene& scene,
 	const float bx = renderInfo_valueBox.begin.x, by = renderInfo_valueBox.begin.y;
 	const float ex = renderInfo_valueBox.end.x,   ey = renderInfo_valueBox.end.y;
 	const Point box[] = {Point(bx, by), Point(bx, ey), Point(ex, ey), Point(ex, by)};
-	scene.polyline(box, 4, Stroke(style.gateStroke(GateKind::Generic), style.projectorOutline()), true);
+	scene.polyline(box, 4, Stroke(inkColor(style, (int)GateKind::Generic), style.projectorOutline()), true);
 	if (covered) { scene.popTransform(); return; }
 
 	// Seven-segment digits, mirroring draw()'s GL_LINES pairs. High's colour
@@ -1155,7 +1207,7 @@ void guiGateLED::drawToScene(cl::render::Scene& scene,
 		// B&W schematic (print/export/minimap): box outline plus a distinct marker
 		// for broken states, mirroring draw(color=false) -- so a CONFLICT/UNKNOWN/
 		// HI_Z LED stays distinguishable on paper instead of becoming a bare box.
-		const Stroke s(style.gateStroke(GateKind::Generic), 1.0f);
+		const Stroke s(inkColor(style, (int)GateKind::Generic), 1.0f);
 		const Point box[] = { Point(x1, y1), Point(x2, y1), Point(x2, y2), Point(x1, y2) };
 		scene.polyline(box, 4, s, true);
 		if (outputState == CONFLICT) {
@@ -1242,7 +1294,7 @@ void guiLabel::drawToScene(cl::render::Scene& scene,
 	std::string txt = getGUIParam("LABEL_TEXT");
 	// Tint the text red when selected -- a label has no outline to dash, so this
 	// is its only selection cue.
-	Color textColor = style.gateStroke(GateKind::Label);
+	Color textColor = inkColor(style, (int)GateKind::Label);
 	if (selected && style.showSelection) {
 		float cc = 1.0f - (float)SELECTED_LABEL_INTENSITY;
 		textColor = Color(1.0f, cc / 4.0f, cc / 4.0f, (float)SELECTED_LABEL_INTENSITY);
@@ -1349,7 +1401,7 @@ void guiTO_FROM::drawToScene(cl::render::Scene& scene,
 		scene.pushTransform(r);
 	}
 
-	Color textColor = style.gateStroke(GateKind::Generic);
+	Color textColor = inkColor(style, (int)GateKind::Generic);
 	if (selected && style.showSelection) {   // red tint = selected (mirrors GL)
 		float cc = 1.0f - (float)SELECTED_LABEL_INTENSITY;
 		textColor = Color(1.0f, cc / 4.0f, cc / 4.0f, (float)SELECTED_LABEL_INTENSITY);

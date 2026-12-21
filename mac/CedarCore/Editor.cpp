@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <map>
 #include <cfloat>
+#include <cstdlib>
 #include <cmath>
 #include <sstream>
 
@@ -496,6 +497,27 @@ void finishMove(CLDocument* doc, GUICanvas* page, EditGesture& g) {
 	}
 	flushPendingConnects(doc, page, g);
 }
+
+
+// Colour, Default and Apply to All: each part's COLOR before and after
+// (guiGate::setOwnColor; "" is none). Not sent to the simulator: it's how a
+// part looks, not what it does.
+class ColorCommand : public klsCommand {
+public:
+	struct Change { unsigned long id; std::string before, after; };
+	ColorCommand(GUICircuit* circuit, std::vector<Change> changes, const char* name)
+		: klsCommand(true, name), changes(std::move(changes)) { gCircuit = circuit; }
+	bool Do() override { for (auto& c : changes) set(c.id, c.after); return true; }
+	bool Undo() override { for (auto& c : changes) set(c.id, c.before); return true; }
+private:
+	std::vector<Change> changes;
+	void set(unsigned long id, const std::string& v) {
+		guiGate* g = gCircuit->getGate(id);
+		if (g == nullptr) return;
+		if (v.empty()) g->getAllGUIParams()->erase("COLOR");
+		else (*g->getAllGUIParams())["COLOR"] = v;
+	}
+};
 
 }  // namespace
 
@@ -1505,7 +1527,122 @@ void cl_edit_draw_overlay(CLDocument* doc, int pageIndex, CLContext ctx, double 
 	}
 }
 
+// ---- Part colours (CedarCore.h) ---------------------------------------------------
+
+static std::string rawColor(guiGate* g) {
+	auto it = g->getAllGUIParams()->find("COLOR");
+	return it == g->getAllGUIParams()->end() ? std::string() : it->second;
+}
+
+// Set `hex` ("" for Default) on these gates as one undo step; how many changed.
+static int colorGates(CLDocument* doc, GUICanvas* page, const std::vector<guiGate*>& gates, const std::string& hex,
+                      const char* name) {
+	std::vector<ColorCommand::Change> changes;
+	for (guiGate* g : gates) {
+		const std::string before = rawColor(g);
+		// A COLOR that isn't a colour is left alone by a colour, and taken off by Default.
+		if (before == hex) continue;
+		changes.push_back({ g->getID(), before, hex });
+	}
+	if (changes.empty()) return 0;
+	std::sort(changes.begin(), changes.end(), [](const ColorCommand::Change& a, const ColorCommand::Change& b) { return a.id < b.id; });
+	const int n = (int)changes.size();
+	submit(doc, page, new ColorCommand(&doc->circuit, std::move(changes), name));
+	return n;
+}
+
+static std::string hexOf(bool own, double r, double g, double b) { return own ? guiGate::colorHex(r, g, b) : std::string(); }
+
+bool cl_gate_color(const CLDocument* doc, long gate, double* r, double* g, double* b) {
+	guiGate* p = doc && gate >= 0 ? doc->circuit.getGate((unsigned long)gate) : nullptr;
+	float x, y, z;
+	if (p == nullptr || !p->ownColor(x, y, z)) return false;
+	if (r) *r = x;
+	if (g) *g = y;
+	if (b) *b = z;
+	return true;
+}
+
+int cl_edit_selection_color(const CLDocument* doc, int pageIndex, double* r, double* g, double* b) {
+	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
+	if (page == nullptr) return CL_COLOR_NONE;
+	bool any = false, mixed = false;
+	std::string first;
+	for (auto& e : *page->getGateList()) {
+		if (!e.second || !e.second->isSelected()) continue;
+		float x, y, z;
+		const std::string v = e.second->ownColor(x, y, z) ? guiGate::colorHex(x, y, z) : std::string();
+		if (!any) { first = v; any = true; }
+		else if (v != first) mixed = true;
+	}
+	if (!any) return CL_COLOR_NONE;
+	if (mixed) return CL_COLOR_MIXED;
+	if (first.empty()) return CL_COLOR_DEFAULT;
+	const long v = std::strtol(first.c_str(), nullptr, 16);
+	if (r) *r = ((v >> 16) & 255) / 255.0;
+	if (g) *g = ((v >> 8) & 255) / 255.0;
+	if (b) *b = (v & 255) / 255.0;
+	return CL_COLOR_OWN;
+}
+
+int cl_edit_color_selection(CLDocument* doc, int pageIndex, bool own, double r, double g, double b) {
+	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
+	if (page == nullptr) return 0;
+	settleGesture(doc);
+	settleTidy(doc);
+	std::vector<guiGate*> gates;
+	for (auto& e : *page->getGateList()) if (e.second && e.second->isSelected()) gates.push_back(e.second);
+	const char* name = own ? (gates.size() == 1 ? "Colour Part" : "Colour Parts") : (gates.size() == 1 ? "Default Colour" : "Default Colours");
+	return colorGates(doc, page, gates, hexOf(own, r, g, b), name);
+}
+
+// Every part on the page of the gate's type (its library name).
+static std::vector<guiGate*> sameType(const CLDocument* doc, GUICanvas* page, long gate) {
+	std::vector<guiGate*> out;
+	guiGate* ref = doc && gate >= 0 ? doc->circuit.getGate((unsigned long)gate) : nullptr;
+	if (ref == nullptr || page == nullptr) return out;
+	for (auto& e : *page->getGateList())
+		if (e.second && e.second->getLibraryGateName() == ref->getLibraryGateName()) out.push_back(e.second);
+	return out;
+}
+
+int cl_document_count_same_type(const CLDocument* doc, int pageIndex, long gate) {
+	return (int)sameType(doc, doc ? doc->page(pageIndex) : nullptr, gate).size();
+}
+
+int cl_edit_color_same_type(CLDocument* doc, int pageIndex, long gate, bool own, double r, double g, double b) {
+	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
+	if (page == nullptr) return 0;
+	settleGesture(doc);
+	settleTidy(doc);
+	const std::vector<guiGate*> gates = sameType(doc, page, gate);
+	if (gates.empty()) return 0;
+	const LibraryGate* lg = libraryGateOf(doc, gate);
+	static std::string name;
+	name = std::string(own ? "Colour All " : "Default Colour for All ") + (lg ? (lg->caption.empty() ? lg->gateName : lg->caption) : std::string("Parts"));
+	return colorGates(doc, page, gates, hexOf(own, r, g, b), name.c_str());
+}
+
+// Ten colours that read on the light canvas, the dark one and Simulation View
+// alike (3:1 or better against each, so partColor draws them as they are).
+static const struct { const char* name; const char* hex; } kPartColors[] = {
+	{ "Red", "E03131" }, { "Orange", "E8590C" }, { "Amber", "B88300" }, { "Green", "2F9E44" }, { "Teal", "0C9488" },
+	{ "Blue", "3B6FE0" }, { "Purple", "8B5CF6" }, { "Pink", "D6336C" }, { "Brown", "A0662E" }, { "Grey", "808890" },
+};
+
+int cl_part_color_count(void) { return (int)(sizeof kPartColors / sizeof kPartColors[0]); }
+
+const char* cl_part_color(int index, double* r, double* g, double* b) {
+	if (index < 0 || index >= cl_part_color_count()) return "";
+	const long v = std::strtol(kPartColors[index].hex, nullptr, 16);
+	if (r) *r = ((v >> 16) & 255) / 255.0;
+	if (g) *g = ((v >> 8) & 255) / 255.0;
+	if (b) *b = (v & 255) / 255.0;
+	return kPartColors[index].name;
+}
+
 }  // extern "C"
+
 
 // Gates and the wires between them, made in one go (Build from Formula): each
 // gate created and given its settings, the wires joined, then all the new
