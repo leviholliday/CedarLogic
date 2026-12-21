@@ -297,6 +297,9 @@ bool cl_gate_color(const CLDocument *doc, long gate, double *r, double *g, doubl
 // none has one, OWN when all have the same (in r, g, b), else MIXED.
 enum { CL_COLOR_NONE = 0, CL_COLOR_DEFAULT = 1, CL_COLOR_OWN = 2, CL_COLOR_MIXED = 3 };
 int cl_edit_selection_color(const CLDocument *doc, int page, double *r, double *g, double *b);
+// The selected parts' ids, lowest first, up to `max` of them; how many there
+// are. (A colour picker left open can tell it's still the same parts.)
+int cl_edit_selected_gates(const CLDocument *doc, int page, long *out, int max);
 // Give the selected parts this colour (`own` false: back to Default), as one
 // undo step. Returns how many changed.
 int cl_edit_color_selection(CLDocument *doc, int page, bool own, double r, double g, double b);

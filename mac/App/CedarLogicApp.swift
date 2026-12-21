@@ -812,6 +812,24 @@ struct EditCommands: Commands {
                 .help("Locked parts can't be moved, rotated or deleted. Wires to them still work.")
             Button("Unlock All Parts") { canvas?.routed.unlockAll() }
                 .disabled(canvas?.routed.hasLockedParts != true)
+            // A gate's or a label's own colour, saved in the circuit.
+            Menu("Colour") {
+                if let c = canvas?.routed {
+                    let now = c.partColor
+                    Toggle("Default", isOn: Binding(get: { now == .standard }, set: { _ in c.colorSelection(nil) }))
+                    ForEach(Array(PartColors.presets.enumerated()), id: \.offset) { i, p in
+                        Toggle(isOn: Binding(get: { now.preset == i }, set: { _ in c.colorSelection(p.color) })) {
+                            Label { Text(p.name) } icon: { Image(nsImage: PartColors.swatch(p.color)) }
+                        }
+                    }
+                    Toggle("Custom…", isOn: Binding(get: { now.isCustom }, set: { _ in PartColorPanel.shared.open(for: c) }))
+                    if let same = c.sameTypeParts {
+                        Divider()
+                        Button(PartColors.applyTitle(same.caption)) { c.colorSameType() }
+                    }
+                }
+            }
+            .disabled(canvas?.routed.hasGateSelection != true)
             Menu("Find") {
                 Button("Find…") { canvas?.perform(.find) }
                     .keyboardShortcut(keys.menu(.find))

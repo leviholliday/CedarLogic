@@ -526,6 +526,8 @@ final class CircuitCanvasNSView: NSView {
             let locked = controller.selectedLocked > 0 && controller.selectedUnlocked == 0
             if !locked { item("Rotate") { controller.rotate() } }
             item("Straighten Its Wires") { controller.straighten() }
+            controller.selectionChanged()
+            menu.addItem(PartColors.menuItem(controller))
             menu.addItem(.separator())
             if locked {
                 item(controller.unlockPartsTitle) { controller.lockSelection(false) }
@@ -1704,6 +1706,25 @@ final class CanvasController: ObservableObject {
         guard let n = document?.unlockAll(page: page), n > 0 else { return }
         edited()
         note(n == 1 ? "Unlocked 1 part." : "Unlocked all \(n) parts.")
+    }
+    // Part colours (PartColors.swift).
+    var partColor: PartColor { document?.selectionColor(page: page) ?? .none }
+    var selectedGateIDs: [Int] { document?.selectedGateIDs(page: page) ?? [] }
+    func colorSelection(_ color: NSColor?) {
+        guard canEdit else { lockNudge(); return }
+        if let n = document?.colorSelection(page: page, color), n > 0 { edited() }
+    }
+    /// The one selected part's type, when the page has more of it.
+    var sameTypeParts: (caption: String, count: Int)? {
+        guard let document, let g = document.singleSelectedGate(page: page) else { return nil }
+        let n = document.sameTypeCount(page: page, gate: g)
+        return n > 1 ? (document.caption(ofGate: g), n) : nil
+    }
+    func colorSameType() {
+        guard canEdit else { lockNudge(); return }
+        guard let document, let g = document.singleSelectedGate(page: page), let same = sameTypeParts else { return }
+        if document.colorSameType(page: page, gate: g) > 0 { edited() }
+        note("All \(same.count) \(same.caption) parts have that colour now.")
     }
     func straighten() { document?.straighten(page: page); edited() }
 

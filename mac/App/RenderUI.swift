@@ -48,8 +48,92 @@ enum RenderUI {
         }
     }
 
+    /// The first two of a type coloured, then a label and the rest, as a page
+    /// of coloured parts; then the settings of one of them, and Help's words.
+    private static func partColors(_ dir: URL, _ circuit: String) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let prefs = Prefs.shared
+        let savedDark = prefs.dark
+        defer { prefs.dark = savedDark }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: circuit)), let doc = try? CoreDocument(data: data) else { return }
+        let canvas = CanvasController()
+        canvas.drivesClock = false
+        canvas.attach(doc)
+        func write(_ img: CGImage?, _ name: String) {
+            guard let img else { return }
+            try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
+        }
+        func snap<V: View>(_ name: String, _ view: V, width: CGFloat) {
+            let host = NSHostingView(rootView: view.frame(width: width).background(Color(nsColor: .windowBackgroundColor)))
+            host.appearance = NSAppearance(named: prefs.dark ? .darkAqua : .aqua)
+            host.frame = NSRect(origin: .zero, size: NSSize(width: width, height: host.fittingSize.height))
+            let win = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            win.contentView = host
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            write(rep.cgImage, name)
+        }
+        doc.selectAll(page: 0)
+        let ids = doc.selectedGateIDs(page: 0)
+        // Black, white and yellow too: moved just far enough to be seen.
+        let colours = PartColors.presets.map(\.color) + [NSColor.black, .white, NSColor(srgbRed: 1, green: 0.9, blue: 0, alpha: 1)]
+        for (i, g) in ids.enumerated() where i % 4 != 3 {
+            _ = cl_edit_select_gate(doc.handle, 0, g)
+            _ = doc.colorSelection(page: 0, colours[i % colours.count])
+        }
+        doc.selectNone(page: 0)
+        for dark in [false, true] {
+            prefs.dark = dark
+            let t = dark ? "dark" : "light"
+            write(ImageExport.image(doc, page: 0, multiplier: 1, blackAndWhite: false, grid: true, info: nil,
+                                    screen: dark ? ImageExport.windowTheme(prefs: prefs, look: LookStore.shared.settings) : nil), "canvas-\(t)")
+            // A gate of a type with more on the page (Red), then a label with a colour of its own.
+            if let g = ids.first(where: { doc.libraryName(ofGate: $0) != "AA_LABEL" && doc.sameTypeCount(page: 0, gate: $0) > 1 }) {
+                _ = cl_edit_select_gate(doc.handle, 0, g)
+                _ = doc.colorSelection(page: 0, PartColors.presets[0].color)
+                canvas.selectionChanged()
+                snap("settings-gate-\(t)", GateSettingsSheet(document: doc, controller: canvas) {}, width: 420)
+            }
+            if let g = ids.first(where: { doc.libraryName(ofGate: $0) == "AA_LABEL" }) {
+                _ = cl_edit_select_gate(doc.handle, 0, g)
+                _ = doc.colorSelection(page: 0, NSColor(srgbRed: 0.2, green: 0.7, blue: 0.9, alpha: 1))
+                canvas.selectionChanged()
+                snap("settings-label-\(t)", GateSettingsSheet(document: doc, controller: canvas) {}, width: 420)
+            }
+            doc.selectNone(page: 0)
+        }
+        prefs.dark = false
+        write(ImageExport.image(doc, page: 0, multiplier: 1, blackAndWhite: true, grid: false, info: nil), "canvas-black-and-white")
+        if let page = HelpBook.using.first(where: { $0.id == "wiring" }) { snap("help", HelpPageView(page: page), width: 720) }
+        // Simulation View, drawn as its canvas is.
+        var l = 0.0, b = 0.0, r = 0.0, t = 0.0
+        if cl_document_page_bounds(doc.handle, 0, &l, &b, &r, &t),
+           let ctx = CGContext(data: nil, width: 1600, height: 1000, bitsPerComponent: 8, bytesPerRow: 0,
+                               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            ctx.setFillColor(CGColor(srgbRed: 0.03, green: 0.038, blue: 0.05, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: 1600, height: 1000))
+            ctx.translateBy(x: 0, y: 1000)
+            ctx.scaleBy(x: 2, y: -2)
+            let upp = max((r - l + 4) / 800, (t - b + 4) / 500)
+            var o = CLDrawOptions()
+            o.wireScale = 1
+            o.simView = true
+            o.selectionFade = 1
+            cl_document_draw_ex(doc.handle, 0, ctx, 2, (l + r) / 2 - 400 * upp, (b + t) / 2 + 250 * upp, upp, &o)
+            write(ctx.makeImage(), "canvas-simulation-view")
+        }
+    }
+
     static func runIfAsked() {
         let args = CommandLine.arguments
+        // `--render-part-colors <dir> <circuit.cdl>`: its parts in colours of their
+        // own (light, dark, Simulation View, Black & White), and the Colour setting.
+        if let j = args.firstIndex(of: "--render-part-colors"), j + 2 < args.count {
+            partColors(URL(fileURLWithPath: args[j + 1], isDirectory: true), args[j + 2])
+            exit(0)
+        }
         // `--render-privacy <dir>`: the consent, what's sent and Settings > Privacy (PrivacyRender).
         PrivacyRender.runIfAsked()
         // `--render-sync <dir>`: just Settings > Sync and its sheets (SyncRender).

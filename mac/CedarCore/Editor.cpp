@@ -1540,7 +1540,6 @@ static int colorGates(CLDocument* doc, GUICanvas* page, const std::vector<guiGat
 	std::vector<ColorCommand::Change> changes;
 	for (guiGate* g : gates) {
 		const std::string before = rawColor(g);
-		// A COLOR that isn't a colour is left alone by a colour, and taken off by Default.
 		if (before == hex) continue;
 		changes.push_back({ g->getID(), before, hex });
 	}
@@ -1583,6 +1582,16 @@ int cl_edit_selection_color(const CLDocument* doc, int pageIndex, double* r, dou
 	if (g) *g = ((v >> 8) & 255) / 255.0;
 	if (b) *b = (v & 255) / 255.0;
 	return CL_COLOR_OWN;
+}
+
+int cl_edit_selected_gates(const CLDocument* doc, int pageIndex, long* out, int max) {
+	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
+	if (page == nullptr) return 0;
+	std::vector<long> ids;
+	for (auto& e : *page->getGateList()) if (e.second && e.second->isSelected()) ids.push_back((long)e.first);
+	std::sort(ids.begin(), ids.end());
+	for (int i = 0; out != nullptr && i < max && i < (int)ids.size(); i++) out[i] = ids[i];
+	return (int)ids.size();
 }
 
 int cl_edit_color_selection(CLDocument* doc, int pageIndex, bool own, double r, double g, double b) {
