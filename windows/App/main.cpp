@@ -68,7 +68,9 @@ bool gTimingColor = false;
 // --lab-report <in.cdl> <out.pdf> [bw]: writes a lab report without a window.
 std::string gReportIn, gReportOut;
 // --export-image <in.cdl> <out.png|out.pdf>: Export as Image's file, without a window.
+// --copy-image <in.cdl> <out.png>: what its Copy to Clipboard leaves on the clipboard.
 std::string gExportIn, gExportOut;
+bool gCopyImage = false;
 bool gReportBW = false;
 // --splash-frame <seconds> <out.png> [--first-launch]: the launch screen at
 // that moment, drawn to a PNG, and quit.
@@ -1235,7 +1237,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 			if (i + 1 < argc && U(argv[i + 1]) == "bw") { gReportBW = true; i++; }
 			continue;
 		}
-		if (a == "--export-image" && i + 2 < argc) {
+		if ((a == "--export-image" || a == "--copy-image") && i + 2 < argc) {
+			gCopyImage = a == "--copy-image";
 			gExportIn = U(argv[++i]);
 			gExportOut = U(argv[++i]);
 			continue;
@@ -1409,7 +1412,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		CLDocument* doc = cl_document_open(gExportIn.c_str(), err, sizeof err);
 		if (doc == nullptr) { writeOut(strf("couldn't open %s: %s\n", gExportIn.c_str(), err)); return 1; }
 		std::string error;
-		const bool ok = writeExportImage(doc, baseName(gExportIn), gExportOut, error);
+		const bool ok = gCopyImage ? writeCopiedImage(doc, gExportOut, error) : writeExportImage(doc, baseName(gExportIn), gExportOut, error);
 		cl_document_close(doc);
 		writeOut(ok ? strf("wrote %s\n", gExportOut.c_str()) : strf("couldn't write %s: %s\n", gExportOut.c_str(), error.c_str()));
 		return ok ? 0 : 1;

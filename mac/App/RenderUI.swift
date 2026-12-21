@@ -13,8 +13,8 @@ enum RenderUI {
     private static func wireColors(_ dir: URL, _ circuit: String?) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let prefs = Prefs.shared
-        let saved = (prefs.wireColors, prefs.dark)
-        defer { (prefs.wireColors, prefs.dark) = saved }
+        let saved = (prefs.wireColorsLight, prefs.wireColorsDark, prefs.dark)
+        defer { (prefs.wireColorsLight, prefs.wireColorsDark, prefs.dark) = saved }
         func write(_ rep: NSBitmapImageRep, _ name: String) {
             try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png"))
         }
@@ -32,21 +32,42 @@ enum RenderUI {
         }
         let doc = circuit.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }.flatMap { try? CoreDocument(data: $0) }
         if let doc { copiedImages(doc, write) }
-        let sets = [("default", ""), ("custom", "FF8800,5577FF,,,"), ("colour-blind", String(cString: cl_signal_colors_colorblind()))]
-        for (name, spec) in sets {
-            prefs.wireColors = spec
+        // (`dark-only`: colours picked in dark mode, light mode left alone.)
+        let sets = [("default", "", ""), ("dark-only", "", "FF8800,5577FF,,,"),
+                    ("colour-blind", String(cString: cl_signal_colors_colorblind(false)), String(cString: cl_signal_colors_colorblind(true)))]
+        for (name, light, darkSet) in sets {
+            (prefs.wireColorsLight, prefs.wireColorsDark) = (light, darkSet)
             for dark in [false, true] {
                 prefs.dark = dark
                 let t = "\(name)-\(dark ? "dark" : "light")"
                 snap("settings-\(t)", CLAppearanceSettings().padding(28), width: 640)
-                if !dark, let page = HelpBook.using.first(where: { $0.id == "wiring" }) { snap("help-\(t)", HelpPageView(page: page), width: 720) }
+                if let page = HelpBook.using.first(where: { $0.id == "wiring" }) { snap("help-\(t)", HelpPageView(page: page), width: 720) }
                 guard let doc else { continue }
                 let theme = dark ? ImageExport.windowTheme(prefs: prefs, look: LookStore.shared.settings) : nil
                 if let img = ImageExport.image(doc, page: 0, multiplier: 1, blackAndWhite: false, grid: true, info: nil, screen: theme) {
                     write(NSBitmapImageRep(cgImage: img), "export-\(name)-\(dark ? "match-window" : "light")")
                 }
+                // The canvas itself, and Simulation View's, as the window draws them.
+                canvas(doc, sim: false, "canvas-\(t)", write)
+                if dark { canvas(doc, sim: true, "simview-\(name)", write) }
             }
         }
+    }
+
+    private static func canvas(_ doc: CoreDocument, sim: Bool, _ name: String, _ write: (NSBitmapImageRep, String) -> Void) {
+        let prefs = Prefs.shared, w = 900.0, h = 560.0
+        guard let b = doc.bounds(ofPage: 0), let ctx = CGContext(data: nil, width: Int(w * 2), height: Int(h * 2), bitsPerComponent: 8, bytesPerRow: 0,
+                                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        ctx.setFillColor(CLPalette(dark: prefs.dark, simView: sim).canvasCG)
+        ctx.fill(CGRect(x: 0, y: 0, width: w * 2, height: h * 2))
+        ctx.translateBy(x: 0, y: h * 2)
+        ctx.scaleBy(x: 2, y: -2)
+        let upp = max(b.width / (w - 40), b.height / (h - 40))
+        var o = CLDrawOptions(dark: prefs.dark || sim, accent: Int32(prefs.accent), wireScale: prefs.wireScale, simView: sim,
+                              thumbnail: false, showSelection: false, selectionFade: 1, ink: Int32(CL_INK_NEVER))
+        cl_document_draw_ex(doc.handle, 0, ctx, 2, b.midX - w / 2 * upp, b.midY + h / 2 * upp, upp, &o)
+        if let img = ctx.makeImage() { write(NSBitmapImageRep(cgImage: img), name) }
     }
 
     /// What Copy Image puts on the clipboard (a private one here, not yours),
@@ -99,8 +120,9 @@ enum RenderUI {
             exit(0)
         }
         // `--render-wire-colors <dir> [circuit.cdl]`: Settings > Appearance, Help's
-        // Wire colours and an export, with the default colours, some of your own
-        // and the colour-blind-friendly set, light and dark.
+        // Wire colours, the canvases and an export, with the default colours,
+        // some picked in dark mode and the colour-blind-friendly sets, light and
+        // dark; and what Copy Image copies.
         if let j = args.firstIndex(of: "--render-wire-colors"), j + 1 < args.count {
             wireColors(URL(fileURLWithPath: args[j + 1], isDirectory: true), j + 2 < args.count ? args[j + 2] : nil)
             exit(0)

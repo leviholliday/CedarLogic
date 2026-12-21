@@ -183,6 +183,7 @@ bool confirmQuit(HWND parent);
 void showExportImage(CircuitWindow* w, int page);
 // --export-image: the first page written as a PNG or a PDF (by the file's ending), without a window.
 bool writeExportImage(CLDocument* doc, const std::string& name, const std::string& file, std::string& error);
+bool writeCopiedImage(CLDocument* doc, const std::string& file, std::string& error);   // --copy-image
 // Export Lab Report (LabReport.cpp): one PDF to hand in.
 struct LabReportOptions {
 	bool circuit = true, truthTable = true, formulas = true, timing = true, color = true;

@@ -44,6 +44,8 @@ IWICBitmap* load(const std::string& file, UINT maxW, UINT maxH);
 // The same, from a picture built into the app (an RCDATA resource).
 IWICBitmap* loadResource(int id, UINT maxW, UINT maxH);
 bool copyToClipboard(HWND owner, IWICBitmap* bmp);
+// The clipboard's picture (its DIB, what most apps paste), written as a PNG.
+bool saveClipboardPng(const std::string& file);
 
 }  // namespace images
 

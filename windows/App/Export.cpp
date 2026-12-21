@@ -195,6 +195,18 @@ bool writeExportImage(CLDocument* doc, const std::string& name, const std::strin
 	return ok;
 }
 
+// --copy-image in.cdl out.png: the first page copied as Copy to Clipboard
+// does, then what's on the clipboard, written out: how it pastes.
+bool writeCopiedImage(CLDocument* doc, const std::string& file, std::string& error) {
+	IWICBitmap* bmp = makeImage(doc, 0, prefs().exportScale, prefs().exportLook, prefs().exportGrid, ExportInfo());
+	if (bmp == nullptr) { error = "the picture couldn't be made"; return false; }
+	const bool copied = images::copyToClipboard(nullptr, bmp);
+	bmp->Release();
+	if (!copied) { error = "it couldn't be copied"; return false; }
+	if (!images::saveClipboardPng(file)) { error = "the clipboard has no picture to read back"; return false; }
+	return true;
+}
+
 // For the lab report (LabReport.cpp): a page as Export as Image draws it,
 // without the name strip. `scale` is pixels a point of the picture.
 // The drawing is in it when it's shown.
