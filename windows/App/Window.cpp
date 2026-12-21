@@ -1483,6 +1483,9 @@ void CircuitWindow::updateMenu(HMENU menu) {
 		EnableMenuItem(menu, i, MF_BYPOSITION | (commandEnabled((int)id) ? MF_ENABLED : MF_GRAYED));
 		const int check = commandChecked((int)id);
 		if (check >= 0) CheckMenuItem(menu, i, MF_BYPOSITION | (check ? MF_CHECKED : MF_UNCHECKED));
+		// A part's colour: its swatch takes the check's place, so the one it has is in bold too.
+		if (check > 0 && (id == CMD_PART_COLOR_DEFAULT || id == CMD_PART_COLOR_CUSTOM || (id >= CMD_PART_COLOR && id <= CMD_PART_COLOR_LAST)))
+			SetMenuDefaultItem(menu, (UINT)i, TRUE);
 	}
 	if (menu == recentMenu) rebuildRecentMenu();
 }

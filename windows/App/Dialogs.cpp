@@ -1927,7 +1927,7 @@ void showGateSettings(CircuitWindow* w, long gate) {
 	auto ownColor = [doc, gate](partcolor::Rgb& c) { return cl_gate_color(doc, gate, &c.r, &c.g, &c.b); };
 	FormField colorRow;
 	colorRow.kind = FormField::Picture;
-	colorRow.side = "Colour:";
+	colorRow.side = "Colour";
 	colorRow.height = (int)kColorRowH + 30;
 	colorRow.paint = [&](ID2D1RenderTarget* rt, float pw, float) {
 		partcolor::Rgb c;
@@ -1938,12 +1938,13 @@ void showGateSettings(CircuitWindow* w, long gate) {
 	// Apply to All: every part of this type on the page, this one's colour.
 	const int sameType = cl_document_count_same_type(doc, page, gate);
 	int applyField = -1;
-	const std::string applyTip = strf("Every %s on this page gets this part's colour (or Default).", caption.c_str());
+	const std::string applyTip = strf("All %d on this page get this part's colour (or Default).", sameType);
 	if (sameType > 1) {
 		FormField x;
 		x.kind = FormField::Button;
-		x.label = strf("Apply to All %d %s Parts", sameType, caption.c_str());
+		x.label = strf("Apply to All %s Parts", caption.c_str());
 		x.tip = applyTip;
+		x.tipLines = 2;
 		applyField = f.add(x);
 	}
 	auto setColor = [&](Form& form, bool own, const partcolor::Rgb& c) {
