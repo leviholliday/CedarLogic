@@ -86,9 +86,14 @@ static int redPixels(CLDocument* d, bool dark, bool sim, int style) {
 		cl_document_draw_ex(d, 0, m.ctx(), 1, -8, 6, 0.04, &o);
 	}
 	const std::vector<unsigned char> px = m.pixels();
+#if defined(__APPLE__) || defined(_WIN32)
+	const int red = 0, blue = 2;
+#else
+	const int red = 2, blue = 0;   // Cairo's order
+#endif
 	int n = 0;
 	for (size_t i = 0; i + 3 < px.size(); i += 4)
-		if (px[i] > px[i + 1] + 70 && px[i] > px[i + 2] + 70) n++;
+		if (px[i + red] > px[i + 1] + 70 && px[i + red] > px[i + blue] + 70) n++;
 	return n;
 }
 #endif
