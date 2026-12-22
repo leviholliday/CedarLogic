@@ -516,7 +516,8 @@ void matchingChecks(CircuitWindow* w) {
 	check(firstFound(all, "screenshot") == "win.export-image" && firstFound(all, "preferences") == "win.preferences" &&
 	          firstFound(all, "karnaugh") == "win.truth-table",
 	      "other words for a command (\"screenshot\": Export as Image, \"preferences\": Settings, \"karnaugh\": Truth Table)");
-	check(firstFound(all, "ctrl shift s") == "win.save-as", "its shortcut (\"ctrl shift s\": Export as CedarLogic File)");
+	const std::string chord = firstFound(all, "ctrl shift s");
+	check(chord == "win.save-as", "its shortcut (\"ctrl shift s\": Export as CedarLogic File; found " + chord + ")");
 	check(finds(all, "older", "win.export-v2") && finds(all, "older", "win.export-v1"), "the menus it's in (\"older\": both Export for Older CedarLogic)");
 	check(search(all, "zzzq").empty() && search(all, "   ").empty(), "nothing for words nothing has, or for nothing typed");
 	const Entry* v2 = entryFor(all, "win.export-v2");

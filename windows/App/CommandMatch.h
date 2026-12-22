@@ -150,6 +150,16 @@ inline int score(const Candidate& c, const std::string& query) {
 	for (const std::string& w : title) name += (name.empty() ? "" : " ") + w;
 	if (startsWith(name, joined)) total += 25;
 	else if (name.find(" " + joined) != std::string::npos) total += 10;
+	// Its whole shortcut typed ("ctrl shift s"): that command, before any whose
+	// name only starts with one of the words.
+	std::vector<std::string> chord = words(c.keys);
+	if (!chord.empty() && typed.size() == chord.size()) {
+		bool same = true;
+		for (size_t i = 0; i < chord.size() && same; i++)
+			same = typed[i] == chord[i] || (chord[i] == "ctrl" && typed[i] == "control") || (chord[i] == "del" && typed[i] == "delete") ||
+			       (chord[i] == "esc" && typed[i] == "escape") || (chord[i] == "return" && typed[i] == "enter");
+		if (same) total += 30;
+	}
 	if (!c.enabled) total -= 3;
 	return total;
 }
