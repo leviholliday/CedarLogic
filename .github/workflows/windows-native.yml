@@ -714,6 +714,32 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "command search check: all passed" command-search-check.log
 
+      # View > Side Panel (windows/App/Palette.h's sidepanel): pictures into
+      # renders/side-panel -- the panel on the right, Basic Gates sorted by
+      # number of inputs and by name, the right-click menu, Settings >
+      # Appearance -- light and dark; then --side-panel-check: the menu's
+      # items, each sort's order in the gates shown, a category moved and
+      # kept in the settings file, Shift+1, Reset, the panel on the right of
+      # the canvas (split view, notes, focus mode) and a gate dragged from it.
+      - name: Side panel
+        if: matrix.run
+        shell: bash
+        run: |
+          mkdir -p renders/side-panel
+          A=package/CedarLogic/CedarLogic.exe
+          for t in light dark; do
+            timeout 90 "$A" --$t --panel right --screenshot "$PWD/renders/side-panel/right-$t.png" res/samples/practice.cdl || true
+            timeout 90 "$A" --$t --palette-sort inputs --palette-category "Basic Gates" --screenshot "$PWD/renders/side-panel/sort-inputs-$t.png" res/samples/practice.cdl || true
+            timeout 90 "$A" --$t --palette-sort name --palette-category "Basic Gates" --screenshot "$PWD/renders/side-panel/sort-name-$t.png" res/samples/practice.cdl || true
+            timeout 90 "$A" --$t --panel right --side-menu --screenshot "$PWD/renders/side-panel/menu-right-$t.png" res/samples/practice.cdl || true
+            timeout 90 "$A" --$t --panel right --split --screenshot "$PWD/renders/side-panel/right-split-$t.png" res/samples/practice.cdl || true
+          done
+          timeout 90 "$A" --light --dialog preferences --page 1 --screenshot "$PWD/renders/side-panel/settings-appearance.png" res/samples/practice.cdl || true
+          ls renders/side-panel
+          timeout 180 "$A" --side-panel-check res/samples/practice.cdl | tee side-panel-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "side panel check: all passed" side-panel-check.log
+
       # Send Feedback's recording: through the form, a screenshot, three
       # seconds recorded while the window zooms (the recording bar's picture
       # taken), the MP4 read back (its length, its first frame as a PNG), a

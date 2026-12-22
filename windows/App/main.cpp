@@ -34,6 +34,7 @@
 #include "Updater.h"
 #include "UsageStats.h"
 #include "ShowMeAround.h"
+#include "SidePanelCheck.h"
 #include "CommandSearch.h"
 #include "Welcome.h"
 #include "Window.h"
@@ -121,6 +122,14 @@ std::string gRail, gRailLabel;
 bool gRailCheck = false;   // --rail-check (RailCheck.h)
 bool gSearchCheck = false; // --command-search-check (CommandSearch.h)
 int gSearchExit = 1;
+bool gSidePanelCheck = false; // --side-panel-check (SidePanelCheck.h)
+int gSidePanelExit = 1;
+// For CI's pictures, not kept: --palette-sort default|name|inputs, --panel
+// left|right, --palette-category <title> (the one the panel shows), and
+// --side-menu (the panel's right-click menu open).
+int gPaletteSort = -1, gPanelSide = -1;
+std::string gPaletteCategory;
+bool gSideMenu = false;
 const char* const kSearchShots[] = { "", "tidy", "truth table", "xyzzy", "split" };   // --dialog command-search --page N
 int gRailExit = 0;
 bool gPrivacyCheck = false;   // --privacy-check (PrivacyCheck.h)
@@ -254,11 +263,36 @@ void CALLBACK contextShotStart(HWND, UINT, UINT_PTR id, DWORD) {
 	w->showContextMenu(CL_CONTEXT_GATE, 0, 0, POINT{ (r.left + r.right) / 2 - 120, (r.top + r.bottom) / 2 - 200 });   // returns when the picture's taken
 }
 
+// --side-menu: the side panel's right-click menu (View > Side Panel's items),
+// open over its category button.
+void CALLBACK sideMenuShotStart(HWND, UINT, UINT_PTR id, DWORD) {
+	KillTimer(nullptr, id);
+	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	GatePalette* pal = w ? w->paletteWidget() : nullptr;
+	if (!pal) return;
+	RECT r;
+	GetWindowRect(pal->widget(), &r);
+	SetForegroundWindow(w->window());
+	const int in = scaled(40, dpiOf(pal->widget()));
+	pal->sideMenu(POINT{ r.left + in, r.top + in });   // returns when the picture's taken
+}
+
+// --side-panel-check: once the window is up, its checks, then quit.
+void CALLBACK sidePanelCheckTimer(HWND, UINT, UINT_PTR id, DWORD) {
+	KillTimer(nullptr, id);
+	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	gSidePanelExit = sidepanelcheck::run(w, [](const std::string& s) { writeOut(s); });
+	for (CircuitWindow* c : std::vector<CircuitWindow*>(circuitWindows())) c->destroy();
+	PostQuitMessage(gSidePanelExit);
+}
+
 void restoreRunPrefs() {
 	if (gToolbarStyle >= 0) prefs().toolbarStyle = gPrefsBefore.toolbarStyle;
 	if (gWireTag) prefs().wireValueTag = gPrefsBefore.wireValueTag;
 	if (gProjector) prefs().projector = gPrefsBefore.projector;
 	if (gClassicTabs) prefs().classicTabs = gPrefsBefore.classicTabs;
+	if (gPaletteSort >= 0) prefs().paletteSort = gPrefsBefore.paletteSort;
+	if (gPanelSide >= 0) prefs().paletteRight = gPrefsBefore.paletteRight;
 	if (!gRail.empty()) {
 		prefs().actionsOn = gPrefsBefore.actionsOn;
 		prefs().actionsCollapsed = gPrefsBefore.actionsCollapsed;
@@ -315,7 +349,7 @@ void CALLBACK panelCardTimer(HWND, UINT, UINT_PTR id, DWORD) {
 void CALLBACK screenshotTimer(HWND, UINT, UINT_PTR id, DWORD) {
 	KillTimer(nullptr, id);
 	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
-	if (gContextMenu) {
+	if (gContextMenu || gSideMenu) {
 		// The window with the right-click menu and its Colour submenu over it.
 		std::vector<HWND> popups;
 		EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM lp) -> BOOL {
@@ -1247,6 +1281,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		if (a == "--click-test") { gClickTest = true; continue; }
 		if (a == "--rail-check") { gRailCheck = true; continue; }
 		if (a == "--command-search-check") { gSearchCheck = true; continue; }
+		if (a == "--side-panel-check") { gSidePanelCheck = true; continue; }
+		if (a == "--side-menu") { gSideMenu = true; continue; }
+		if (a == "--palette-sort" && i + 1 < argc) {
+			const std::string v = U(argv[++i]);
+			gPaletteSort = v == "name" ? CL_PALETTE_SORT_NAME : v == "inputs" ? CL_PALETTE_SORT_INPUTS : CL_PALETTE_SORT_DEFAULT;
+			continue;
+		}
+		if (a == "--panel" && i + 1 < argc) { gPanelSide = U(argv[++i]) == "right" ? 1 : 0; continue; }
+		if (a == "--palette-category" && i + 1 < argc) { gPaletteCategory = U(argv[++i]); continue; }
 		if (a == "--rail" && i + 1 < argc) { gRail = U(argv[++i]); continue; }
 		if (a == "--rail-label" && i + 1 < argc) { gRailLabel = U(argv[++i]); continue; }
 		if (a == "--actions-search" && i + 1 < argc) { setActionsSearch(U(argv[++i])); continue; }
@@ -1371,7 +1414,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	}
 	// Test runs (CI's pictures, the click test) are CedarLogics of their own.
 	const bool testRun = !gScreenshot.empty() || !gSplashFile.empty() || !gReportIn.empty() || !gExportIn.empty() || gClickTest || gDialog != 0 || gDragSelfTest || gBenchDraw > 0 || gSessionCheck ||
-	                     gMenuTest || !gFeedbackTest.empty() || !gRenderIntro.empty() || gRailCheck || gPrivacyCheck || gSearchCheck;
+	                     gMenuTest || !gFeedbackTest.empty() || !gRenderIntro.empty() || gRailCheck || gPrivacyCheck || gSearchCheck || gSidePanelCheck;
 	// Its own home folder (so not your settings or Your Circuits), and its crash handlers, before anything is read.
 	if (gSessionCheck) sessioncheck::prepare(gSessionSeed);
 	if (gRailCheck) railcheck::prepare();
@@ -1408,6 +1451,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	if (gProjector) prefs().projector = true;
 	if (gClassicTabs) prefs().classicTabs = true;
 	if (gToolbarStyle >= 0) prefs().toolbarStyle = gToolbarStyle;
+	if (gPaletteSort >= 0) prefs().paletteSort = gPaletteSort;
+	if (gPanelSide >= 0) prefs().paletteRight = gPanelSide == 1;
 	// The click test wants every tool on the bar (the dark mode switch too),
 	// and New in a window of its own.
 	// The session check opens new windows too (as the Mac's does for its run).
@@ -1441,7 +1486,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	ActionsRail::picture.label = gRailLabel;
 	applyTheme();
 	// Not for --screenshot: CI wants one deterministic frame.
-	if (gScreenshot.empty() && gSplashFile.empty() && gReportIn.empty() && gExportIn.empty() && !gClickTest && !gDragSelfTest && gBenchDraw == 0 && !gSessionCheck && !gMenuTest && gFeedbackTest.empty() && gRenderIntro.empty() && !gRailCheck && !gPrivacyCheck && !gSearchCheck) splash::show();
+	if (gScreenshot.empty() && gSplashFile.empty() && gReportIn.empty() && gExportIn.empty() && !gClickTest && !gDragSelfTest && gBenchDraw == 0 && !gSessionCheck && !gMenuTest && gFeedbackTest.empty() && gRenderIntro.empty() && !gRailCheck && !gPrivacyCheck && !gSearchCheck && !gSidePanelCheck) splash::show();
 	splash::setStatus("Loading the gate library\u2026");
 	const std::string lib = resourcesDir().empty() ? std::string() : resourcesDir() + "\\cl_gatedefs.xml";
 	if (lib.empty() || !cl_library_load(lib.c_str())) {
@@ -1497,7 +1542,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	// Nothing asked for: the circuit you were last in, as the wx and Mac apps
 	// do; else the most recent one; else a new circuit.
 	if (!any && circuitWindows().empty() && gScreenshot.empty() && !gClickTest && !gDragSelfTest && gBenchDraw == 0 && !gSessionCheck && !gMenuTest && gFeedbackTest.empty() &&
-	    gRenderIntro.empty() && !gRailCheck && !gPrivacyCheck && !gSearchCheck) {
+	    gRenderIntro.empty() && !gRailCheck && !gPrivacyCheck && !gSearchCheck && !gSidePanelCheck) {
 		std::string last = library::lastCircuit();
 		if (last.empty() || !fileExists(last)) {
 			const std::vector<library::Item> all = library::items();
@@ -1522,6 +1567,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		writeOut(strf("predict: %d light(s), covered %d, revealed %d\n", n, w->predictCovers() ? 1 : 0, w->predictRevealed() ? 1 : 0));
 	}
 	if (gSplit && !circuitWindows().empty()) circuitWindows().back()->toggleSplit();
+	if (!gPaletteCategory.empty() && !circuitWindows().empty())
+		if (GatePalette* pal = circuitWindows().back()->paletteWidget()) {
+			const std::vector<std::string> titles = pal->categoryTitles();
+			for (size_t k = 0; k < titles.size(); k++)
+				if (titles[k] == gPaletteCategory) pal->showCategory((int)k);
+		}
 	if (gFocus && !circuitWindows().empty()) circuitWindows().back()->toggleFocusMode();
 	if (gRenameTab && !circuitWindows().empty()) circuitWindows().back()->run(CMD_RENAME_TAB);
 	if (!gPlace.empty() && !circuitWindows().empty()) {
@@ -1595,10 +1646,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	if (gWireTag) SetTimer(nullptr, 0, 1500, wireTagTimer);
 	if (gMenuShot >= 0 && !gScreenshot.empty()) SetTimer(nullptr, 0, 1200, menuShotStart);
 	if (gContextMenu && !gScreenshot.empty()) SetTimer(nullptr, 0, 1000, contextShotStart);
+	if (gSideMenu && !gScreenshot.empty()) SetTimer(nullptr, 0, 1000, sideMenuShotStart);
 	if (!gScreenshot.empty()) SetTimer(nullptr, 0, 2000, screenshotTimer);
 	else if (!gRenderIntro.empty()) SetTimer(nullptr, 0, 2000, renderIntroTimer);
 	else if (gMenuTest) SetTimer(nullptr, 0, 500, menuTestTick);
 	else if (gRailCheck) SetTimer(nullptr, 0, 500, railCheckTimer);
+	else if (gSidePanelCheck) SetTimer(nullptr, 0, 800, sidePanelCheckTimer);
 	else if (gSearchCheck)
 		cmdsearch::startCheck([](const std::string& s) { writeOut(s); }, [](int code) {
 			gSearchExit = code;
@@ -1674,6 +1727,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		prefs() = gPrefsBefore;
 		prefs().save();
 		return gSearchExit;
+	}
+	if (gSidePanelCheck) {
+		prefs() = gPrefsBefore;
+		prefs().save();
+		return gSidePanelExit;
 	}
 	if (gPrivacyCheck) {
 		privacycheck::cleanUp();

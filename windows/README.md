@@ -96,7 +96,11 @@ it compiles without a Windows machine:
   launch -- never over the launch screen, the intro, the welcome, What's New,
   the lesson or a dialog -- and "Learn Logic: Guided Tour", if chosen, runs
   right after it; the side
-  panel with the gate palette, My Parts and minimap (`Palette`); the dialogs
+  panel with the gate palette, My Parts and minimap (`Palette`; View > Side
+  Panel, its right-click menu and Settings > Appearance sort each category's
+  gates by name or number of inputs, move a category up or down the menu and
+  put the panel on the right of the canvas: `sidepanel` there, kept as
+  `sidePanelSort`, `sidePanelCategories` and `sidePanelRight` in native.ini); the dialogs
   (`Dialogs`, built with the small `Form` helper there, dark in dark mode);
   the app's own alert card for every question and note (`Alert`);
   the Mac app's features: Your Circuits and Version History (`Library`,
@@ -279,6 +283,15 @@ Direct2D here. And:
   click, each command it runs checked, PASS or FAIL for each (CI runs it).
   `--dialog command-search --page N` pictures the box (0 nothing typed, 1
   "tidy", 2 "truth table", 3 nothing found, 4 "split").
+- `CedarLogic.exe --side-panel-check [circuit.cdl]` -- View > Side Panel's
+  checks in a real window (`SidePanelCheck`): the submenu's items, each sort's
+  order in the gates shown (the core's `cl_library_gate_order`), a category
+  moved and kept in `native.ini`, Shift+1 following it, Reset Category Order,
+  the panel right of the canvas (split view, notes, focus mode), and a gate
+  dragged from it, PASS or FAIL for each (CI runs it). For pictures,
+  `--panel left|right`, `--palette-sort default|name|inputs`,
+  `--palette-category "Basic Gates"` and `--side-menu` (the panel's
+  right-click menu open), none of them kept.
 - `CedarLogic.exe --lab-report circuit.cdl out.pdf [bw]` -- the circuit run for a
   while, then its lab report (File > Export Lab Report) written without a
   window; `bw` for black and white (CI runs it and keeps the PDFs).
