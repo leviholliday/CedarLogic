@@ -389,6 +389,9 @@ void CircuitWindow::buildMenus() {
 	// The Actions rail (Rail.h): named as it is now (Hide while it's open).
 	item(view, CMD_TOGGLE_ACTIONS, "Show A&ctions\tCtrl+B");
 	item(view, CMD_PALETTE, "Gate &Palette");
+	// How the side panel sorts and lists its gates, and which side it's on
+	// (the panel's right-click menus have the same).
+	sidepanel::addItems(submenu(view, "Side Pa&nel"));
 	item(view, CMD_STATUS_BAR, "&Status Bar");
 	item(view, CMD_SHOW_GRID, "Show &Grid");
 	item(view, CMD_WIRE_DOTS, "Dots at Wire &Bends");
@@ -536,15 +539,21 @@ void CircuitWindow::layout() {
 	if (statusBar) place(statusBar->widget(), 0, bottom, rc.right, rc.bottom - bottom);
 	contentBottom = bottom;
 
-	// The side panel, a hairline, then the sides and the oscilloscope.
+	// The side panel, a hairline, then the sides and the oscilloscope. (Or,
+	// with the panel on the right, the sides, a hairline, the panel; then the
+	// notes and the Actions rail, below.)
 	int left = 0;
 	sashX = -1;
-	if (prefs().showPalette) {
-		const int pw = std::min<int>(sc(prefs().paletteWidth), std::max<int>(sc(140), rc.right - sc(240)));
-		const int shift = (int)std::lround((pw + 1) * away);
-		place(paletteHost, -shift, top, pw, bottom - top);
-		left = pw + 1 - shift;
-		if (shift == 0) sashX = pw;
+	paletteLine = -1;
+	const bool panelRight = prefs().paletteRight;
+	const int pw = std::min<int>(sc(prefs().paletteWidth), std::max<int>(sc(140), rc.right - sc(240)));
+	const int panelShift = (int)std::lround((pw + 1) * away);
+	if (prefs().showPalette && !panelRight) {
+		place(paletteHost, -panelShift, top, pw, bottom - top);
+		left = pw + 1 - panelShift;
+		if (panelShift == 0) sashX = pw;
+		if (left > 0) paletteLine = left - 1;
+		paletteOuter = 0;
 	}
 	areaLeft = left;
 	areaTop = top;
@@ -573,6 +582,16 @@ void CircuitWindow::layout() {
 			right = right - nw + shift;
 		}
 		ShowWindow(notes->widget(), shown ? SW_SHOWNA : SW_HIDE);
+	}
+	// The side panel on the right: beside the canvas, its hairline at its
+	// left; focus mode slides it away to the right.
+	if (prefs().showPalette && panelRight) {
+		const int x = right - pw - 1 + panelShift;   // the hairline
+		place(paletteHost, x + 1, top, pw, bottom - top);
+		paletteOuter = right;
+		if (x < right) paletteLine = x;
+		if (panelShift == 0) sashX = x;
+		right = std::min(right, x);
 	}
 	// The oscilloscope, docked along the bottom, with a line over it.
 	int below = bottom;
@@ -1028,7 +1047,7 @@ CircuitWindow::DropHint CircuitWindow::dropHintAt(int fromPane, POINT screen) co
 	ScreenToClient(hwnd, &p);
 	RECT rc;
 	GetClientRect(hwnd, &rc);
-	if (p.x < areaLeft || p.x >= rc.right || p.y < areaTop || p.y >= areaBottom) return h;
+	if (p.x < areaLeft || p.x >= areaRight || p.y < areaTop || p.y >= areaBottom) return h;
 	if (splitOpen()) {
 		const int other = 1 - fromPane;
 		if (PtInRect(&paneRects[other], p)) { h.kind = 2; h.side = other; }
@@ -1038,7 +1057,7 @@ CircuitWindow::DropHint CircuitWindow::dropHintAt(int fromPane, POINT screen) co
 	const int tabH = (int)std::lround(TabStrip::stripHeight() * dpi / 96.0);
 	if (p.y < areaTop + tabH + scaled(12, dpi)) return h;
 	h.kind = 1;
-	h.side = p.x < (areaLeft + rc.right) / 2 ? -1 : 1;
+	h.side = p.x < (areaLeft + areaRight) / 2 ? -1 : 1;
 	return h;
 }
 
@@ -1070,8 +1089,8 @@ void CircuitWindow::paintHint(double alpha) {
 	const int tabH = (int)std::lround(TabStrip::stripHeight() * dpi / 96.0);
 	RECT r = paneRects[hintShown.side == 1 ? 1 : 0];
 	if (hintShown.kind == 1) {
-		const int mid = (areaLeft + rc.right) / 2;
-		r = hintShown.side < 0 ? RECT{ areaLeft, areaTop + tabH, mid, areaBottom } : RECT{ mid, areaTop + tabH, rc.right, areaBottom };
+		const int mid = (areaLeft + areaRight) / 2;
+		r = hintShown.side < 0 ? RECT{ areaLeft, areaTop + tabH, mid, areaBottom } : RECT{ mid, areaTop + tabH, areaRight, areaBottom };
 	}
 	const int w = r.right - r.left, h = r.bottom - r.top;
 	if (w <= 0 || h <= 0) return;
@@ -1410,6 +1429,9 @@ bool CircuitWindow::commandEnabled(int command) const {
 	case CMD_CLEAR_DRAWING: return pageHasInk() && !pageInkReadOnly();
 	case CMD_INK_WIDTH: case CMD_INK_WIDTH + 1: case CMD_INK_WIDTH_LAST: return ink::tool() != ink::Eraser;
 	case CMD_SWITCH_PANE: case CMD_CLOSE_SPLIT: return splitOpen();
+	case CMD_CATEGORY_UP: case CMD_CATEGORY_DOWN:
+		return palette && sidepanel::canMove(palette->shownLibraryCategory(), command == CMD_CATEGORY_UP ? -1 : 1);
+	case CMD_CATEGORY_RESET: return !sidepanel::isDefaultOrder();
 	case CMD_PASTE: case CMD_ADD_GATE: case CMD_STRAIGHTEN: case CMD_TIDY: case CMD_TIDY_FLOW: case CMD_CONNECT_NEARBY:
 		return edit;
 	default:
@@ -1425,6 +1447,9 @@ int CircuitWindow::commandChecked(int command) const {
 	case CMD_LOCK: return lockedOn;
 	case CMD_DARK: return prefs().dark;
 	case CMD_PALETTE: return prefs().showPalette;
+	case CMD_SORT_DEFAULT: case CMD_SORT_NAME: case CMD_SORT_INPUTS: return prefs().paletteSort == command - CMD_SORT_DEFAULT;
+	case CMD_PANEL_LEFT: return !prefs().paletteRight;
+	case CMD_PANEL_RIGHT: return prefs().paletteRight;
 	case CMD_FOCUS_MODE: return focusOn;
 	case CMD_SPLIT_VIEW: return splitOpen();
 	case CMD_STATUS_BAR: return prefs().showStatus;
@@ -1860,10 +1885,11 @@ LRESULT CircuitWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 			GetClientRect(hwnd, &rc);
 			const int x = GET_X_LPARAM(lp) - dividerGrab, y = GET_Y_LPARAM(lp) - dividerGrab;
 			if (dividerDrag == 1) {
-				const int w = MulDiv(std::max(0, x), 96, (int)dpi);
+				// From the panel's outer edge to the line (the window's left, or the panel's right on the right).
+				const int w = MulDiv(std::max(0, prefs().paletteRight ? paletteOuter - x - 1 : x), 96, (int)dpi);
 				prefs().paletteWidth = std::min(std::max(w, 160), std::min(800, MulDiv(rc.right, 96, (int)dpi) - 300));
 			} else if (dividerDrag == 2) {
-				const int areaW = rc.right - areaLeft;
+				const int areaW = areaRight - areaLeft;
 				if (areaW > 0) splitAt = std::min(0.85, std::max(0.15, (double)(x - areaLeft) / areaW));
 			} else {
 				scopeHeight = std::min(2000, std::max(110, MulDiv(contentBottom - y - 1, 96, (int)dpi)));
@@ -1947,9 +1973,9 @@ LRESULT CircuitWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 			RECT box = { l, t, r, b };
 			FillRect((HDC)wp, &box, sash);
 		};
-		if (areaLeft > 0) line(areaLeft - 1, areaTop, areaLeft, contentBottom);
+		if (paletteLine >= 0) line(paletteLine, areaTop, paletteLine + 1, contentBottom);
 		if (splitX >= 0) line(splitX, areaTop, splitX + 1, areaBottom);
-		if (scopeY >= 0) line(areaLeft, scopeY, rc.right, scopeY + 1);
+		if (scopeY >= 0) line(areaLeft, scopeY, prefs().paletteRight && prefs().showPalette ? areaRight : rc.right, scopeY + 1);
 		DeleteObject(sash);
 		return 1;
 	}
@@ -2215,6 +2241,12 @@ void CircuitWindow::run(int command) {
 	case CMD_ZOOM_ACTUAL: if (c) c->zoomActual(); break;
 	case CMD_DARK: toggleDark(); break;
 	case CMD_PALETTE: togglePalette(); break;
+	case CMD_SORT_DEFAULT: case CMD_SORT_NAME: case CMD_SORT_INPUTS: sidepanel::setSort(command - CMD_SORT_DEFAULT); break;
+	case CMD_CATEGORY_UP: case CMD_CATEGORY_DOWN:
+		if (palette) sidepanel::move(palette->shownLibraryCategory(), command == CMD_CATEGORY_UP ? -1 : 1);
+		break;
+	case CMD_CATEGORY_RESET: sidepanel::resetOrder(); break;
+	case CMD_PANEL_LEFT: case CMD_PANEL_RIGHT: sidepanel::setRight(command == CMD_PANEL_RIGHT); break;
 	case CMD_STATUS_BAR:
 		prefs().showStatus = !prefs().showStatus;
 		prefs().save();

@@ -12,6 +12,7 @@
 #include "Alert.h"
 #include "Collections.h"
 #include "Integration.h"
+#include "Palette.h"
 #include "Privacy.h"
 #include "UsageStats.h"
 #include "Intro.h"
@@ -160,6 +161,28 @@ void paintSignals(ID2D1RenderTarget* rt, float, float h, int at) {
 		strokeRound(rt, box, 5, withAlpha(look.ink, 0.35f), 1);
 		drawText(rt, kSignalNames[i], D2D1::RectF(mid - kSignalW / 2, h - 17, mid + kSignalW / 2, h), 10.5f, withAlpha(look.ink, own ? 0.95f : 0.75f),
 		         TextAlign::Center, own);
+	}
+}
+
+// Settings > Appearance's Categories: the side panel's categories in their
+// order, the one chosen (to move) marked; Shift+1... beside the first ten
+// when the panel shows them.
+const float kCategoryRowH = 21;
+
+void paintCategories(ID2D1RenderTarget* rt, float w, float h, int at) {
+	const FormLook look = formLook();
+	const D2D1_RECT_F box = D2D1::RectF(0.5f, 0.5f, w - 0.5f, h - 0.5f);
+	fillRound(rt, box, 6, look.field);
+	strokeRound(rt, box, 6, look.line, 1);
+	const std::vector<std::string> t = sidepanel::titles();
+	for (int i = 0; i < (int)t.size(); i++) {
+		const float y = 3 + i * kCategoryRowH;
+		const D2D1_RECT_F row = D2D1::RectF(3, y, w - 3, y + kCategoryRowH);
+		if (i == at) fillRound(rt, row, 4, withAlpha(chrome().accent(), 0.22f));
+		drawText(rt, t[(size_t)i], D2D1::RectF(row.left + 8, row.top, row.right - 70, row.bottom), 12, look.ink, TextAlign::Leading, i == at);
+		if (i < 10 && prefs().showCategoryKeys)
+			drawText(rt, strf("Shift+%d", (i + 1) % 10), D2D1::RectF(row.right - 70, row.top, row.right - 8, row.bottom), 11, look.dim,
+			         TextAlign::Trailing);
 	}
 }
 
@@ -559,6 +582,17 @@ std::string g_actionsSearch;   // Settings > Actions' search as it opens (--acti
 }  // namespace
 
 void setPreferencesPage(int page) { g_page = page; }
+
+// --settings-side-panel: Appearance's side panel rows in view, for a picture.
+bool g_toSidePanel = false;
+Form* g_scrolling = nullptr;
+int g_scrollTarget = 0;
+void setPreferencesSidePanel() { g_toSidePanel = true; }
+void CALLBACK scrollForPicture(HWND h, UINT, UINT_PTR id, DWORD) {
+	KillTimer(h, id);
+	if (g_scrolling) g_scrolling->scrollTo(g_scrollTarget);
+	g_scrolling = nullptr;
+}
 void setActionsSearch(const std::string& query) { g_actionsSearch = query; }
 const std::string& actionsSearch() { return g_actionsSearch; }
 
@@ -790,6 +824,40 @@ void showPreferencesDialog(HWND parent) {
 	on[f.add(check("", "Show category shortcuts", p.showCategoryKeys,
 	               "The names under the gates, and Shift+1…Shift+0 beside the categories that jump to them."))] =
 		[](Form& form, int i) { prefs().showCategoryKeys = form.checked(i); apply(); };
+	// View > Side Panel's options (Palette.h's sidepanel), as rows of their own.
+	const int sortField = f.add(choice("Sort gates:", { "Default order", "By name", "By number of inputs" }, p.paletteSort,
+	                "The order of the gates in each category. My Parts keeps the order you saved them in."));
+	on[sortField] = [](Form& form, int i) { sidepanel::setSort(form.choice(i)); };
+	// The categories in the category menu's order: click one, then move it.
+	const int categoryCount = (int)sidepanel::titles().size();
+	int categoryAt = 0;
+	const int categoryList = f.add(picture("Categories:", (int)(categoryCount * kCategoryRowH + 6),
+	                                       [&](ID2D1RenderTarget* rt, float w, float h) { paintCategories(rt, w, h, categoryAt); },
+	                                       "The order of the side panel's category menu (and of Shift+1…Shift+0). My Parts stays last."));
+	const int categoryUp = f.add(button("Move Up", false));
+	const int categoryDown = f.add(button("Move Down", true));
+	const int categoryReset = f.add(button("Reset", true));
+	auto showCategories = [&, categoryList, categoryUp, categoryDown, categoryReset](Form& form) {
+		const int n = (int)sidepanel::titles().size();
+		categoryAt = std::max(0, std::min(categoryAt, n - 1));
+		form.enable(categoryUp, categoryAt > 0);
+		form.enable(categoryDown, categoryAt < n - 1);
+		form.enable(categoryReset, !sidepanel::isDefaultOrder());
+		form.refresh(categoryList);
+	};
+	auto moveCategory = [&, showCategories](Form& form, int by) {
+		const std::vector<std::string> t = sidepanel::titles();
+		if (categoryAt < 0 || categoryAt >= (int)t.size() || !sidepanel::canMove(t[(size_t)categoryAt], by)) return;
+		sidepanel::move(t[(size_t)categoryAt], by);
+		categoryAt += by;
+		showCategories(form);
+	};
+	on[categoryUp] = [moveCategory](Form& form, int) { moveCategory(form, -1); };
+	on[categoryDown] = [moveCategory](Form& form, int) { moveCategory(form, 1); };
+	on[categoryReset] = [showCategories](Form& form, int) { sidepanel::resetOrder(); showCategories(form); };
+	on[f.add(choice("Panel side:", { "Left", "Right" }, p.paletteRight ? 1 : 0,
+	                "Which side of the canvas the side panel is on. The Notes and the Actions panel stay at the window's right edge."))] =
+		[](Form& form, int i) { sidepanel::setRight(form.choice(i) == 1); };
 
 	// ---- Canvas
 	f.adding = CanvasPage;
@@ -1034,6 +1102,12 @@ void showPreferencesDialog(HWND parent) {
 			SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) | WS_TABSTOP);
 		}
 		form.enable(major, prefs().showGrid);
+		showCategories(form);
+		if (g_toSidePanel && sortField >= 0) {
+			g_scrolling = &form;
+			g_scrollTarget = form.fields[(size_t)sortField].top - scaled(60, dpiOf(form.dialog));
+			SetTimer(form.dialog, 0x5AE, 300, scrollForPicture);
+		}
 		SetPropW(form.fields[list.note].hwnd, L"clTip", (HANDLE)1);
 		SetWindowSubclass(list.hwnd(), shortcutListProc, 1, (DWORD_PTR)&list);
 		// The keys pressed are the shortcut, not the start of a word for an
@@ -1062,6 +1136,10 @@ void showPreferencesDialog(HWND parent) {
 		if (field == swatches && x >= 0) pickAccent((int)(x / kSwatchW));
 		else if (field == signals && x >= 0) changeSignal((int)(x / kSignalW));
 		else if (field == styles && y >= 0) pickStyle((int)(y / kStyleH));
+		else if (field == categoryList && y >= 0) {
+			categoryAt = (int)((y - 3) / kCategoryRowH);
+			showCategories(form);
+		}
 	};
 	f.onWheel = [&](Form& form, int field, int delta) {
 		if (actionsList.wheel(field, delta)) return;

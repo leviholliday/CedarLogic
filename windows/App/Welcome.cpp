@@ -1121,7 +1121,8 @@ std::vector<Step>& steps() {
 	s = {
 		{ "Add a switch",
 		  [] { return std::string("Switches are your inputs. Press A, type toggle and press Enter; the switch follows your mouse, and a click drops it. "
-		                          "(Or drag a Toggle Switch out of Input/Output in the panel on the left.)"); },
+		                          "(Or drag a Toggle Switch out of Input/Output in the panel on the ") +
+		              (prefs().paletteRight ? "right" : "left") + ".)"; },
 		  keys({ "A" }), [](const CLTourStatus& st) { return st.switches >= 1; } },
 		{ "Add a second switch",
 		  [] { return std::string("An AND gate has two inputs, so it needs two switches. Put another one below the first: press A again, or select "

@@ -76,6 +76,14 @@ struct Prefs {
 	bool showCategoryKeys = true; // Shift+1...0 beside the side panel's categories
 	bool classicTabs = false;     // plain segments instead of the Mac's tab cards (Settings > Appearance)
 	int gateSize = 48;            // the side panel's gates (36...96; 48 is the standard size)
+	// View > Side Panel (Palette.h's sidepanel): how each library category's
+	// gates are sorted (CL_PALETTE_SORT_*: 0 the library's order, 1 by name,
+	// 2 by number of inputs); the categories' order once one has been moved
+	// (their titles, a line each, as cl_library_category_order reads them;
+	// "" the library's order); and the panel on the right of the canvas.
+	int paletteSort = 0;
+	std::string paletteCategories;
+	bool paletteRight = false;
 	int toolbarStyle = 3;         // 0 Classic, 2 Minimal, 3 Seamless (the Mac's styles; new installs get Seamless)
 	int toolbarHidden = 0;        // tool groups hidden, a bit each (ToolGroup, Toolbar.h)
 	bool showTitle = true;        // the circuit's name at the toolbar's left

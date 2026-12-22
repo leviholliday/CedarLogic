@@ -76,6 +76,12 @@ enum Command {
 	CMD_PART_COLOR_CUSTOM, CMD_PART_COLOR_SAME_TYPE,
 	// Help > Search Commands… (CommandSearch.h): find a menu command by typing.
 	CMD_SEARCH_COMMANDS,
+	// View > Side Panel (Palette.h's sidepanel): how the gates in each
+	// category are sorted (CMD_SORT_DEFAULT + CL_PALETTE_SORT_*), the shown
+	// category moved up or down the category menu, the library's order back,
+	// and which side of the canvas the panel is on.
+	CMD_SORT_DEFAULT, CMD_SORT_NAME, CMD_SORT_INPUTS, CMD_CATEGORY_UP, CMD_CATEGORY_DOWN, CMD_CATEGORY_RESET,
+	CMD_PANEL_LEFT, CMD_PANEL_RIGHT,
 	CMD_RECENT = 1900,
 	CMD_RECENT_LAST = 1909,
 	// Window > the open circuits (CMD_WINDOW_LIST + i).

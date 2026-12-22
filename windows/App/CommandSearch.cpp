@@ -548,6 +548,17 @@ void matchingChecks(CircuitWindow* w) {
 	check(firstFound(all, "teal") == CMD_PART_COLOR + 4 && firstFound(all, "colour custom") == CMD_PART_COLOR_CUSTOM &&
 	          colours >= cl_part_color_count() + 2,
 	      strf("found by name and menu (\"teal\", \"colour custom\"; \"color\" finds %d of them)", colours));
+	// View > Side Panel's items (Palette.h's sidepanel), by their names and other words.
+	const Entry* sortName = entryFor(all, CMD_SORT_NAME);
+	check(sortName && sortName->path == "View \u25B8 Side Panel" && sortName->title == "Sort by Name",
+	      "View > Side Panel's items are listed (" + (sortName ? sortName->title + " in " + sortName->path : std::string("no Sort by Name")) + ")");
+	check(firstFound(all, "sort name") == CMD_SORT_NAME, "\"sort name\": Sort by Name");
+	check(finds(all, "alphabetical", CMD_SORT_NAME), "\"alphabetical\" finds Sort by Name");
+	check(firstFound(all, "panel right") == CMD_PANEL_RIGHT, "\"panel right\": Panel on the Right");
+	check(finds(all, "move category", CMD_CATEGORY_UP) && finds(all, "move category", CMD_CATEGORY_DOWN),
+	      "\"move category\" finds Move Category Up and Down");
+	check(finds(all, "sort inputs", CMD_SORT_INPUTS) && finds(all, "reset category", CMD_CATEGORY_RESET),
+	      "\"sort inputs\" and \"reset category\" find theirs");
 	// Opening it: Ctrl+Shift+P, Help's first item; counted as searchCommands.
 	shortcuts::Key k;
 	k.vk = 'P';

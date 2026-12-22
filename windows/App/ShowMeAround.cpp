@@ -200,6 +200,7 @@ void place(int step, const D2D1_RECT_F& h, D2D1_POINT_2F& origin, Caret& caret) 
 	auto clampX = [&](float x) { return std::min(std::max(x, m), std::max(m, W - bw - m)); };
 	auto clampY = [&](float y) { return std::min(std::max(y, m), std::max(m, H - bh - m)); };
 	std::vector<Side> sides = kSteps[step].sides;
+	if (kSteps[step].spot == Palette && prefs().paletteRight) sides = { Left };   // the side panel on the right (View > Side Panel)
 	for (Side s : { Below, Right, Left, Above, Inside }) sides.push_back(s);
 	const float midX = (h.left + h.right) / 2, midY = (h.top + h.bottom) / 2;
 	caret = Caret();
