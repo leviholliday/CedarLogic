@@ -77,8 +77,8 @@ std::string idFor(const std::string& action) {
 	static const struct { const char* action; const char* id; } kSidePanel[] = {
 		{ "win.palette-sort-default", "paletteSortDefault" }, { "win.palette-sort-name", "paletteSortName" },
 		{ "win.palette-sort-inputs", "paletteSortInputs" },   { "win.palette-category-up", "paletteCategoryUp" },
-		{ "win.palette-parts-all", "palettePartsAll" },       { "win.palette-parts-nand", "palettePartsNand" },
-		{ "win.palette-parts-nor", "palettePartsNor" },
+		{ "win.palette-parts-all", "paletteAllParts" },       { "win.palette-parts-nand", "paletteNandOnly" },
+		{ "win.palette-parts-nor", "paletteNorOnly" },
 		{ "win.palette-category-down", "paletteCategoryDown" }, { "win.palette-category-reset", "paletteCategoryReset" },
 		{ "win.panel-left", "panelLeft" },                     { "win.panel-right", "panelRight" },
 	};
@@ -621,7 +621,7 @@ void matchingChecks(CircuitWindow* w) {
 	      "ticked as in their menu (Panel on the Left, Sort by Name)");
 	// Parts (NAND only): its three items, by name and by the words people use for it.
 	const Entry* nand = entryFor(all, "win.palette-parts-nand");
-	check(nand && nand->title == "NAND Only" && nand->path == "View \u25B8 Side Panel" && nand->id == "palettePartsNand" &&
+	check(nand && nand->title == "NAND Only" && nand->path == "View \u25B8 Side Panel" && nand->id == "paletteNandOnly" &&
 	          entryFor(all, "win.palette-parts-all") && entryFor(all, "win.palette-parts-nor"),
 	      "View \u25B8 Side Panel \u25B8 All Parts, NAND Only and NOR Only are in the list");
 	check(firstFound(all, "nand") == "win.palette-parts-nand", "\"nand\" finds NAND Only first (" + firstFound(all, "nand") + ")");
