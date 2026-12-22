@@ -123,6 +123,9 @@ const Command kCommands[] = {
 	{ "palette-sort-default", [](CircuitWindow*) { sidepanel::setSort(CL_PALETTE_SORT_DEFAULT); }, true },
 	{ "palette-sort-name", [](CircuitWindow*) { sidepanel::setSort(CL_PALETTE_SORT_NAME); }, true },
 	{ "palette-sort-inputs", [](CircuitWindow*) { sidepanel::setSort(CL_PALETTE_SORT_INPUTS); }, true },
+	{ "palette-parts-all", [](CircuitWindow*) { sidepanel::setParts(CL_PALETTE_PARTS_ALL); }, true },
+	{ "palette-parts-nand", [](CircuitWindow*) { sidepanel::setParts(CL_PALETTE_PARTS_NAND); }, true },
+	{ "palette-parts-nor", [](CircuitWindow*) { sidepanel::setParts(CL_PALETTE_PARTS_NOR); }, true },
 	{ "palette-category-up", [](CircuitWindow* w) { if (w->gatePalette()) w->gatePalette()->moveCategory(-1); }, false },
 	{ "palette-category-down", [](CircuitWindow* w) { if (w->gatePalette()) w->gatePalette()->moveCategory(1); }, false },
 	{ "palette-category-reset", [](CircuitWindow*) { sidepanel::resetOrder(); }, false },
@@ -496,6 +499,10 @@ void CircuitWindow::updateSidePanelActions() {
 	setChecked(win, "palette-sort-default", sort == CL_PALETTE_SORT_DEFAULT);
 	setChecked(win, "palette-sort-name", sort == CL_PALETTE_SORT_NAME);
 	setChecked(win, "palette-sort-inputs", sort == CL_PALETTE_SORT_INPUTS);
+	const int offer = prefs().paletteParts;
+	setChecked(win, "palette-parts-all", offer == CL_PALETTE_PARTS_ALL);
+	setChecked(win, "palette-parts-nand", offer == CL_PALETTE_PARTS_NAND);
+	setChecked(win, "palette-parts-nor", offer == CL_PALETTE_PARTS_NOR);
 	setEnabled(win, "palette-category-up", palette && palette->canMoveCategory(-1));
 	setEnabled(win, "palette-category-down", palette && palette->canMoveCategory(1));
 	setEnabled(win, "palette-category-reset", !sidepanel::orderIsDefault());

@@ -77,6 +77,8 @@ std::string idFor(const std::string& action) {
 	static const struct { const char* action; const char* id; } kSidePanel[] = {
 		{ "win.palette-sort-default", "paletteSortDefault" }, { "win.palette-sort-name", "paletteSortName" },
 		{ "win.palette-sort-inputs", "paletteSortInputs" },   { "win.palette-category-up", "paletteCategoryUp" },
+		{ "win.palette-parts-all", "palettePartsAll" },       { "win.palette-parts-nand", "palettePartsNand" },
+		{ "win.palette-parts-nor", "palettePartsNor" },
 		{ "win.palette-category-down", "paletteCategoryDown" }, { "win.palette-category-reset", "paletteCategoryReset" },
 		{ "win.panel-left", "panelLeft" },                     { "win.panel-right", "panelRight" },
 	};
@@ -617,6 +619,18 @@ void matchingChecks(CircuitWindow* w) {
 	const Entry* left = entryFor(all, "win.panel-left");
 	check(left && left->checked == !prefs().panelRight && sortName && sortName->checked == (prefs().paletteSort == CL_PALETTE_SORT_NAME),
 	      "ticked as in their menu (Panel on the Left, Sort by Name)");
+	// Parts (NAND only): its three items, by name and by the words people use for it.
+	const Entry* nand = entryFor(all, "win.palette-parts-nand");
+	check(nand && nand->title == "NAND Only" && nand->path == "View \u25B8 Side Panel" && nand->id == "palettePartsNand" &&
+	          entryFor(all, "win.palette-parts-all") && entryFor(all, "win.palette-parts-nor"),
+	      "View \u25B8 Side Panel \u25B8 All Parts, NAND Only and NOR Only are in the list");
+	check(firstFound(all, "nand") == "win.palette-parts-nand", "\"nand\" finds NAND Only first (" + firstFound(all, "nand") + ")");
+	check(firstFound(all, "nor") == "win.palette-parts-nor", "\"nor\" finds NOR Only first (" + firstFound(all, "nor") + ")");
+	check(firstFound(all, "only nand") == "win.palette-parts-nand", "\"only nand\" finds NAND Only first");
+	check(finds(all, "hardcore", "win.palette-parts-nand") && finds(all, "hardcore", "win.palette-parts-nor"), "\"hardcore\" finds NAND Only and NOR Only");
+	check(finds(all, "universal gate", "win.palette-parts-nand"), "\"universal gate\" finds NAND Only");
+	check(finds(all, "parts", "win.palette-parts-all"), "\"parts\" finds All Parts");
+	check(nand && nand->checked == (prefs().paletteParts == CL_PALETTE_PARTS_NAND), "NAND Only ticked as in its menu");
 }
 
 gboolean tick(gpointer) {

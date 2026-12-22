@@ -174,6 +174,8 @@ void Prefs::load() {
 		paletteSort = readInt(k, "paletteSort", 0, 0, 1000);
 		if (paletteSort > CL_PALETTE_SORT_INPUTS) paletteSort = CL_PALETTE_SORT_DEFAULT;   // one this version doesn't know
 		panelRight = readBool(k, "panelRight", panelRight);
+		paletteParts = readInt(k, "paletteParts", 0, 0, 1000);
+		if (paletteParts > CL_PALETTE_PARTS_NOR) paletteParts = CL_PALETTE_PARTS_ALL;   // one this version doesn't know
 		toolbarStyle = readInt(k, "toolbarStyle", toolbarStyle, 0, 3);
 		if (toolbarStyle == 1) toolbarStyle = 0;
 		toolbarHidden = readInt(k, "toolbarHidden", toolbarHidden, 0, 1 << 12);
@@ -310,6 +312,7 @@ void Prefs::save() const {
 	g_key_file_set_integer(k, kGroup, "gateSize", gateSize);
 	g_key_file_set_integer(k, kGroup, "paletteSort", paletteSort);
 	g_key_file_set_boolean(k, kGroup, "panelRight", panelRight);
+	g_key_file_set_integer(k, kGroup, "paletteParts", paletteParts);
 	if (!paletteCategoryOrder.empty()) {
 		std::vector<const char*> titles;
 		for (const std::string& t : paletteCategoryOrder) titles.push_back(t.c_str());

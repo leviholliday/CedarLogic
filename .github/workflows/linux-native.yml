@@ -231,6 +231,18 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "side panel check: all passed" side-panel-check.log
 
+      # View > Side Panel > NAND Only and NOR Only (linux/App/Palette.h): every part by
+      # default and the panel unchanged; NAND only's three categories, My Parts and eight
+      # gates, a hidden category giving way to the first, Shift+1/2, the search and Add a
+      # Gate (NAND, not AND), Move Category greyed, the right-click menu, Settings'
+      # Parts, the note and its Show All Parts, the setting saved and read back, and NOR
+      # only. Settings of its own in a temporary folder.
+      - name: NAND only check
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 linux/build/cedarlogic --nand-only-check res/samples/practice.cdl | tee nand-only-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "nand only check: all passed" nand-only-check.log
+
       # The intro's rules (linux/App/Intro.h), as the Mac's launch-selftest: the timelines
       # (the full intro 6.07 s, the panel held 1.1 s; the short one 3.55 s), which launch plays
       # which intro, the sound (the first launch's and an update's, never another launch's),
@@ -438,6 +450,24 @@ jobs:
             done
           done
           ls renders/side-panel
+          # NAND only and NOR only (View > Side Panel), light and dark: the panel with its
+          # note (NAND only, and NOR only on the right), the View menu's Side Panel
+          # submenu and the right-click menu with the Parts items ticked, and Settings >
+          # Appearance's Parts row. The default panel is renders/side-panel's and show-*'s.
+          mkdir -p renders/nand-only
+          for look in light dark; do
+            for opts in "nand:--palette-parts 1" "nor-right:--palette-parts 2 --panel-right"; do
+              name=${opts%%:*}
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$look ${opts#*:} --screenshot "renders/nand-only/$name-$look.png" res/samples/practice.cdl || echo "no $name $look"
+            done
+            for show in sidepanel:0 sidepanel:1 sidepanel:2; do
+              name=$(echo "$show" | tr ':' '-')
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$look --palette-parts 1 --show "$show" --screenshot "renders/nand-only/$name-$look.png" res/samples/practice.cdl || echo "no nand $show $look"
+            done
+          done
+          ls renders/nand-only
           # Help > Search Commands (linux/App/CommandSearch.h), light and dark: nothing
           # typed, "tidy", "truth table", nothing found, "split" (greyed ones), and the
           # same in an 800 x 480 window, as on a Raspberry Pi's screen.
@@ -590,6 +620,9 @@ jobs:
                   timeout 60 "$APPIMAGE" --$mode --show "$show" --screenshot "renders/pi-$theme-$mode-$name.png" res/samples/practice.cdl || echo "no pi $show"
                 again "pi-$theme-$mode-$name.png" --$mode --show "$show"
               done
+              # The side panel in NAND only, its note in the Pi's look.
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$mode --palette-parts 1 --screenshot "renders/nand-only/pi-$theme-$mode-nand.png" res/samples/practice.cdl || echo "no pi nand $theme $mode"
             done
             rm -f ~/.config/gtk-3.0/settings.ini
           fi

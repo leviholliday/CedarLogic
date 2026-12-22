@@ -110,8 +110,11 @@ std::string gMenuCheckDir, gMenuCheckTag;
 bool gPrivacyCheck = false;
 bool gSearchCheck = false;   // --command-search-check (CommandSearch.h)
 bool gSidePanelCheck = false;   // --side-panel-check (Palette.h)
+bool gNandOnlyCheck = false;    // --nand-only-check (Palette.h)
 // --panel-right / --panel-left, --palette-sort N: View > Side Panel's options for a picture run.
 int gPanelRight = -1, gPaletteSort = -1;
+// --palette-parts N: View > Side Panel's Parts (0 all, 1 NAND only, 2 NOR only) for a picture run.
+int gPaletteParts = -1;
 
 // A window's picture, as a PNG.
 bool writeWindow(GtkWidget* top, const std::string& file) {
@@ -1342,6 +1345,7 @@ void startupCb(GApplication* gapp, gpointer) {
 	if (gTheme >= 0) prefs().dark = gTheme == 1;
 	if (gPanelRight >= 0) prefs().panelRight = gPanelRight == 1;
 	if (gPaletteSort >= 0) prefs().paletteSort = std::min(gPaletteSort, (int)CL_PALETTE_SORT_INPUTS);
+	if (gPaletteParts >= 0) prefs().paletteParts = gPaletteParts <= CL_PALETTE_PARTS_NOR ? gPaletteParts : (int)CL_PALETTE_PARTS_ALL;
 	applyTheme();
 	loadCss();
 	setIcon();
@@ -1544,6 +1548,7 @@ void activateCb(GApplication* gapp, gpointer) {
 			else if (gPrivacyCheck) g_timeout_add(1500, privacyCheckCb, app);
 			else if (gSearchCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { cmdsearch::startCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (gSidePanelCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { sidepanel::startCheck(); return G_SOURCE_REMOVE; }, app);
+			else if (gNandOnlyCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { sidepanel::startNandOnlyCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (!gShow.empty()) g_timeout_add(1200, showCb, app);
 			else {
 				if (gHold > 5) g_timeout_add(2500, firstTileCb, nullptr);
@@ -1632,6 +1637,7 @@ void openFilesCb(GApplication* gapp, GFile** files, gint n, const gchar*, gpoint
 			else if (gPrivacyCheck) g_timeout_add(1500, privacyCheckCb, app);
 			else if (gSearchCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { cmdsearch::startCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (gSidePanelCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { sidepanel::startCheck(); return G_SOURCE_REMOVE; }, app);
+			else if (gNandOnlyCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { sidepanel::startNandOnlyCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (!gShow.empty()) g_timeout_add(1200, showCb, app);
 			else {
 				if (gHold > 5) g_timeout_add(2500, firstTileCb, nullptr);
@@ -1858,6 +1864,19 @@ int main(int argc, char** argv) {
 		if (strcmp(argv[i], "--dark") == 0 || strcmp(argv[i], "--light") == 0) { gTheme = strcmp(argv[i], "--dark") == 0; continue; }
 		if (strcmp(argv[i], "--panel-right") == 0 || strcmp(argv[i], "--panel-left") == 0) { gPanelRight = strcmp(argv[i], "--panel-right") == 0; continue; }
 		if (strcmp(argv[i], "--palette-sort") == 0 && i + 1 < argc) { gPaletteSort = std::max(0, atoi(argv[++i])); continue; }
+		if (strcmp(argv[i], "--palette-parts") == 0 && i + 1 < argc) { gPaletteParts = std::max(0, atoi(argv[++i])); continue; }
+		// --nand-only-check: View > Side Panel > NAND Only and NOR Only, in a window (Palette.h).
+		if (strcmp(argv[i], "--nand-only-check") == 0) {
+			gNandOnlyCheck = true;
+			// Settings and Your Circuits of its own, in a temporary folder.
+			if (gchar* home = g_dir_make_tmp("cl-nandonly-XXXXXX", nullptr)) {
+				g_setenv("XDG_CONFIG_HOME", (std::string(home) + "/config").c_str(), TRUE);
+				g_setenv("XDG_DATA_HOME", (std::string(home) + "/data").c_str(), TRUE);
+				g_free(home);
+			}
+			if (gScreenshot.empty()) gScreenshot = std::string(g_get_tmp_dir()) + "/cl-nandonly-unused.png";   // runs as a picture run does
+			continue;
+		}
 		// --side-panel-check: View > Side Panel's sorts, order and side, in a window (Palette.h).
 		if (strcmp(argv[i], "--side-panel-check") == 0) {
 			gSidePanelCheck = true;

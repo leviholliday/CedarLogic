@@ -550,7 +550,7 @@ GtkWidget* generalPage() {
 
 // Appearance's rows, while the page is up (View > Side Panel's changes show in them).
 struct SidePanelRows {
-	GtkWidget *sort = nullptr, *list = nullptr, *up = nullptr, *down = nullptr, *reset = nullptr, *side = nullptr;
+	GtkWidget *sort = nullptr, *parts = nullptr, *list = nullptr, *up = nullptr, *down = nullptr, *reset = nullptr, *side = nullptr;
 	bool filling = false;
 };
 SidePanelRows* g_sideRows = nullptr;
@@ -566,6 +566,7 @@ std::string selectedCategory(SidePanelRows* s) {
 void showSidePanelRows(SidePanelRows* s, std::string keep) {
 	s->filling = true;
 	if (gtk_combo_box_get_active(GTK_COMBO_BOX(s->sort)) != prefs().paletteSort) gtk_combo_box_set_active(GTK_COMBO_BOX(s->sort), prefs().paletteSort);
+	if (gtk_combo_box_get_active(GTK_COMBO_BOX(s->parts)) != prefs().paletteParts) gtk_combo_box_set_active(GTK_COMBO_BOX(s->parts), prefs().paletteParts);
 	if (gtk_combo_box_get_active(GTK_COMBO_BOX(s->side)) != (prefs().panelRight ? 1 : 0)) gtk_combo_box_set_active(GTK_COMBO_BOX(s->side), prefs().panelRight ? 1 : 0);
 	GList* kids = gtk_container_get_children(GTK_CONTAINER(s->list));
 	for (GList* k = kids; k; k = k->next) gtk_widget_destroy(GTK_WIDGET(k->data));
@@ -589,8 +590,10 @@ void showSidePanelRows(SidePanelRows* s, std::string keep) {
 	gtk_widget_show_all(s->list);
 	if (selected >= 0) gtk_list_box_select_row(GTK_LIST_BOX(s->list), gtk_list_box_get_row_at_index(GTK_LIST_BOX(s->list), selected));
 	const int n = (int)titles.size();
-	gtk_widget_set_sensitive(s->up, selected > 0);
-	gtk_widget_set_sensitive(s->down, selected >= 0 && selected < n - 1);
+	// NAND only (or NOR only) hides most categories: they move with every part shown.
+	const bool all = prefs().paletteParts == CL_PALETTE_PARTS_ALL;
+	gtk_widget_set_sensitive(s->up, all && selected > 0);
+	gtk_widget_set_sensitive(s->down, all && selected >= 0 && selected < n - 1);
 	gtk_widget_set_sensitive(s->reset, !sidepanel::orderIsDefault());
 	s->filling = false;
 }
@@ -602,6 +605,13 @@ void addSidePanelRows(Rows& r) {
 		if (!s->filling && i >= 0) sidepanel::setSort(i);
 	});
 	r.add("Sort gates", s->sort, "Within each category. My Parts keep the order you saved them in.");
+	s->parts = combo({ "All parts", "NAND only", "NOR only" }, prefs().paletteParts, [s](int i) {
+		if (!s->filling && i >= 0) sidepanel::setParts(i);
+	});
+	gtk_widget_set_name(s->parts, "palette-parts");
+	r.add("Parts", s->parts,
+	      "NAND only or NOR only: the side panel offers just that gate, switches, lights and your own parts, so you build the rest yourself. "
+	      "Circuits aren't changed.");
 	GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
 	s->list = gtk_list_box_new();
 	gtk_widget_set_name(s->list, "category-order");
@@ -633,8 +643,9 @@ void addSidePanelRows(Rows& r) {
 		if (s->filling) return;
 		const int i = row ? gtk_list_box_row_get_index(row) : -1;
 		const int n = (int)sidepanel::titles().size();
-		gtk_widget_set_sensitive(s->up, i > 0);
-		gtk_widget_set_sensitive(s->down, i >= 0 && i < n - 1);
+		const bool all = prefs().paletteParts == CL_PALETTE_PARTS_ALL;
+		gtk_widget_set_sensitive(s->up, all && i > 0);
+		gtk_widget_set_sensitive(s->down, all && i >= 0 && i < n - 1);
 	}), s);
 	// Gone with the list (before its rows go, so their going reaches nothing).
 	g_signal_connect(s->list, "destroy", CL_CALLBACK(+[](GtkWidget* list, gpointer p) {
