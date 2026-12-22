@@ -69,6 +69,8 @@ enum Command {
 	// Help > Learn Logic Online…: the website's lessons, with live circuits,
 	// in the browser (kLearnOnlineUrl, App.h).
 	CMD_LEARN_ONLINE,
+	// Help > Search Commands… (CommandSearch.h): find a menu command by typing.
+	CMD_SEARCH_COMMANDS,
 	CMD_RECENT = 1900,
 	CMD_RECENT_LAST = 1909,
 	// Window > the open circuits (CMD_WINDOW_LIST + i).

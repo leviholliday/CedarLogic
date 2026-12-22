@@ -2,6 +2,7 @@
 
 #include "Window.h"
 #include "UsageStats.h"
+#include "CommandSearch.h"
 #include "Actions.h"
 #include "Alert.h"
 #include "Canvas.h"
@@ -436,6 +437,10 @@ void CircuitWindow::buildMenus() {
 	item(windowMenu, CMD_MINIMIZE, "Minimi&ze");
 
 	HMENU help = submenu(menuBar, "&Help");
+	// Any menu command, found by typing (CommandSearch.h), where the Mac's
+	// Help menu has its search field.
+	item(help, CMD_SEARCH_COMMANDS, "Search &Commands\u2026\tCtrl+Shift+P");
+	separator(help);
 	item(help, CMD_HELP, "CedarLogic &Help\tF1");
 	item(help, CMD_SHORTCUTS, "&Keyboard Shortcuts\t?");
 	// Where everything is in the window (ShowMeAround.h), then the logic lesson.
@@ -2228,6 +2233,7 @@ void CircuitWindow::run(int command) {
 		break;
 	case CMD_CUSTOMIZE_ACTIONS: showCustomizeActions(this); break;
 	case CMD_SHORTCUTS: showShortcuts(); break;
+	case CMD_SEARCH_COMMANDS: cmdsearch::show(this); break;
 	case CMD_HELP: help::show(this); break;
 	case CMD_CHECK_UPDATES: updater::checkNow(hwnd); break;
 	case CMD_TOUR: welcome::startTourOn(this); break;

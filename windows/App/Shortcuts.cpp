@@ -196,6 +196,7 @@ const std::vector<Action>& all() {
 		{ "statusBar", "App", "Show or hide the status bar", CMD_STATUS_BAR, false, "" },
 		{ "preferences", "App", "Settings", CMD_PREFERENCES, false, "Ctrl+Comma" },
 		{ "help", "App", "CedarLogic Help", CMD_HELP, false, "F1" },
+		{ "searchCommands", "App", "Search the menus for a command", CMD_SEARCH_COMMANDS, false, "Ctrl+Shift+P" },
 		{ "checkUpdates", "App", "Check for updates", CMD_CHECK_UPDATES, false, "" },
 		{ "startMenu", "App", "Add to or remove from the Start menu", CMD_START_MENU, false, "" },
 		{ "about", "App", "About CedarLogic", CMD_ABOUT, false, "" },

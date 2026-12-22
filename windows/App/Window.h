@@ -239,6 +239,8 @@ public:
 	// that draws the bar; and where its popups open when the bar has slid
 	// away for focus mode (the bottom of the tabs, client pixels).
 	HMENU menuBarMenus() const { return menus; }
+	// One of its menus brought up to date, as when it opens (its wording, keys, greying and ticks).
+	void refreshMenu(HMENU menu) { updateMenu(menu); }
 	int menuDropY() const { return captionBottom; }
 	// The menu bar has the keys (Alt or F10): the shortcuts wait.
 	bool menuKeysActive() const;
