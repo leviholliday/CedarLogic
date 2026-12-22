@@ -1,0 +1,81 @@
+<circuit>
+<page 0>
+<gate>
+<ID>2</ID>
+<type>AE_DFF_LOW</type>
+<position>-50.5,-9</position>
+<input>
+<ID>IN_0</ID>30 </input>
+<output>
+<ID>OUT_0</ID>5 </output>
+<output>
+<ID>OUT_1</ID>3 </output>
+<output>
+<ID>OUT_2</ID>4 </output>
+<input>
+<ID>clear</ID>6 </input>
+<input>
+<ID>clock</ID>2 </input>
+<lparam>OUTPUT_NUM 0</lparam></gate>
+<gate>
+<ID>17</ID>
+<type>AI_MUX_8x1</type>
+<position>-92.5,4.5</position>
+<lparam>SYNC_SET false</lparam></gate>
+<gate>
+<ID>49</ID>
+<type>AE_DFF_LOW</type>
+<position>-33.5,5.5</position>
+<input>
+<ID>IN_0</ID>31 </input>
+<gparam>angle 0.0</gparam></gate>
+<gate>
+<ID>64</ID>
+<type>GA_LED</type>
+<position>-29.5,7.5</position>
+<shape>
+<vsegment>
+<intersection>-11 2</intersection></vsegment>
+<hsegment>
+<connection>
+<name>OUT_0</name></connection></vsegment></shape></wire>
+<wire>
+<ID>7</ID>
+<shape>
+<hsegment>
+<ID>1</ID>
+<points>-100.5,8,-95.5,8</points>
+<connection>
+<GID>17</GID>
+<circuit>
+<page 0>
+<gate>
+<name>OUT_0</name></connection></hsegment></shape></wire>
+<wire>
+<shape>
+<hsegment>
+<connection>
+<name>IN_2</name></connection>
+<intersection>-74.5 0</intersection></hsegment></shape></wire>
+<wire>
+<shape>
+<hsegment>
+<connection>
+<name>IN_0</name></connection>
+<connection>
+<connection>
+<name>N_in0</name></connection></vsegment></shape></wire>
+<wire>
+<shape>
+<vsegment>
+<connection>
+<name>N_in0</name></connection></vsegment></shape></wire></page 0>
+<page 1>
+<PageViewport>-52.0171,58.0495,116.043,-42.583</PageViewport></pa.5,7.5</points>
+<connection>
+<GID>64</GID>
+<name>N_in0</name></connection>
+<connection>
+<GID>49</GID>
+<name>OUT_0</name></connection></vsegment></shape></wire>
+<P,-455.186</PageViewport></page 9></ciageViewport>-142.972,184.025,995.028,-497.397</PageViewport></page 7>
