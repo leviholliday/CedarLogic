@@ -82,6 +82,9 @@ enum Command {
 	// and which side of the canvas the panel is on.
 	CMD_SORT_DEFAULT, CMD_SORT_NAME, CMD_SORT_INPUTS, CMD_CATEGORY_UP, CMD_CATEGORY_DOWN, CMD_CATEGORY_RESET,
 	CMD_PANEL_LEFT, CMD_PANEL_RIGHT,
+	// View > Side Panel's parts: every one, or NAND (or NOR) only
+	// (CMD_PARTS_ALL + CL_PALETTE_PARTS_*).
+	CMD_PARTS_ALL, CMD_PARTS_NAND, CMD_PARTS_NOR,
 	CMD_RECENT = 1900,
 	CMD_RECENT_LAST = 1909,
 	// Window > the open circuits (CMD_WINDOW_LIST + i).

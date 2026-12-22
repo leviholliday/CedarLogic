@@ -84,6 +84,10 @@ struct Prefs {
 	int paletteSort = 0;
 	std::string paletteCategories;
 	bool paletteRight = false;
+	// Which parts the side panel offers (CL_PALETTE_PARTS_*: 0 every one, 1
+	// NAND only, 2 NOR only), for building the rest from one gate. Never in a
+	// circuit: one with other gates opens and runs as usual.
+	int paletteParts = 0;
 	int toolbarStyle = 3;         // 0 Classic, 2 Minimal, 3 Seamless (the Mac's styles; new installs get Seamless)
 	int toolbarHidden = 0;        // tool groups hidden, a bit each (ToolGroup, Toolbar.h)
 	bool showTitle = true;        // the circuit's name at the toolbar's left

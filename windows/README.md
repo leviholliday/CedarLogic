@@ -98,9 +98,13 @@ it compiles without a Windows machine:
   right after it; the side
   panel with the gate palette, My Parts and minimap (`Palette`; View > Side
   Panel, its right-click menu and Settings > Appearance sort each category's
-  gates by name or number of inputs, move a category up or down the menu and
-  put the panel on the right of the canvas: `sidepanel` there, kept as
-  `sidePanelSort`, `sidePanelCategories` and `sidePanelRight` in native.ini); the dialogs
+  gates by name or number of inputs, move a category up or down the menu,
+  offer only the NAND (or NOR) gate, switches, lights and My Parts for
+  building the rest from (NAND Only / NOR Only, with a note over the panel
+  and Show All Parts; the panel's search and Add a Gate follow it; circuits
+  aren't changed) and put the panel on the right of the canvas: `sidepanel`
+  there, kept as `sidePanelSort`, `sidePanelCategories`, `sidePanelParts`
+  and `sidePanelRight` in native.ini); the dialogs
   (`Dialogs`, built with the small `Form` helper there, dark in dark mode);
   the app's own alert card for every question and note (`Alert`);
   the Mac app's features: Your Circuits and Version History (`Library`,
@@ -293,6 +297,14 @@ Direct2D here. And:
   `--palette-category "Basic Gates"` and `--side-menu` (the panel's
   right-click menu open), none of them kept; `--dialog preferences --page 1
   --settings-side-panel` shows Settings > Appearance's side panel rows.
+- `CedarLogic.exe --nand-only-check [circuit.cdl]` -- View > Side Panel's
+  NAND Only / NOR Only / All Parts checks (`SidePanelCheck`): every part by
+  default, NAND only's three categories and eight gates (the core's
+  `cl_library_palette_gates`), a hidden category giving way to the first
+  shown, Shift+2, the search and Add a Gate filtered, the note and its Show
+  All Parts, Move Category greyed, `sidePanelParts` kept in `native.ini`, and
+  NOR only, PASS or FAIL for each (CI runs it). For pictures,
+  `--palette-parts all|nand|nor` (not kept).
 - `CedarLogic.exe --lab-report circuit.cdl out.pdf [bw]` -- the circuit run for a
   while, then its lab report (File > Export Lab Report) written without a
   window; `bw` for black and white (CI runs it and keeps the PDFs).

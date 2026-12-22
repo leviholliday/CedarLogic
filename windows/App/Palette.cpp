@@ -70,6 +70,110 @@ private:
 	bool hot = false;
 };
 
+// Over the panel while NAND only (or NOR only) is on, as the Mac's PartsNote:
+// what it means, and Show All Parts, a link back to every part. A soft
+// accent-tinted box in the panel's own style, light and dark.
+class PartsNote : public Drawn {
+public:
+	explicit PartsNote(HWND parent) { create(parent, WS_CHILD); }
+
+	static std::string gate() { return prefs().paletteParts == CL_PALETTE_PARTS_NOR ? "NOR" : "NAND"; }
+	static std::string title() { return gate() + " only is on"; }
+	static std::string body() { return "Build other gates from " + gate() + " gates. Save each as a part to use it again."; }
+	static constexpr const char* kLink = "Show All Parts";
+
+	// Its height (points) at a width (points): the body wraps.
+	static float heightFor(float w) { return kInset + kTitleH + 2 + wrap(body(), w - 2 * kSide).size() * kLineH + 4 + kLinkH + kInset; }
+
+	// The link's box (points), for a click and --side-panel-check.
+	D2D1_RECT_F linkBox() const {
+		const float w = (float)width();
+		const float top = kInset + kTitleH + 2 + wrap(body(), w - 2 * kSide).size() * kLineH + 4;
+		return D2D1::RectF(kSide - 2, top, kSide + textWidth(kLink, kLinkSize, true) + 2, top + kLinkH);
+	}
+
+protected:
+	void paint(ID2D1RenderTarget* rt, float w, float h) override {
+		const Chrome c = chrome();
+		rt->Clear(c.panel());
+		const D2D1_COLOR_F tint = withAlpha(c.accent(), c.dark ? 0.16f : 0.09f);
+		fillRound(rt, D2D1::RectF(0, 0, w, h), 8, tint);
+		const D2D1_COLOR_F ink = c.barInk();
+		float y = kInset;
+		drawText(rt, title(), D2D1::RectF(kSide, y, w - kSide, y + kTitleH), 12, ink, TextAlign::Leading, true);
+		y += kTitleH + 2;
+		for (const std::string& line : wrap(body(), w - 2 * kSide)) {
+			drawText(rt, line, D2D1::RectF(kSide, y, w - kSide + 4, y + kLineH), kBodySize, withAlpha(ink, 0.72f));
+			y += kLineH;
+		}
+		const D2D1_RECT_F l = linkBox();
+		const D2D1_COLOR_F link = c.accentText(Chrome::over(tint, c.panel()));
+		drawText(rt, kLink, D2D1::RectF(kSide, l.top, w - kSide, l.bottom), kLinkSize, link, TextAlign::Leading, true);
+		if (hot) {
+			ID2D1SolidColorBrush* b = nullptr;
+			if (SUCCEEDED(rt->CreateSolidColorBrush(link, &b))) {
+				const float u = l.bottom - 2.5f;
+				rt->DrawLine(D2D1::Point2F(kSide, u), D2D1::Point2F(l.right - 2, u), b, 1);
+				b->Release();
+			}
+		}
+	}
+	void mouseMove(float x, float y) override {
+		const bool on = inLink(x, y);
+		if (on != hot) { hot = on; redraw(); }
+	}
+	void mouseLeave() override { if (hot) { hot = false; redraw(); } }
+	void mouseDown(int button, float x, float y, bool) override { pressedLink = button == 1 && inLink(x, y); }
+	void mouseUp(int button, float x, float y) override {
+		const bool go = button == 1 && pressedLink && inLink(x, y);
+		pressedLink = false;
+		if (go) {
+			hot = false;
+			sidepanel::setParts(CL_PALETTE_PARTS_ALL);
+		}
+	}
+	LRESULT message(UINT msg, WPARAM, LPARAM, bool& handled) override {
+		// A hand over the link, as over a link anywhere.
+		if (msg == WM_SETCURSOR && hot) {
+			SetCursor(LoadCursor(nullptr, IDC_HAND));
+			handled = true;
+			return TRUE;
+		}
+		handled = false;
+		return 0;
+	}
+
+private:
+	static constexpr float kInset = 8, kSide = 10, kTitleH = 17, kLineH = 15, kLinkH = 18, kBodySize = 11, kLinkSize = 11.5f;
+	bool hot = false, pressedLink = false;
+
+	bool inLink(float x, float y) const {
+		const D2D1_RECT_F l = linkBox();
+		return x >= l.left && x < l.right && y >= l.top && y < l.bottom;
+	}
+	// Words onto lines no wider than `w` points.
+	static std::vector<std::string> wrap(const std::string& text, float w) {
+		std::vector<std::string> lines;
+		std::string line, word;
+		auto put = [&](const std::string& wd) {
+			const std::string with = line.empty() ? wd : line + " " + wd;
+			if (!line.empty() && textWidth(with, kBodySize) > w) {
+				lines.push_back(line);
+				line = wd;
+			} else {
+				line = with;
+			}
+		};
+		for (char ch : text) {
+			if (ch == ' ') { if (!word.empty()) put(word); word.clear(); }
+			else word += ch;
+		}
+		if (!word.empty()) put(word);
+		if (!line.empty()) lines.push_back(line);
+		return lines;
+	}
+};
+
 void registerPaletteClasses() {
 	WNDCLASSEXW wc = {};
 	wc.cbSize = sizeof wc;
@@ -94,6 +198,7 @@ GatePalette::GatePalette(CircuitWindow* window, HWND parent) : win(window) {
 	search = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10, 10,
 	                         host, (HMENU)(INT_PTR)kSearchId, appInstance(), nullptr);
 	SendMessageW(search, EM_SETCUEBANNER, TRUE, (LPARAM)L"Find a gate");
+	note = new PartsNote(host);
 	picker = new CategoryButton(this, host);
 	tiles = CreateWindowExW(0, kTilesClass, L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, host, nullptr, appInstance(), this);
 	map = new MiniMap(window, host);
@@ -108,6 +213,8 @@ GatePalette::~GatePalette() {
 	map = nullptr;
 	delete picker;
 	picker = nullptr;
+	delete note;
+	note = nullptr;
 	if (fieldBrush) DeleteObject(fieldBrush);
 	if (host) {
 		SetWindowLongPtrW(tiles, GWLP_USERDATA, 0);
@@ -124,13 +231,14 @@ void GatePalette::dpiChanged() {
 void GatePalette::loadCategories() {
 	categories.clear();
 	// The library's categories in the order chosen (View > Side Panel), each
-	// one's gates sorted as chosen.
+	// one's gates sorted as chosen, less those NAND only (or NOR only) hides;
+	// a category left with none isn't listed.
 	for (int c : sidepanel::order()) {
 		Category cat;
 		cat.title = cl_library_category_title(c);
 		const int count = cl_library_gate_count(c);
 		std::vector<int> at((size_t)std::max(1, count));
-		const int n = std::min(count, cl_library_gate_order(c, prefs().paletteSort, at.data(), count));
+		const int n = std::min(count, cl_library_palette_gates(c, prefs().paletteSort, prefs().paletteParts, at.data(), count));
 		for (int k = 0; k < n; k++) {
 			Gate g;
 			g.name = cl_library_gate(c, at[k]);
@@ -153,10 +261,25 @@ void GatePalette::partsChanged() { reload(); }
 void GatePalette::reload() {
 	const std::string was = category >= 0 && category < (int)categories.size() ? categories[category].title : std::string();
 	loadCategories();
+	// The same category, or (NAND only hid it) the first one listed.
 	category = 0;
 	for (int i = 0; i < (int)categories.size(); i++) if (categories[i].title == was) category = i;
+	layout();   // the note over the panel, shown or not
+	if (note) note->redraw();
 	fill();
 }
+
+bool GatePalette::noteShown() const { return note && IsWindowVisible(note->widget()); }
+
+bool GatePalette::showAllPartsPoint(POINT& at) const {
+	if (!noteShown()) return false;
+	const D2D1_RECT_F l = note->linkBox();
+	const double s = note->scale();
+	at = { (LONG)((l.left + l.right) / 2 * s), (LONG)((l.top + l.bottom) / 2 * s) };
+	return true;
+}
+
+HWND GatePalette::noteWidget() const { return note ? note->widget() : nullptr; }
 
 std::string GatePalette::shownLibraryCategory() const {
 	if (GetWindowTextLengthW(search) > 0 || category < 0 || category >= (int)categories.size() || !categories[category].library) return "";
@@ -223,6 +346,7 @@ void GatePalette::themeChanged() {
 	InvalidateRect(search, nullptr, TRUE);
 	InvalidateRect(tiles, nullptr, FALSE);
 	if (picker) picker->redraw();
+	if (note) note->redraw();
 	if (map) map->themeChanged();
 }
 
@@ -249,7 +373,7 @@ RECT GatePalette::searchFrame() const {
 	GetClientRect(host, &rc);
 	const UINT dpi = dpiOf(host);
 	const int pad = scaled((int)kPad, dpi);
-	const int top = pad + scaled((int)kPickerH, dpi) + scaled(6, dpi);
+	const int top = pad + noteSpace + scaled((int)kPickerH, dpi) + scaled(6, dpi);
 	return RECT{ pad, top, rc.right - pad, top + scaled((int)kFieldH, dpi) };
 }
 
@@ -259,7 +383,20 @@ void GatePalette::layout() {
 	GetClientRect(host, &rc);
 	const UINT dpi = dpiOf(host);
 	const int w = rc.right, h = rc.bottom, pad = scaled((int)kPad, dpi);
-	MoveWindow(picker->widget(), pad, pad, std::max(10, w - 2 * pad), scaled((int)kPickerH, dpi), TRUE);
+	// NAND only (or NOR only): its note at the top, the rest under it.
+	noteSpace = 0;
+	if (note) {
+		if (prefs().paletteParts != CL_PALETTE_PARTS_ALL) {
+			const int nw = std::max(10, w - 2 * pad);
+			const int nh = (int)std::ceil(PartsNote::heightFor((float)(nw * 96.0 / dpi)) * dpi / 96.0);
+			MoveWindow(note->widget(), pad, pad, nw, nh, TRUE);
+			ShowWindow(note->widget(), SW_SHOWNA);
+			noteSpace = nh + scaled(6, dpi);
+		} else {
+			ShowWindow(note->widget(), SW_HIDE);
+		}
+	}
+	MoveWindow(picker->widget(), pad, pad + noteSpace, std::max(10, w - 2 * pad), scaled((int)kPickerH, dpi), TRUE);
 	// The edit sits inside the drawn field, its text centred on the line.
 	const RECT f = searchFrame();
 	HDC dc = GetDC(search);
@@ -891,7 +1028,8 @@ std::vector<std::string> titles() {
 bool isDefaultOrder() { return titles() == defaultTitles(); }
 
 bool canMove(const std::string& title, int by) {
-	if (title.empty()) return false;
+	// NAND only hides most categories: they're moved with every part shown.
+	if (title.empty() || prefs().paletteParts != CL_PALETTE_PARTS_ALL) return false;
 	const std::vector<std::string> t = titles();
 	const auto it = std::find(t.begin(), t.end(), title);
 	if (it == t.end()) return false;
@@ -927,6 +1065,16 @@ void setSort(int sort) {
 	changed();
 }
 
+void setParts(int parts) {
+	if (parts < CL_PALETTE_PARTS_ALL || parts > CL_PALETTE_PARTS_NOR) parts = CL_PALETTE_PARTS_ALL;
+	if (parts == prefs().paletteParts) return;
+	prefs().paletteParts = parts;
+	prefs().save();
+	changed();
+}
+
+bool offered(const std::string& libGateName) { return cl_library_gate_offered(libGateName.c_str(), prefs().paletteParts); }
+
 void setRight(bool right) {
 	if (right == prefs().paletteRight) return;
 	prefs().paletteRight = right;
@@ -949,6 +1097,10 @@ void addItems(HMENU m) {
 	item(CMD_SORT_NAME, L"Sort by &Name");
 	item(CMD_SORT_INPUTS, L"Sort by Number of &Inputs");
 	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+	item(CMD_PARTS_ALL, L"&All Parts");
+	item(CMD_PARTS_NAND, L"NAND &Only");
+	item(CMD_PARTS_NOR, L"NOR Onl&y");
+	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
 	item(CMD_CATEGORY_UP, L"Move Category &Up");
 	item(CMD_CATEGORY_DOWN, L"Move Category Do&wn");
 	item(CMD_CATEGORY_RESET, L"&Reset Category Order");
@@ -958,7 +1110,8 @@ void addItems(HMENU m) {
 	// Ticked with a dot, as a choice of one.
 	for (int i = 0; i < GetMenuItemCount(m); i++) {
 		const UINT id = GetMenuItemID(m, i);
-		if ((id >= CMD_SORT_DEFAULT && id <= CMD_SORT_INPUTS) || id == CMD_PANEL_LEFT || id == CMD_PANEL_RIGHT) {
+		if ((id >= CMD_SORT_DEFAULT && id <= CMD_SORT_INPUTS) || (id >= CMD_PARTS_ALL && id <= CMD_PARTS_NOR) || id == CMD_PANEL_LEFT ||
+		    id == CMD_PANEL_RIGHT) {
 			MENUITEMINFOW mi = {};
 			mi.cbSize = sizeof mi;
 			mi.fMask = MIIM_FTYPE;
