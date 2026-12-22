@@ -84,9 +84,12 @@ without the website: `python3 linux/Tools/sync_mock.py`, then
   become the title row, `TitleButtons`), a canvas per page (`Canvas`), the
   side panel, whose gates drag onto the canvas in one motion (`Palette`;
   View > Side Panel and a right-click on it sort the gates by name or by
-  number of inputs, reorder the categories and put the panel on the right,
-  kept as `paletteSort`, `paletteCategoryOrder` and `panelRight` in the
-  settings, with rows in Settings > Appearance),
+  number of inputs, reorder the categories, put the panel on the right, and
+  offer only NAND (or NOR) gates, switches, lights and My Parts for building
+  the rest from one gate (NAND Only, NOR Only: a note at the panel's top,
+  the search and Add a Gate follow it, circuits are never changed), kept as
+  `paletteSort`, `paletteCategoryOrder`, `panelRight` and `paletteParts` in
+  the settings, with rows in Settings > Appearance),
   the status bar where notes appear (`StatusBar`), the Actions panel on the
   right edge (`Actions`, `Rail`; below), Help > Show Me Around (`ShowMeAround`; below), the Mac's seven-page
   Settings and changeable shortcuts (`Settings`, `Shortcuts`,
@@ -262,6 +265,15 @@ every shape and gate style and checks each circuit's truth table. And:
   and a tile dragged onto the canvas with the panel on the right; settings of
   its own in a temporary folder. `--panel-right` and `--palette-sort N` set
   them for a picture run
+- `cedarlogic --nand-only-check [circuit.cdl]` -- View > Side Panel > NAND
+  Only and NOR Only: every part by default with the panel unchanged; NAND
+  only's three categories, My Parts and eight gates, a hidden category giving
+  way to the first shown, Shift+1 and Shift+2, the search and Add a Gate
+  finding NAND but not AND, Move Category greyed, the items' ticks, the
+  right-click menu, Settings > Appearance > Parts, the note and its Show All
+  Parts clicked, the setting saved and read back, and NOR only offering NOR,
+  not NAND; settings of its own in a temporary folder. `--palette-parts N`
+  (0 all, 1 NAND only, 2 NOR only) sets it for a picture run
 - `cedarlogic --hold <seconds> --screenshot out.png` -- waits before the
   picture (CI drags a gate onto the canvas with xdotool meanwhile)
 - `cedarlogic --bench-drag [steps] circuit.cdl` -- times the canvas while

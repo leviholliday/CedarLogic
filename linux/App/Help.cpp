@@ -80,6 +80,11 @@ const std::vector<Page>& pages() {
 		    p("**View ▸ Side Panel** (or right-click the panel) sorts each family's gates by name or by number of inputs, moves the "
 		      "family you're looking at up or down the menu (Shift+1…Shift+0 follow the new order), and puts the panel on the right "
 		      "of the canvas. Settings ▸ Appearance has them too."),
+		    p("**NAND only**: View ▸ Side Panel ▸ NAND Only leaves just the NAND gate (2, 3 or 4 inputs), switches, the clock, the pulse, "
+		      "lights, labels and My Parts in the side panel, its search and Add a Gate. Build NOT, AND, OR and the rest from NAND gates, then "
+		      "save each as a part (Edit ▸ Save as Part…) to use it again. NOR Only does the same with NOR. A note at the top of the panel "
+		      "shows it's on; **Show All Parts** turns it off. It's a setting of yours: circuits aren't changed, and one with other gates "
+		      "opens and runs as usual."),
 		    tip("Settings (Ctrl+,) turns the names under the side panel's gates on or off.") },
 		  false },
 		{ "wiring", "Wiring", "network-wired-symbolic", "Pin to pin, or let C do it.",

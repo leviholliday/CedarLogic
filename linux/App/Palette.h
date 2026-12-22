@@ -13,6 +13,13 @@
 // paletteCategoryOrder, panelRight), never in a circuit; every window takes
 // a change at once. My Parts keep the order you saved them in and stay last;
 // a search lists what it finds in the library's order.
+//
+// Parts (View > Side Panel > NAND Only, NOR Only; prefs().paletteParts):
+// only the 2-, 3- and 4-input NAND (or NOR), the switches, clock, pulse,
+// LED and label (cl_library_palette_gates), and My Parts, for building
+// the rest from one gate. Categories left empty leave the menu; a note at
+// the panel's top says it's on, with Show All Parts to turn it off. The
+// search and Add a Gate follow it. Circuits are never changed.
 
 #ifndef CL_LINUX_PALETTE_H
 #define CL_LINUX_PALETTE_H
@@ -27,6 +34,7 @@ class CircuitWindow;
 class Canvas;
 class CategoryButton;
 class TileGrid;
+class PartsNote;
 
 class GatePalette {
 public:
@@ -55,6 +63,11 @@ public:
 	GtkWidget* pickerWidget() const;
 	bool tileCentre(int i, double& x, double& y) const;
 	void setSearch(const std::string& text);
+	// The note over the panel while NAND only (or NOR only) is on: whether
+	// it shows, its widget, and the middle of its Show All Parts link in it.
+	bool noteShown() const;
+	GtkWidget* noteWidget() const;
+	bool noteLinkCentre(double& x, double& y) const;
 	std::string categoryTitle() const;
 	void chooseCategory(GtkWidget* from, GdkEvent* e);
 	const std::vector<Gate>& shownGates() const { return shown; }
@@ -67,9 +80,11 @@ private:
 	GtkWidget* search;
 	CategoryButton* picker = nullptr;
 	TileGrid* tiles = nullptr;
+	PartsNote* note = nullptr;
 	std::vector<Category> categories;   // in the panel's order, My Parts last
 	std::vector<Gate> everyGate;        // for a search: the library's order, then My Parts
 	int category = 0;
+	std::string picked;                 // the library category last chosen, shown again once Parts lists it
 	std::vector<Gate> shown;
 
 	void loadCategories();
@@ -86,7 +101,11 @@ std::vector<std::string> libraryTitles();
 bool orderIsDefault();
 void setSort(int sort);           // CL_PALETTE_SORT_*
 void setRight(bool right);
-// A category one place up (-1) or down (1); false if it's at that end.
+void setParts(int parts);         // CL_PALETTE_PARTS_*
+// Whether Parts offers a library gate (Add a Gate's list; always, with every part).
+bool offered(const std::string& gate);
+// A category one place up (-1) or down (1); false if it's at that end, or
+// while Parts isn't every part (most categories are hidden then).
 bool moveCategory(const std::string& title, int delta);
 void resetOrder();
 // The View > Side Panel items (win. actions), into `menu`.
@@ -95,6 +114,8 @@ void fillMenu(GMenu* menu);
 void popup(CircuitWindow* w, GtkWidget* from, GdkEvent* e);
 // --side-panel-check (SidePanelCheck.cpp): exits with the result.
 void startCheck();
+// --nand-only-check (NandOnlyCheck.cpp): Parts, the same way.
+void startNandOnlyCheck();
 }
 
 #endif  // CL_LINUX_PALETTE_H
