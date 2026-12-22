@@ -156,6 +156,9 @@ void applyStyle() {
 	// The pickers' search: a bare entry over the drawn field.
 	s += "#picker-search { background: transparent; border: none; box-shadow: none; outline: none; min-height: 24px; color: " + css(text) +
 	     "; }\n";
+	// Search Commands' field (CommandSearch.h): bare, over the drawn box, a little larger.
+	s += "#command-search-field { background: transparent; border: none; box-shadow: none; outline: none; min-height: 28px; font-size: 15px; color: " +
+	     css(text) + "; }\n";
 	// The find bar: a pill floating over the top of the page.
 	s += "#findbar { background-color: " + css(dark ? rgb255(40, 43, 50) : rgb255(250, 250, 252)) + "; border: 1px solid " +
 	     css(withAlpha(ink, 0.18f)) + "; border-radius: 21px; padding: 4px 6px 4px 8px; box-shadow: 0 2px 8px " +

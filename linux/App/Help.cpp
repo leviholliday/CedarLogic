@@ -49,6 +49,9 @@ const std::vector<Page>& pages() {
 		      "above the canvas. The menu bar over it has every command: File, Edit, View, Simulation, Window and Help (F10 or Alt and a letter opens them)."),
 		    p("Down the right edge is the **Actions panel**: the commands you use most, a click each. Rest on one for its name and shortcut, "
 		      "click its left edge to fold it away, and right-click it to choose what's on it. Settings ▸ Actions turns it off or on."),
+		    p("Can't find a command? **Help ▸ Search Commands…** (**Ctrl+Shift+P**): type part of its name, like tidy or truth table, "
+		      "and every menu command that matches is listed with its menu and shortcut (greyed when it can't run just now). Up and Down "
+		      "choose, Enter runs it, Escape closes the box."),
 		    tip("New here? Help ▸ Show Me Around points out where everything is in the window, in under a minute. Help ▸ Learn Logic: "
 		        "Guided Tour is a lesson: it builds a working AND circuit with you, a step at a time, in about five."),
 		    p("More lessons with live circuits: Help ▸ **Learn Logic Online…** opens them on the CedarLogic website (cedarlogic.netlify.app/learn) in your browser.") },

@@ -8,6 +8,7 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 
 ### Added
 
+- **Windows and Linux: Search Commands.** Help > Search Commands… (Ctrl+Shift+P) finds any menu command as you type its name, like "tidy" or "truth table", with its menu and shortcut; Enter runs it, as the Mac's Help menu search does. (Windows, Linux)
 - **Wire colours.** Settings > Appearance has a colour for each signal (high, low, floating, unknown, conflict), a colour-blind-friendly set and Reset to Defaults. They're yours alone and never saved in a circuit. (Mac beta 4.1.2; Windows and Linux to follow)
 
 ### Changed

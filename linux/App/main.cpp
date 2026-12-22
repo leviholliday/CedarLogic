@@ -26,6 +26,7 @@
 #include "SyncApp.h"
 #include "SyncPlatform.h"
 #include "SyncUI.h"
+#include "CommandSearch.h"
 #include "Library.h"
 #include "LibraryWindow.h"
 #include "Privacy.h"
@@ -104,6 +105,7 @@ std::string gSettingsCheckDir, gSettingsCheckTag;
 std::string gMenuCheckDir, gMenuCheckTag;
 // --privacy-check: the consent in real windows, clicked with the real pointer (PrivacyCheck.h).
 bool gPrivacyCheck = false;
+bool gSearchCheck = false;   // --command-search-check (CommandSearch.h)
 
 // A window's picture, as a PNG.
 bool writeWindow(GtkWidget* top, const std::string& file) {
@@ -152,6 +154,28 @@ bool writeWindowWithMenu(GtkWidget* top, const std::string& file) {
 		cairo_restore(cr);
 	}
 	g_list_free(all);
+	cairo_destroy(cr);
+	const bool ok = cairo_surface_write_to_png(s, file.c_str()) == CAIRO_STATUS_SUCCESS;
+	cairo_surface_destroy(s);
+	fprintf(stderr, "%s %s (%dx%d)\n", ok ? "wrote" : "couldn't write", file.c_str(), width, height);
+	return ok;
+}
+
+// The window with another of ours (a box over it) drawn where it is on screen.
+bool writeWindowWithOver(GtkWidget* top, GtkWidget* over, const std::string& file) {
+	const int width = gtk_widget_get_allocated_width(top), height = gtk_widget_get_allocated_height(top);
+	cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, std::max(1, width), std::max(1, height));
+	cairo_t* cr = cairo_create(s);
+	gtk_widget_draw(top, cr);
+	if (over && gtk_widget_get_visible(over)) {
+		int tx = 0, ty = 0, px = 0, py = 0;
+		gdk_window_get_origin(gtk_widget_get_window(top), &tx, &ty);
+		gdk_window_get_origin(gtk_widget_get_window(over), &px, &py);
+		cairo_save(cr);
+		cairo_translate(cr, px - tx, py - ty);
+		gtk_widget_draw(over, cr);
+		cairo_restore(cr);
+	}
 	cairo_destroy(cr);
 	const bool ok = cairo_surface_write_to_png(s, file.c_str()) == CAIRO_STATUS_SUCCESS;
 	cairo_surface_destroy(s);
@@ -210,7 +234,11 @@ gboolean showCaptureCb(gpointer) {
 	if (what == "customize") top = actions::customizeWindow();
 	if (what == "scope" && !circuitWindows().empty())
 		if (ScopeWindow* scope = circuitWindows().back()->scopeWindow()) scope->describe();
-	const bool ok = top && (what == "menu" || what == "submenu" || what == "combo" || what == "primary" ? writeWindowWithMenu(top, gScreenshot)
+	const bool searching = what == "search" || what == "searchpi";
+	if (searching)
+		fprintf(stderr, "command search: \"%s\", %d found%s\n", cmdsearch::typed().c_str(), cmdsearch::resultCount(), cmdsearch::window() ? "" : " (not open)");
+	const bool ok = top && (searching ? cmdsearch::window() && writeWindowWithOver(top, cmdsearch::window(), gScreenshot)
+	                        : what == "menu" || what == "submenu" || what == "combo" || what == "primary" ? writeWindowWithMenu(top, gScreenshot)
 	                                                                                                      : writeWindow(top, gScreenshot));
 	if (!top) {
 		fprintf(stderr, "nothing to picture for --show %s; the windows open:", gShow.c_str());
@@ -333,6 +361,19 @@ gboolean showCb(gpointer) {
 	else if (what == "dark-split") { w->toggleSplit(); }
 	else if (what == "scope") w->toggleScope();
 	else if (what == "about") w->showAbout();
+	// Search Commands over the window, with something typed: search:0 nothing, 1
+	// "tidy", 2 "truth table", 3 nothing found, 4 "split" (greyed ones);
+	// searchpi:N the same in an 800 x 480 window, as on a Raspberry Pi's screen.
+	else if (what == "search" || what == "searchpi") {
+		if (what == "searchpi") gtk_window_resize(w->window(), 800, 480);
+		static int shot = 0;
+		shot = page;
+		g_timeout_add(500, +[](gpointer) -> gboolean {
+			static const char* const queries[] = { "", "tidy", "truth table", "xyzzy", "split" };
+			if (!circuitWindows().empty()) cmdsearch::show(circuitWindows().back(), queries[std::max(0, std::min(4, shot))]);
+			return G_SOURCE_REMOVE;
+		}, nullptr);
+	}
 	else if (what == "switcher") w->showSwitcherForScreenshot();
 	else if (what == "rename") w->renameFile();
 	else if (what == "combo") {
@@ -751,6 +792,9 @@ GMenuModel* buildMenubar() {
 	gWindowMenu = section(window);
 
 	GMenu* help = submenu(bar, "_Help");
+	// Any menu command, found by typing (CommandSearch.h), where the Mac's
+	// Help menu has its search field.
+	add(section(help), "Search _Commands…", "win.search-commands");
 	s = section(help);
 	add(s, "CedarLogic _Help", "win.help");
 	add(s, "_Keyboard Shortcuts", "win.shortcuts");
@@ -1221,6 +1265,7 @@ void activateCb(GApplication* gapp, gpointer) {
 			else if (!gSettingsCheckDir.empty()) g_timeout_add(1500, settingsCheckCb, app);
 			else if (!gMenuCheckDir.empty()) g_timeout_add(1500, menuCheckCb, app);
 			else if (gPrivacyCheck) g_timeout_add(1500, privacyCheckCb, app);
+			else if (gSearchCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { cmdsearch::startCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (!gShow.empty()) g_timeout_add(1200, showCb, app);
 			else g_timeout_add(gHold * 1000, screenshotCb, app);
 		}
@@ -1304,6 +1349,7 @@ void openFilesCb(GApplication* gapp, GFile** files, gint n, const gchar*, gpoint
 			else if (!gSettingsCheckDir.empty()) g_timeout_add(1500, settingsCheckCb, app);
 			else if (!gMenuCheckDir.empty()) g_timeout_add(1500, menuCheckCb, app);
 			else if (gPrivacyCheck) g_timeout_add(1500, privacyCheckCb, app);
+			else if (gSearchCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { cmdsearch::startCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (!gShow.empty()) g_timeout_add(1200, showCb, app);
 			else g_timeout_add(gHold * 1000, screenshotCb, app);
 		}
@@ -1538,6 +1584,19 @@ int main(int argc, char** argv) {
 		// Crash reports: the cleaning and Sentry starting and stopping (CrashReports.h); no window.
 		if (strcmp(argv[i], "--crash-check") == 0) { prefs().load(); return crashreports::selfTest(); }
 		if (strcmp(argv[i], "--usage-live") == 0) { usagestats::testRun = true; return privacycheck::usageLive(); }
+		// --command-search-check: Help > Search Commands' matching, then the box
+		// in the window with its keys and a click (CommandSearch.h).
+		if (strcmp(argv[i], "--command-search-check") == 0) {
+			gSearchCheck = true;
+			// Settings and Your Circuits of its own, in a temporary folder.
+			if (gchar* home = g_dir_make_tmp("cl-search-XXXXXX", nullptr)) {
+				g_setenv("XDG_CONFIG_HOME", (std::string(home) + "/config").c_str(), TRUE);
+				g_setenv("XDG_DATA_HOME", (std::string(home) + "/data").c_str(), TRUE);
+				g_free(home);
+			}
+			if (gScreenshot.empty()) gScreenshot = std::string(g_get_tmp_dir()) + "/cl-search-unused.png";   // runs as a picture run does
+			continue;
+		}
 		if (strcmp(argv[i], "--privacy-check") == 0) {
 			gPrivacyCheck = true;
 			if (gScreenshot.empty()) gScreenshot = std::string(g_get_tmp_dir()) + "/cl-privacy-unused.png";   // runs as a picture run does

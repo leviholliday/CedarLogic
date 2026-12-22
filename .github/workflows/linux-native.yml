@@ -210,6 +210,16 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" timeout 60 linux/build/cedarlogic --actions-check
 
+      # Help > Search Commands (linux/App/CommandSearch.h): the matching (names,
+      # menus, shortcuts, other words, any case), then the box in a window, opened
+      # with Ctrl+Shift+P and from Help, driven by its keys and a click, each command
+      # run as its menu item would. Settings of its own in a temporary folder.
+      - name: Search Commands check
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 linux/build/cedarlogic --command-search-check res/samples/practice.cdl | tee command-search-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "command search check: all passed" command-search-check.log
+
       # The intro's rules (linux/App/Intro.h), as the Mac's launch-selftest: the timelines
       # (the full intro 6.07 s, the panel held 1.1 s; the short one 3.55 s), which launch plays
       # which intro, the sound (the first launch's and an update's, never another launch's),
@@ -393,6 +403,18 @@ jobs:
               timeout 60 "$APPIMAGE" --show "$show" --screenshot "renders/show-$name.png" res/samples/practice.cdl || echo "no $show"
             again "show-$name.png" --show "$show"
           done
+          # Help > Search Commands (linux/App/CommandSearch.h), light and dark: nothing
+          # typed, "tidy", "truth table", nothing found, "split" (greyed ones), and the
+          # same in an 800 x 480 window, as on a Raspberry Pi's screen.
+          mkdir -p renders/search
+          for look in light dark; do
+            for show in search:0 search:1 search:2 search:3 search:4 searchpi:1 searchpi:4; do
+              name=$(echo "$show" | tr ':' '-')
+              xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$look --show "$show" --screenshot "renders/search/$name-$look.png" res/samples/practice.cdl || echo "no $show $look"
+            done
+          done
+          ls renders/search
           # The Actions rail (linux/App/Rail.h), light and dark, each from a new install's
           # settings (a folder of its own, so none of these changes the next): open with a
           # label (rail-0), folded (1), the tab peeking at the window's edge (2), slid out
@@ -506,7 +528,7 @@ jobs:
             for look in PiXflat:light PiXnoir:dark PiXflat:dark; do
               theme=${look%%:*}; mode=${look##*:}
               printf '[Settings]\ngtk-theme-name=%s\ngtk-font-name=PibotoLt 12\n' "$theme" > ~/.config/gtk-3.0/settings.ini
-              for show in settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 menu primary submenu combo gatesettings rename shortcuts draw:0; do
+              for show in settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 menu primary submenu combo gatesettings rename shortcuts draw:0 searchpi:1; do
                 name=$(echo "$show" | tr ':' '-')
                 xvfb-run -a -s "-screen 0 1600x1000x24" \
                   timeout 60 "$APPIMAGE" --$mode --show "$show" --screenshot "renders/pi-$theme-$mode-$name.png" res/samples/practice.cdl || echo "no pi $show"
