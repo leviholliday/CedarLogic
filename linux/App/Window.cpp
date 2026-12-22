@@ -36,6 +36,7 @@
 #include "PartColors.h"
 
 #include <cairo-pdf.h>
+#include "CommandSearch.h"
 #include <cairo-svg.h>
 
 #include <algorithm>
@@ -173,6 +174,7 @@ const Command kCommands[] = {
 	{ "next-tab", [](CircuitWindow* w) { w->cyclePage(1); }, false },
 	{ "previous-tab", [](CircuitWindow* w) { w->cyclePage(-1); }, false },
 	{ "shortcuts", [](CircuitWindow* w) { w->showShortcuts(); }, false },
+	{ "search-commands", [](CircuitWindow* w) { cmdsearch::show(w); }, false },
 	{ "help", [](CircuitWindow* w) { w->showHelp(); }, false },
 	{ "about", [](CircuitWindow* w) { w->showAbout(); }, false },
 };

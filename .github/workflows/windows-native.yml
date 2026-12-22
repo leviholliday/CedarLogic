@@ -690,6 +690,28 @@ jobs:
           timeout 120 "$A" --menu-test res/samples/practice.cdl | tee menu-test.log
           test "${PIPESTATUS[0]}" -eq 0
 
+      # Help > Search Commands (windows/App/CommandSearch.h): the box over the
+      # window, light and dark, with nothing typed, "tidy", "truth table",
+      # nothing found and "split" (greyed ones), into renders/search; then
+      # --command-search-check: the matching (names, menus, shortcuts, other
+      # words, any case), and the box driven by its keys and a click, each
+      # command run through the window as its menu item would, PASS or FAIL.
+      - name: Search Commands
+        if: matrix.run
+        shell: bash
+        run: |
+          mkdir -p renders/search
+          A=package/CedarLogic/CedarLogic.exe
+          for t in light dark; do
+            for p in 0 1 2 3 4; do
+              timeout 90 "$A" --$t --dialog command-search --page $p --screenshot "$PWD/renders/search/search-$p-$t.png" res/samples/practice.cdl || true
+            done
+          done
+          ls renders/search
+          timeout 120 "$A" --command-search-check res/samples/practice.cdl | tee command-search-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "command search check: all passed" command-search-check.log
+
       # Send Feedback's recording: through the form, a screenshot, three
       # seconds recorded while the window zooms (the recording bar's picture
       # taken), the MP4 read back (its length, its first frame as a PNG), a

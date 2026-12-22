@@ -375,6 +375,8 @@ public:
 	void showRam(long gate);
 	void showPreferences();
 	void showShortcuts();
+	// The actions' state brought up to date, as when a menu opens (Search Commands reads it).
+	void refreshActions() { updateActions(); }
 	void showHelp();
 	void showAbout();
 

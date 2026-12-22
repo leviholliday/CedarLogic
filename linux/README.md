@@ -86,7 +86,12 @@ without the website: `python3 linux/Tools/sync_mock.py`, then
   the status bar where notes appear (`StatusBar`), the Actions panel on the
   right edge (`Actions`, `Rail`; below), Help > Show Me Around (`ShowMeAround`; below), the Mac's seven-page
   Settings and changeable shortcuts (`Settings`, `Shortcuts`,
-  `ShortcutsSheet`), the app's own alert card and quit question (`Alert`,
+  `ShortcutsSheet`), Help > Search Commands… (Ctrl+Shift+P, `CommandSearch`, its
+  matching in `CommandMatch.h`, the same file as the Windows app's: any menu
+  bar command found by typing part of its name, menus or shortcut, with its
+  menus and keys, greyed when its action can't run; Enter or a click runs it
+  as its menu item would, after the box has gone; it fits an 800 x 480
+  screen), the app's own alert card and quit question (`Alert`,
   `QuitConfirm`), gate settings, Add a Gate and the memory editor
   (`Dialogs`, `RamEditor`), Your Circuits and Version History (`Library`,
   `LibraryWindow`, `Picker`), templates (the Mac's own, as files in `res/templates`,
@@ -223,7 +228,9 @@ every shape and gate style and checks each circuit's truth table. And:
   out, 4 mid-drag, 5 focus mode, 6 focus mode slid out, 7 narrow, 8 Simulation
   View, 9 turned off, 10 focus mode peeking), `customize:N` (the Customize
   window; 1 searched for "export"), `walk:N` (Show Me Around at stop N, 0-6),
-  `walksmall:N` (the same in a 1024x600 window), `walkoff:N` (with the panel
+  `walksmall:N` (the same in a 1024x600 window), `search:N` (Search Commands
+  with 0 nothing, 1 "tidy", 2 "truth table", 3 nothing found, 4 "split"
+  typed), `searchpi:N` (the same in an 800x480 window), `walkoff:N` (with the panel
   off), `whatsnewpanel` (What's New's Actions panel card), `settingsoff`
   (Settings > Actions with the panel off)
 - `cedarlogic --actions-check` -- the Actions panel without a window: on and
@@ -238,6 +245,11 @@ every shape and gate style and checks each circuit's truth table. And:
   back, the panel's stop left out when it's off, Escape and Done counting as
   seen, starting by itself after each of the welcome's ways out (the lesson
   after it) and after What's New, never over a window, never again once seen
+- `cedarlogic --command-search-check [circuit.cdl]` -- Search Commands: the
+  matching (names, menus, shortcuts, other words, any case, greying), then the
+  box in a window, opened by Ctrl+Shift+P and by Help's item, driven by the
+  keyboard's events and a click, each command it runs checked; settings of
+  its own in a temporary folder
 - `cedarlogic --hold <seconds> --screenshot out.png` -- waits before the
   picture (CI drags a gate onto the canvas with xdotool meanwhile)
 - `cedarlogic --bench-drag [steps] circuit.cdl` -- times the canvas while

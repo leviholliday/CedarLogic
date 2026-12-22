@@ -74,6 +74,8 @@ enum Command {
 	// and Apply to All (every part of that type on the page).
 	CMD_PART_COLOR_DEFAULT, CMD_PART_COLOR, CMD_PART_COLOR_LAST = CMD_PART_COLOR + 15,
 	CMD_PART_COLOR_CUSTOM, CMD_PART_COLOR_SAME_TYPE,
+	// Help > Search Commands… (CommandSearch.h): find a menu command by typing.
+	CMD_SEARCH_COMMANDS,
 	CMD_RECENT = 1900,
 	CMD_RECENT_LAST = 1909,
 	// Window > the open circuits (CMD_WINDOW_LIST + i).

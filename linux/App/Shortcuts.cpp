@@ -169,6 +169,7 @@ const std::vector<Action>& all() {
 		{ "darkMode", "App", "Dark mode", "win.dark", "<Primary><Shift>d" },
 		{ "preferences", "App", "Settings", "win.preferences", "<Primary>comma" },
 		{ "help", "App", "CedarLogic Help", "win.help", "F1" },
+		{ "searchCommands", "App", "Search the menus for a command", "win.search-commands", "<Primary><Shift>p" },
 		{ "feedback", "App", "Send feedback", "win.feedback", "" },
 	};
 	return list;
