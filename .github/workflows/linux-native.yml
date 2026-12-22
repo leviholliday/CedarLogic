@@ -422,16 +422,18 @@ jobs:
           # the gates by number of inputs and by name (Basic Gates shows first), both
           # together, the View menu's Side Panel submenu, the same items on a right-click,
           # and Settings > Appearance's rows for them.
+          # Each run on a copy of the settings so far: these options never reach the next pictures.
           mkdir -p renders/side-panel
+          fresh() { local d; d=$(mktemp -d); cp -r "${XDG_CONFIG_HOME:-$HOME/.config}" "$d/config" 2>/dev/null || mkdir -p "$d/config"; echo "$d/config"; }
           for look in light dark; do
             for opts in "right:--panel-right" "inputs:--palette-sort 2" "name:--palette-sort 1" "right-inputs:--panel-right --palette-sort 2"; do
               name=${opts%%:*}
-              xvfb-run -a -s "-screen 0 1600x1000x24" \
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
                 timeout 60 "$APPIMAGE" --$look ${opts#*:} --screenshot "renders/side-panel/$name-$look.png" res/samples/practice.cdl || echo "no $name $look"
             done
             for show in sidepanel:0 sidepanel:1 sidepanel:2; do
               name=$(echo "$show" | tr ':' '-')
-              xvfb-run -a -s "-screen 0 1600x1000x24" \
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
                 timeout 60 "$APPIMAGE" --$look --panel-right --show "$show" --screenshot "renders/side-panel/$name-$look.png" res/samples/practice.cdl || echo "no $show $look"
             done
           done
@@ -607,7 +609,7 @@ jobs:
           ' || echo "drag test failed"
           # The same with the panel on the right (View > Side Panel): the app says where its
           # first tile is; pressed there, pulled left onto the canvas and let go.
-          xvfb-run -a -s "-screen 0 1600x1000x24" bash -c '
+          XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" bash -c '
             "$APPIMAGE" --panel-right --hold 9 --screenshot renders/side-panel/drag-right.png res/samples/practice.cdl 2> drag-right.log &
             app=$!
             sleep 4
