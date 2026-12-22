@@ -124,6 +124,8 @@ private struct PaletteGrid: View {
 private struct PartsNote: View {
     let parts: Int
     let dark: Bool
+    /// The app colour (Settings > Appearance), as the panel's tiles use it.
+    private var accent: Color { Prefs.shared.accentColor(dark: dark) }
 
     var body: some View {
         let gate = parts == 2 ? "NOR" : "NAND"
@@ -133,11 +135,13 @@ private struct PartsNote: View {
                 .font(.system(size: 10.5)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Show All Parts") { Prefs.shared.paletteParts = 0 }
-                .buttonStyle(.link).font(.system(size: 11))
+                .buttonStyle(.plain).font(.system(size: 11, weight: .medium))
+                .foregroundStyle(accent)
+                .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(dark ? 0.16 : 0.09)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(accent.opacity(dark ? 0.16 : 0.10)))
         .padding(.horizontal, 8).padding(.top, 8)
     }
 }
