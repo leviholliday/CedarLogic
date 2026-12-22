@@ -1377,7 +1377,14 @@ void guiWire::removeZeroLengthSegments() {
 		segWalk++;
 	}
 	if (allZeroLength) {
-		wireSegment base = newSegMap[headSegment];
+		// headSegment can name a segment of the shape before this one: a fresh
+		// route (straightenRoute) numbers its own segments without resetting it.
+		// Indexing the map with it then made a default segment at (0, 0) and
+		// handed it every pin, so two pins on one spot (a part's output touching
+		// the next part's input) got a wire that reached neither.
+		auto head = newSegMap.find(headSegment);
+		wireSegment base = head != newSegMap.end() ? head->second
+		                   : newSegMap.empty() ? wireSegment() : newSegMap.begin()->second;
 		newSegMap.clear();
 		base.id = headSegment = 0; // reset head pointer id
 		base.intersects.clear(); // no intersects
