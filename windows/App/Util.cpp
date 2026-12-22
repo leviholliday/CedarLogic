@@ -256,6 +256,10 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	showCategoryKeys = r.b("showCategoryKeys", showCategoryKeys);
 	classicTabs = r.b("classicTabs", classicTabs);
 	gateSize = r.i("gateSize", gateSize, 36, 96);
+	paletteSort = r.i("sidePanelSort", 0, -1000, 1000);
+	if (paletteSort < 0 || paletteSort > 2) paletteSort = 0;   // one this copy doesn't know: the library's order
+	paletteCategories = manyLines(r.s("sidePanelCategories", ""));
+	paletteRight = r.b("sidePanelRight", false);
 	// Seamless for a new install; whoever had the app before keeps Classic,
 	// the look they knew, until they choose.
 	toolbarStyle = r.i("toolbarStyle", r.m.empty() ? toolbarStyle : 0, 0, 3);
@@ -444,6 +448,9 @@ std::string Prefs::text() const {
 	o << "showCategoryKeys=" << b(showCategoryKeys) << "\n";
 	o << "classicTabs=" << b(classicTabs) << "\n";
 	o << "gateSize=" << gateSize << "\n";
+	o << "sidePanelSort=" << paletteSort << "\n";
+	if (!paletteCategories.empty()) o << "sidePanelCategories=" << oneLine(paletteCategories) << "\n";
+	o << "sidePanelRight=" << b(paletteRight) << "\n";
 	o << "toolbarStyle=" << toolbarStyle << "\n";
 	o << "toolbarHidden=" << toolbarHidden << "\n";
 	o << "showTitle=" << b(showTitle) << "\n";

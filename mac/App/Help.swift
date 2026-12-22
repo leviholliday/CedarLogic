@@ -61,7 +61,7 @@ enum HelpBook {
                  line: "Build logic circuits, run them live, and hand them in.",
                  blocks: [
                     .p("CedarLogic is a digital logic simulator. You put gates on a page, wire them together, and the circuit runs as you build it: switches you can click, lights that show what's happening, wires that change colour with their signals."),
-                    .p("The window has three parts: the **palette** of gates down the left (with a small map of the page under it), the **canvas** where you build, and the **toolbar** across the top. Each circuit can have several **tabs** (pages), shown above the canvas."),
+                    .p("The window has three parts: the **palette** of gates down the left (with a small map of the page under it; View > Side Panel can put it on the right), the **canvas** where you build, and the **toolbar** across the top. Each circuit can have several **tabs** (pages), shown above the canvas."),
                     .p("Down the right edge is the **Actions panel**: the commands you use most, a click each. Rest on one for its name and shortcut, click its left edge to fold it away, and right-click it to choose what's on it. Settings > Actions turns it off or on."),
                     .tip("New here? Help > Show Me Around points out where everything is in the window, in under a minute. Help > Learn Logic: Guided Tour is a lesson: it builds a working AND circuit with you, a step at a time, in about five."),
                     .p("More lessons with live circuits: [Learn on the CedarLogic website](https://cedarlogic.netlify.app/learn/)"),
@@ -89,6 +89,7 @@ enum HelpBook {
                     .p("**Drag** a gate out of the palette and let go where you want it. Or **click** it: it follows the pointer until you click the canvas."),
                     .p("**Quick Add ({addGate})**: type part of a gate's name, press Return, and move onto the canvas. The gate appears at the pointer; click to put it down. Escape changes your mind."),
                     .p("The menu at the top of the palette picks a family. **Shift+1** to **Shift+0** jump straight to the first ten."),
+                    .p("**View > Side Panel** sorts each family's gates by name or by number of inputs, moves the family you're looking at up or down the menu (**Reset Category Order** puts them back), and puts the panel on the right of the window. Right-click the panel for the same choices; Settings > Appearance has them too. They're yours, not the circuit's."),
                     .tip("Settings > Appearance sets how big the palette's gates are, and whether their names show."),
                  ]),
         HelpPage(id: "wiring", title: "Wiring", icon: "point.3.connected.trianglepath.dotted",

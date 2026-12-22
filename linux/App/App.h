@@ -52,6 +52,13 @@ struct Prefs {
 	bool showGateNames = true;
 	bool showCategoryKeys = true; // Shift+1...0 beside the side panel's categories
 	int gateSize = 48;            // the side panel's gates, in points (36...96)
+	// View > Side Panel (Palette.h): how each library category's gates are
+	// sorted (CL_PALETTE_SORT_*: 0 the library's order, 1 by name, 2 by
+	// number of inputs), the categories' order once one has been moved (their
+	// titles; empty: the library's), and the panel on the window's right.
+	int paletteSort = 0;
+	std::vector<std::string> paletteCategoryOrder;
+	bool panelRight = false;
 	int toolbarStyle = 3;         // 0 Classic, 2 Minimal, 3 Seamless (the Mac's styles and default)
 	int toolbarHidden = 0;        // tool groups hidden, a bit each (ToolGroup)
 	bool showTitle = true;        // the circuit's name at the toolbar's left

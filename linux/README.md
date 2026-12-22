@@ -82,7 +82,11 @@ without the website: `python3 linux/Tools/sync_mock.py`, then
   styles (`Toolbar`), tab cards that spring into place and drag down into a
   split view (`TabStrip`), focus mode (the bars slide away and the tabs
   become the title row, `TitleButtons`), a canvas per page (`Canvas`), the
-  side panel, whose gates drag onto the canvas in one motion (`Palette`),
+  side panel, whose gates drag onto the canvas in one motion (`Palette`;
+  View > Side Panel and a right-click on it sort the gates by name or by
+  number of inputs, reorder the categories and put the panel on the right,
+  kept as `paletteSort`, `paletteCategoryOrder` and `panelRight` in the
+  settings, with rows in Settings > Appearance),
   the status bar where notes appear (`StatusBar`), the Actions panel on the
   right edge (`Actions`, `Rail`; below), Help > Show Me Around (`ShowMeAround`; below), the Mac's seven-page
   Settings and changeable shortcuts (`Settings`, `Shortcuts`,
@@ -250,6 +254,14 @@ every shape and gate style and checks each circuit's truth table. And:
   box in a window, opened by Ctrl+Shift+P and by Help's item, driven by the
   keyboard's events and a click, each command it runs checked; settings of
   its own in a temporary folder
+- `cedarlogic --side-panel-check [circuit.cdl]` -- View > Side Panel: the
+  library's order by default, each sort giving the core's order in the tiles
+  shown, a category moved up and down (the menu's order, saved and read back
+  from the settings file, Shift+1 then showing it), Reset, the panel right of
+  the canvas and back, the items' ticks and greying, a right-click's menu,
+  and a tile dragged onto the canvas with the panel on the right; settings of
+  its own in a temporary folder. `--panel-right` and `--palette-sort N` set
+  them for a picture run
 - `cedarlogic --hold <seconds> --screenshot out.png` -- waits before the
   picture (CI drags a gate onto the canvas with xdotool meanwhile)
 - `cedarlogic --bench-drag [steps] circuit.cdl` -- times the canvas while

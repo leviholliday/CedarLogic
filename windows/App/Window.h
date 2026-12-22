@@ -423,6 +423,10 @@ private:
 	int dividerGrab = 0;
 	// Where things are, as last laid out (client pixels).
 	int sashX = -1, splitX = -1, scopeY = -1, areaLeft = 0, areaTop = 0, areaBottom = 0, contentBottom = 0, captionBottom = 0;
+	// The side panel's hairline (its edge by the canvas: its right, or its
+	// left with the panel on the right), -1 when there's none; and the panel's
+	// outer edge (its left, or its right), for dragging the line.
+	int paletteLine = -1, paletteOuter = 0;
 	RECT paneRects[2] = {};
 	bool maxPressed = false;          // the drawn maximize button, held down
 	bool openMaximized = false;       // shown maximized (as the last window was)

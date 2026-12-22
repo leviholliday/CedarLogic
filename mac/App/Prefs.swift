@@ -45,11 +45,14 @@ let brandAccent = 6
 final class Prefs: ObservableObject {
     static let shared = Prefs()
     private let d = Prefs.store
-    /// This Mac's settings; for `--render-wire-colors`, which changes them for
-    /// its pictures, an empty set of its own, so yours are never touched.
-    private static let store: UserDefaults = {
-        let suite = "com.leviholliday.cedarlogic.render-wire-colors"
-        guard CommandLine.arguments.contains("--render-wire-colors"), let own = UserDefaults(suiteName: suite) else { return .standard }
+    /// This Mac's settings; for `--render-wire-colors` and
+    /// `--render-side-panel`, which change them for their pictures, an empty
+    /// set of their own, so yours are never touched.
+    static let store: UserDefaults = {
+        let args = CommandLine.arguments
+        let suite = args.contains("--render-side-panel") ? "com.leviholliday.cedarlogic.render-side-panel" : "com.leviholliday.cedarlogic.render-wire-colors"
+        guard args.contains("--render-wire-colors") || args.contains("--render-side-panel"),
+              let own = UserDefaults(suiteName: suite) else { return .standard }
         own.removePersistentDomain(forName: suite)
         return own
     }()
@@ -121,6 +124,16 @@ final class Prefs: ObservableObject {
     /// Names under the palette's gates, and ⇧1...⇧0 beside its categories.
     @Published var showGateNames: Bool { didSet { d.set(showGateNames, forKey: "cl.showGateNames") } }
     @Published var showCategoryKeys: Bool { didSet { d.set(showCategoryKeys, forKey: "cl.showCategoryKeys") } }
+    /// The side panel's order within a category (CL_PALETTE_SORT_: 0 the
+    /// library's, 1 by name, 2 by number of inputs). This Mac only.
+    @Published var paletteSort: Int { didSet { d.set(paletteSort, forKey: "cl.paletteSort") } }
+    /// The side panel's categories in the order you put them: their titles,
+    /// one per line ("" is the library's order).
+    @Published var paletteCategoryOrder: String {
+        didSet { if paletteCategoryOrder.isEmpty { d.removeObject(forKey: "cl.paletteCategoryOrder") } else { d.set(paletteCategoryOrder, forKey: "cl.paletteCategoryOrder") } }
+    }
+    /// The side panel down the window's right, beside the canvas, instead of its left.
+    @Published var paletteRight: Bool { didSet { d.set(paletteRight, forKey: "cl.paletteRight") } }
     /// The circuit's name (and its Rename menu) at the toolbar's top left.
     @Published var showTitle: Bool { didSet { d.set(showTitle, forKey: "cl.showTitle") } }
     /// The Step Clock button in the toolbar and the Simulation View bar (the
@@ -205,6 +218,9 @@ final class Prefs: ObservableObject {
         hasSeenWelcome = bool("cl.hasSeenWelcome", false)
         showGateNames = bool("cl.showGateNames", true)
         showCategoryKeys = bool("cl.showCategoryKeys", true)
+        paletteSort = (0...2).contains(int("cl.paletteSort", 0)) ? int("cl.paletteSort", 0) : 0
+        paletteCategoryOrder = d.string(forKey: "cl.paletteCategoryOrder") ?? ""
+        paletteRight = bool("cl.paletteRight", false)
         showTitle = bool("cl.showTitle", true)
         showStepClock = bool("cl.showStepClock", true)
         openReplaces = bool("cl.openReplaces", true)

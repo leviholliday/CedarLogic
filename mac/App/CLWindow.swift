@@ -71,6 +71,12 @@ struct CLLayout: View {
         if gates == 0 { return tabs > 1 ? "\(tabs) empty tabs" : "A blank page, ready to build" }
         return "\(tabs) tab\(tabs == 1 ? "" : "s")  ·  \(gates) gate\(gates == 1 ? "" : "s")"
     }
+    /// The palette and minimap, on the left or the right.
+    private var sidePanel: some View {
+        CLSidePanel(document: document, canvas: canvas, mapCanvas: canvas.routed, page: workingPage)
+            .frame(width: CGFloat(max(176, min(prefs.gateSize * 3 + 30, 340))))
+            .tourSpot(.palette)
+    }
     /// The page of the side you're working in.
     private var workingPage: Int { canvas.splitFocus ? (split.sidePage(document) ?? page) : page }
 
@@ -83,11 +89,8 @@ struct CLLayout: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             HStack(spacing: 0) {
-                if !focusMode {
-                    CLSidePanel(document: document, canvas: canvas, mapCanvas: canvas.routed, page: workingPage)
-                        .frame(width: CGFloat(max(176, min(prefs.gateSize * 3 + 30, 340))))
-                        .tourSpot(.palette)
-                        .transition(.move(edge: .leading))
+                if !focusMode && !prefs.paletteRight {
+                    sidePanel.transition(.move(edge: .leading))
                     Rectangle().fill(chrome.sash).frame(width: 1)
                 }
                 CLCanvasArea(document: document, canvas: canvas, page: $page, split: split,
@@ -98,6 +101,12 @@ struct CLLayout: View {
                                         onReveal: { canvas.playAppear() }, onDone: { covered = false; opening = nil })
                         }
                     }
+                // View > Side Panel > Panel on the Right: beside the canvas,
+                // before the notes and the Actions panel.
+                if !focusMode && prefs.paletteRight {
+                    Rectangle().fill(chrome.sash).frame(width: 1)
+                    sidePanel.transition(.move(edge: .trailing))
+                }
                 // The student's notes for the circuit (Notes.swift).
                 if canvas.showNotes && !focusMode {
                     Rectangle().fill(chrome.sash).frame(width: 1)
@@ -115,6 +124,7 @@ struct CLLayout: View {
             }
             .animation(.easeInOut(duration: 0.2), value: canvas.showNotes)
             .animation(.easeInOut(duration: 0.24), value: prefs.actionsOn)
+            .animation(.easeInOut(duration: 0.24), value: prefs.paletteRight)
             // The row's width is the window's (the whole layout can measure
             // wider than its window, by the toolbar's ideal).
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }

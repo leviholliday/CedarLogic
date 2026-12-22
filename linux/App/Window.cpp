@@ -119,6 +119,15 @@ const Command kCommands[] = {
 	{ "zoom-actual", [](CircuitWindow* w) { if (Canvas* c = w->currentCanvas()) c->zoomActual(); }, false },
 	{ "dark", [](CircuitWindow* w) { w->toggleDark(); }, true },
 	{ "palette", [](CircuitWindow* w) { w->togglePalette(); }, true },
+	// View > Side Panel (Palette.h): for every window at once.
+	{ "palette-sort-default", [](CircuitWindow*) { sidepanel::setSort(CL_PALETTE_SORT_DEFAULT); }, true },
+	{ "palette-sort-name", [](CircuitWindow*) { sidepanel::setSort(CL_PALETTE_SORT_NAME); }, true },
+	{ "palette-sort-inputs", [](CircuitWindow*) { sidepanel::setSort(CL_PALETTE_SORT_INPUTS); }, true },
+	{ "palette-category-up", [](CircuitWindow* w) { if (w->gatePalette()) w->gatePalette()->moveCategory(-1); }, false },
+	{ "palette-category-down", [](CircuitWindow* w) { if (w->gatePalette()) w->gatePalette()->moveCategory(1); }, false },
+	{ "palette-category-reset", [](CircuitWindow*) { sidepanel::resetOrder(); }, false },
+	{ "panel-left", [](CircuitWindow*) { sidepanel::setRight(false); }, true },
+	{ "panel-right", [](CircuitWindow*) { sidepanel::setRight(true); }, true },
 	{ "focus-mode", [](CircuitWindow* w) { w->toggleFocusMode(); }, true },
 	{ "split-view", [](CircuitWindow* w) { w->toggleSplit(); }, true },
 	{ "switch-pane", [](CircuitWindow* w) { w->switchPane(); }, false },
@@ -385,9 +394,10 @@ void CircuitWindow::build() {
 	gtk_box_pack_start(GTK_BOX(leftBox), mapLine, FALSE, FALSE, 0);
 	miniMap = new MiniMap(this);
 	gtk_box_pack_start(GTK_BOX(leftBox), miniMap->widget(), FALSE, FALSE, 0);
-	GtkWidget* sideRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+	sideRow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_box_pack_start(GTK_BOX(sideRow), leftBox, FALSE, FALSE, 0);
 	GtkWidget* sash = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+	sideSash = sash;
 	gtk_widget_set_name(sash, "sash");
 	gtk_widget_set_size_request(sash, 1, -1);
 	gtk_box_pack_start(GTK_BOX(sideRow), sash, FALSE, FALSE, 0);
@@ -452,6 +462,8 @@ void CircuitWindow::build() {
 	gtk_box_pack_start(GTK_BOX(row), notes->widget(), FALSE, FALSE, 0);
 	// The Actions rail, the side panel's mirror, at the far right.
 	railParts->addDock(row);
+	contentRow = row;
+	placeSidePanel();
 
 	statusBar = new StatusBar(this);
 	gtk_box_pack_start(GTK_BOX(v), statusBar->outer(), FALSE, FALSE, 0);
@@ -460,6 +472,37 @@ void CircuitWindow::build() {
 
 // The side panel is as wide as its gates need (Settings > Appearance >
 // Gate size), as the Mac's is.
+// View > Side Panel > Panel on the Right: next to the canvas, between it and
+// the notes (the Actions rail stays at the window's edge), its line on its
+// left; it slides away to the right.
+void CircuitWindow::placeSidePanel() {
+	if (!contentRow || !sideRow || !sideRevealer) return;
+	const bool right = prefs().panelRight;
+	gtk_box_reorder_child(GTK_BOX(sideRow), sideSash, right ? 0 : 1);
+	gtk_box_reorder_child(GTK_BOX(contentRow), sideRevealer, right ? 1 : 0);
+	gtk_revealer_set_transition_type(GTK_REVEALER(sideRevealer),
+	                                 right ? GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT : GTK_REVEALER_TRANSITION_TYPE_SLIDE_RIGHT);
+}
+
+void CircuitWindow::sidePanelChanged() {
+	if (palette) palette->reload();
+	placeSidePanel();
+	updateActions();
+}
+
+void CircuitWindow::updateSidePanelActions() {
+	if (!win) return;
+	const int sort = prefs().paletteSort;
+	setChecked(win, "palette-sort-default", sort == CL_PALETTE_SORT_DEFAULT);
+	setChecked(win, "palette-sort-name", sort == CL_PALETTE_SORT_NAME);
+	setChecked(win, "palette-sort-inputs", sort == CL_PALETTE_SORT_INPUTS);
+	setEnabled(win, "palette-category-up", palette && palette->canMoveCategory(-1));
+	setEnabled(win, "palette-category-down", palette && palette->canMoveCategory(1));
+	setEnabled(win, "palette-category-reset", !sidepanel::orderIsDefault());
+	setChecked(win, "panel-left", !prefs().panelRight);
+	setChecked(win, "panel-right", prefs().panelRight);
+}
+
 int CircuitWindow::paletteWidth() const { return std::max(176, std::min(prefs().gateSize * 3 + 30, 340)); }
 
 void CircuitWindow::addActions() {
@@ -1496,6 +1539,7 @@ void CircuitWindow::updateActions() {
 	setChecked(win, "lock", lockedOn);
 	setChecked(win, "dark", prefs().dark);
 	setChecked(win, "palette", prefs().showPalette);
+	updateSidePanelActions();
 	setChecked(win, "focus-mode", focusOn);
 	setChecked(win, "split-view", splitOpen());
 	setEnabled(win, "switch-pane", splitOpen());
@@ -2742,10 +2786,11 @@ Canvas* CircuitWindow::canvasUnder(GtkWidget* from, double x, double y, double& 
 		int tx = 0, ty = 0;
 		if (!gtk_widget_translate_coordinates(from, c->widget(), (int)x, (int)y, &tx, &ty)) continue;
 		if (tx >= 0 && ty >= 0 && tx < c->width() && ty < c->height()) { cx = tx; cy = ty; return c; }
-		// Over the panel: the side next to it.
+		// Over the panel: the side next to it (the leftmost, or the rightmost with the panel on the right).
 		int ox = 0, oy = 0;
 		gtk_widget_translate_coordinates(c->widget(), win, 0, 0, &ox, &oy);
-		if (ox < nearestLeft) { nearestLeft = ox; nearest = c; nx = tx; ny = ty; }
+		const int key = prefs().panelRight ? -ox : ox;
+		if (key < nearestLeft) { nearestLeft = key; nearest = c; nx = tx; ny = ty; }
 	}
 	cx = nx;
 	cy = ny;

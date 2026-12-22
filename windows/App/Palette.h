@@ -28,6 +28,22 @@ public:
 	void dpiChanged();
 	// My Parts gained or lost one.
 	void partsChanged();
+	// The sort or the categories' order changed (View > Side Panel): the
+	// categories made again, the same one shown.
+	void reload();
+	// The library category it shows ("" for My Parts, or while searching):
+	// the one View > Side Panel's Move Category Up and Down move.
+	std::string shownLibraryCategory() const;
+	// View > Side Panel's items, from a right-click on the category button,
+	// the gates' background or one of the library's gates.
+	void sideMenu(POINT screen);
+	// For --side-panel-check: the categories as the menu lists them, the
+	// one shown, the gates shown (their library names, in order), and the
+	// search box.
+	std::vector<std::string> categoryTitles() const;
+	int shownCategory() const { return category; }
+	std::vector<std::string> shownGates() const;
+	void setSearch(const std::string& text);
 
 	// For the category button.
 	std::string categoryTitle() const;
@@ -38,7 +54,7 @@ public:
 
 private:
 	struct Gate { std::string name, caption; };
-	struct Category { std::string title; std::vector<Gate> gates; };
+	struct Category { std::string title; std::vector<Gate> gates; bool library = true; };
 
 	CircuitWindow* win;
 	HWND host = nullptr, search = nullptr, tiles = nullptr;
@@ -107,5 +123,29 @@ private:
 };
 
 void registerPaletteClasses();
+
+// The side panel's options (View > Side Panel, Settings > Appearance), kept
+// in the settings (Prefs' paletteSort, paletteCategories, paletteRight) and
+// applied to every window at once.
+namespace sidepanel {
+// The library's categories (cl_library_category's indices), in the order
+// the panel lists them.
+std::vector<int> order();
+// The titles of those the panel lists (the ones with gates; not My Parts), in that order.
+std::vector<std::string> titles();
+bool isDefaultOrder();
+// A category moved `by` places (-1 up, 1 down) in the list: whether it can
+// be, and doing it (saved).
+bool canMove(const std::string& title, int by);
+void move(const std::string& title, int by);
+void resetOrder();
+void setSort(int sort);       // CL_PALETTE_SORT_*
+void setRight(bool right);
+// Every window's panel made again (after any of the above).
+void changed();
+// View > Side Panel's items, appended to `menu` (the menu bar's submenu,
+// and the panel's right-click menus).
+void addItems(HMENU menu);
+}  // namespace sidepanel
 
 #endif  // CL_WINDOWS_PALETTE_H

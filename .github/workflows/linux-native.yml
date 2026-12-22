@@ -220,6 +220,17 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "command search check: all passed" command-search-check.log
 
+      # View > Side Panel (linux/App/Palette.h): the library's order by default, each
+      # sort's tiles as the core orders them, a category moved up and down (saved and
+      # read back, Shift+1 following it), Reset, the panel right of the canvas and back,
+      # the right-click menu, and a tile dragged onto the canvas with the panel on the
+      # right. Settings of its own in a temporary folder.
+      - name: Side panel check
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 linux/build/cedarlogic --side-panel-check res/samples/practice.cdl | tee side-panel-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "side panel check: all passed" side-panel-check.log
+
       # The intro's rules (linux/App/Intro.h), as the Mac's launch-selftest: the timelines
       # (the full intro 6.07 s, the panel held 1.1 s; the short one 3.55 s), which launch plays
       # which intro, the sound (the first launch's and an update's, never another launch's),
@@ -273,6 +284,8 @@ jobs:
           $B/signal_colors_check $L res/samples/practice.cdl format/tests/fixtures/lab6.cdl format/tests/fixtures/Broadcast.cdl
           # Part colours: saved the way every version can open, and nothing saved without one.
           $B/part_colors_check $L res/samples/practice.cdl format/tests/fixtures/*.cdl
+          # The side panel's sorts and category order (a preference, never in a circuit).
+          $B/palette_order_check $L
 
       # Sync (docs/SYNC.md): the engine's own self-test with the app's hooks (libcrypto, zlib, the
       # curl program) -- the vectors every device must agree on, and the protocol's scenarios --
@@ -405,6 +418,26 @@ jobs:
               timeout 60 "$APPIMAGE" --show "$show" --screenshot "renders/show-$name.png" res/samples/practice.cdl || echo "no $show"
             again "show-$name.png" --show "$show"
           done
+          # View > Side Panel (linux/App/Palette.h), light and dark: the panel on the right,
+          # the gates by number of inputs and by name (Basic Gates shows first), both
+          # together, the View menu's Side Panel submenu, the same items on a right-click,
+          # and Settings > Appearance's rows for them.
+          # Each run on a copy of the settings so far: these options never reach the next pictures.
+          mkdir -p renders/side-panel
+          fresh() { local d; d=$(mktemp -d); cp -r "${XDG_CONFIG_HOME:-$HOME/.config}" "$d/config" 2>/dev/null || mkdir -p "$d/config"; echo "$d/config"; }
+          for look in light dark; do
+            for opts in "right:--panel-right" "inputs:--palette-sort 2" "name:--palette-sort 1" "right-inputs:--panel-right --palette-sort 2"; do
+              name=${opts%%:*}
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$look ${opts#*:} --screenshot "renders/side-panel/$name-$look.png" res/samples/practice.cdl || echo "no $name $look"
+            done
+            for show in sidepanel:0 sidepanel:1 sidepanel:2; do
+              name=$(echo "$show" | tr ':' '-')
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$look --panel-right --show "$show" --screenshot "renders/side-panel/$name-$look.png" res/samples/practice.cdl || echo "no $show $look"
+            done
+          done
+          ls renders/side-panel
           # Help > Search Commands (linux/App/CommandSearch.h), light and dark: nothing
           # typed, "tidy", "truth table", nothing found, "split" (greyed ones), and the
           # same in an 800 x 480 window, as on a Raspberry Pi's screen.
@@ -551,7 +584,7 @@ jobs:
             for look in PiXflat:light PiXnoir:dark PiXflat:dark; do
               theme=${look%%:*}; mode=${look##*:}
               printf '[Settings]\ngtk-theme-name=%s\ngtk-font-name=PibotoLt 12\n' "$theme" > ~/.config/gtk-3.0/settings.ini
-              for show in settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 menu primary submenu combo gatesettings gatecolors colormenu:0 rename shortcuts draw:0 searchpi:1; do
+              for show in settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 menu primary submenu combo gatesettings gatecolors colormenu:0 rename shortcuts draw:0 searchpi:1 sidepanel:2; do
                 name=$(echo "$show" | tr ':' '-')
                 xvfb-run -a -s "-screen 0 1600x1000x24" \
                   timeout 60 "$APPIMAGE" --$mode --show "$show" --screenshot "renders/pi-$theme-$mode-$name.png" res/samples/practice.cdl || echo "no pi $show"
@@ -574,6 +607,24 @@ jobs:
             xdotool mousemove 900 700
             wait $app
           ' || echo "drag test failed"
+          # The same with the panel on the right (View > Side Panel): the app says where its
+          # first tile is; pressed there, pulled left onto the canvas and let go.
+          XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" bash -c '
+            "$APPIMAGE" --panel-right --hold 9 --screenshot renders/side-panel/drag-right.png res/samples/practice.cdl 2> drag-right.log &
+            app=$!
+            sleep 4
+            set -- $(sed -n "s/^first tile at \([0-9]*\) \([0-9]*\);.*/\1 \2/p" drag-right.log)
+            if [ -n "$2" ]; then
+              xdotool mousemove $1 $2 sleep 0.3 mousedown 1 sleep 0.2
+              for d in 30 80 160 260 360 460; do xdotool mousemove $(($1 - d)) $(($2 + d / 4)); sleep 0.08; done
+              sleep 0.3
+              xdotool mouseup 1
+              sleep 0.5
+              xdotool mousemove 10 700
+            fi
+            wait $app
+            cat drag-right.log
+          ' || echo "drag test (panel on the right) failed"
           for t in 0.5 1.2 2.0; do
             xvfb-run -a -s "-screen 0 1600x1000x24" timeout 30 "$APPIMAGE" --splash-frame $t "renders/splash-$t.png" || echo "no splash $t"
           done
