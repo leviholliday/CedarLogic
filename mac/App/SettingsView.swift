@@ -448,6 +448,24 @@ struct CLAppearanceSettings: View {
                     Toggle("Show category shortcuts", isOn: $prefs.showCategoryKeys)
                 }
             }
+            Row("Sort gates", hint: "The order of the gates in each category.") {
+                Picker("", selection: $prefs.paletteSort) {
+                    Text("Default order").tag(0)
+                    Text("By name").tag(1)
+                    Text("By number of inputs").tag(2)
+                }
+                .labelsHidden().fixedSize()
+            }
+            Row("Categories", hint: "Their order in the side panel's menu; ⇧1…⇧0 follow it. Drag one, or select it and move it. My Parts stays last.") {
+                CategoryOrderList()
+            }
+            Row("Panel side", hint: "Which side of the window the side panel is on.") {
+                Picker("", selection: $prefs.paletteRight) {
+                    Text("Left").tag(false)
+                    Text("Right").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
         }
     }
 
@@ -708,5 +726,37 @@ struct CLShortcutSettings: View {
         recording = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+    }
+}
+
+/// Settings > Appearance > Categories: the side panel's categories in their
+/// order, to drag or move a place at a time, and Reset.
+private struct CategoryOrderList: View {
+    @ObservedObject private var prefs = Prefs.shared
+    @State private var selected: Int?
+
+    var body: some View {
+        let list = GateLibrary.categories(order: prefs.paletteCategoryOrder)
+        VStack(alignment: .leading, spacing: 6) {
+            List(selection: $selected) {
+                ForEach(list) { c in Text(c.title).tag(c.index) }
+                    .onMove { from, to in
+                        var moved = list
+                        moved.move(fromOffsets: from, toOffset: to)
+                        prefs.paletteCategoryOrder = GateLibrary.orderText(moved)
+                    }
+            }
+            .listStyle(.bordered(alternatesRowBackgrounds: true))
+            .frame(width: 220, height: CGFloat(list.count) * 24 + 6)
+            HStack(spacing: 6) {
+                Button("Move Up") { if let selected { SidePanelOptions.move(selected, by: -1) } }
+                    .disabled(selected.map { !SidePanelOptions.move($0, by: -1, apply: false) } ?? true)
+                Button("Move Down") { if let selected { SidePanelOptions.move(selected, by: 1) } }
+                    .disabled(selected.map { !SidePanelOptions.move($0, by: 1, apply: false) } ?? true)
+                Button("Reset") { prefs.paletteCategoryOrder = "" }
+                    .disabled(prefs.paletteCategoryOrder.isEmpty)
+            }
+            .controlSize(.small)
+        }
     }
 }
