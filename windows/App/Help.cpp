@@ -116,8 +116,9 @@ const std::vector<Page>& pages() {
 		      "This is different from **Lock the Circuit** in the Simulate menu, which stops all editing."),
 		    p("**Colour** (right-click a part, the Circuit menu, or its settings) gives a gate or a label a colour of its own, saved "
 		      "in the circuit. **Apply to All** gives every part of that kind on the page the same colour. **Default** puts it back. "
-		      "Very dark colours are lightened a little on the dark canvas so they stay visible. Black & White and printing draw "
-		      "parts black. Older versions of CedarLogic open these circuits fine; they just draw them without the colours.") },
+		      "A colour too close to the canvas to see is lightened or darkened a little. Export as Image and lab reports show part "
+		      "colours, except in Black & White; printing draws parts black. Older versions of CedarLogic open these circuits fine; "
+		      "they just draw them without the colours.") },
 		  false },
 		{ "moving", "Moving Around", 0xE7C2, "Zoom, pan and the minimap.",
 		  { keys({ { "Wheel", "Zoom or move, as set in Settings (touchpads separately)" },
