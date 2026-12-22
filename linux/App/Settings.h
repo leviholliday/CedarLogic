@@ -32,6 +32,9 @@ GtkWidget* window();
 void pageChanged();
 // The theme changed: redraw what's drawn.
 void themeChanged();
+// View > Side Panel changed the sort, the categories' order or the side:
+// Appearance's rows for them follow.
+void sidePanelChanged();
 
 // For --settings-check (SettingsCheck.cpp): the pages, one shown at once
 // without its fade, its scroller and its content.

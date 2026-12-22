@@ -257,6 +257,8 @@ void place(int s, const RectF& h, PointF& origin, Caret& caret) {
 		return;
 	}
 	std::vector<Side> sides = kStops[s].sides;
+	// The side panel on the window's right (View > Side Panel): the card to its left.
+	if (s == Palette && prefs().panelRight) sides = { Left };
 	for (Side x : { Below, Right, Left, Above, Inside }) sides.push_back(x);
 	for (Side side : sides) {
 		switch (side) {

@@ -5,6 +5,7 @@
 #include "Chrome.h"
 #include "Collections.h"
 #include "Drawn.h"
+#include "Settings.h"
 #include "Window.h"
 
 #include <algorithm>
@@ -73,6 +74,7 @@ protected:
 	void mouseLeave() override { fade.go(0, 0.18); animate(); }
 	void mouseDown(int button, float, float, bool, GdkEventButton* e) override {
 		if (button == 1) palette->chooseCategory(area, (GdkEvent*)e);
+		else if (button == 3) sidepanel::popup(palette->window(), area, (GdkEvent*)e);
 	}
 	bool animating() override { return fade.active(); }
 
@@ -103,6 +105,13 @@ public:
 		appearPending = true;
 		hover.setHot(-1);
 		animate();
+	}
+	bool centreOf(int i, double& x, double& y) const {
+		if (i < 0 || i >= (int)palette->shownGates().size()) return false;
+		const RectF r = tileRect(i, width());
+		x = (r.left + r.right) / 2;
+		y = (r.top + r.bottom) / 2;
+		return true;
 	}
 
 protected:
@@ -275,13 +284,15 @@ void TileGrid::mouseMove(float x, float y) {
 
 void TileGrid::mouseDown(int button, float x, float y, bool, GdkEventButton* e) {
 	const int i = tileAt(x, y);
-	if (i < 0) return;
-	const std::string name = palette->shownGates()[i].name;
 	if (button == 3) {
-		if (parts::isPart(name)) parts::tileMenu(palette->window()->window(), name, (GdkEvent*)e);
+		// A part of your own: its Rename and Delete. Anywhere else: the side panel's options.
+		if (i >= 0 && parts::isPart(palette->shownGates()[i].name))
+			parts::tileMenu(palette->window()->window(), palette->shownGates()[i].name, (GdkEvent*)e);
+		else
+			sidepanel::popup(palette->window(), area, (GdkEvent*)e);
 		return;
 	}
-	if (button != 1) return;
+	if (i < 0 || button != 1) return;
 	if (!palette->window()->canEdit()) { palette->window()->lockNudge(); return; }
 	pressed = i;
 	pressX = x;
@@ -383,27 +394,97 @@ GatePalette::~GatePalette() {
 	delete tiles;
 }
 
+namespace {
+
+std::string joinedLines(const std::vector<std::string>& lines) {
+	std::string out;
+	for (const std::string& l : lines) out += (out.empty() ? "" : "\n") + l;
+	return out;
+}
+
+// The library's categories in the order `saved` (titles) gives, as the core has it.
+std::vector<int> libraryOrder(const std::vector<std::string>& saved) {
+	const int n = cl_library_category_count();
+	std::vector<int> order((size_t)std::max(0, n), -1);
+	if (n <= 0) return {};
+	const std::string lines = joinedLines(saved);
+	order.resize((size_t)std::max(0, std::min(n, cl_library_category_order(lines.c_str(), order.data(), n))));
+	return order;
+}
+
+GatePalette::Gate libraryGate(int category, int index) {
+	GatePalette::Gate g;
+	g.name = cl_library_gate(category, index);
+	g.caption = cl_library_gate_caption(g.name.c_str());
+	if (g.caption.empty()) g.caption = g.name;
+	return g;
+}
+
+}  // namespace
+
 void GatePalette::loadCategories() {
 	categories.clear();
-	for (int c = 0; c < cl_library_category_count(); c++) {
+	everyGate.clear();
+	const int sort = prefs().paletteSort;
+	for (int c : libraryOrder(prefs().paletteCategoryOrder)) {
 		Category cat;
-		std::string name = cl_library_category(c);
-		const size_t dash = name.find(" - ");
-		cat.title = dash == std::string::npos ? name : name.substr(dash + 3);
-		for (int i = 0; i < cl_library_gate_count(c); i++) {
-			Gate g;
-			g.name = cl_library_gate(c, i);
-			g.caption = cl_library_gate_caption(g.name.c_str());
-			if (g.caption.empty()) g.caption = g.name;
-			cat.gates.push_back(g);
-		}
+		cat.title = cl_library_category_title(c);
+		const int n = cl_library_gate_count(c);
+		std::vector<int> order((size_t)std::max(0, n), -1);
+		const int got = n > 0 ? cl_library_gate_order(c, sort, order.data(), n) : 0;
+		for (int i = 0; i < got && i < n; i++)
+			if (order[i] >= 0 && order[i] < n) cat.gates.push_back(libraryGate(c, order[i]));
 		if (!cat.gates.empty()) categories.push_back(cat);
 	}
-	// Your own parts, last (Save as Part), always offered.
+	// A search lists what it finds as it always has: the library's order.
+	for (int c = 0; c < cl_library_category_count(); c++)
+		for (int i = 0; i < cl_library_gate_count(c); i++) everyGate.push_back(libraryGate(c, i));
+	// Your own parts, last (Save as Part), always offered, in the order you saved them.
 	Category mine;
 	mine.title = "My Parts";
 	for (const parts::Part& p : parts::all()) mine.gates.push_back({ p.gate(), p.name });
+	for (const Gate& g : mine.gates) everyGate.push_back(g);
 	categories.push_back(mine);
+}
+
+void GatePalette::reload() {
+	const bool wasParts = category == (int)categories.size() - 1;
+	const std::string was = category >= 0 && category < (int)categories.size() ? categories[category].title : std::string();
+	loadCategories();
+	category = (int)categories.size() - 1;
+	if (!wasParts)
+		for (int i = 0; i + 1 < (int)categories.size(); i++)
+			if (categories[i].title == was) { category = i; break; }
+	if (!wasParts && category == (int)categories.size() - 1) category = 0;
+	fill();
+}
+
+bool GatePalette::canMoveCategory(int delta) const {
+	if (gtk_entry_get_text_length(GTK_ENTRY(search)) > 0 || showingParts()) return false;
+	const int to = category + delta;
+	return category >= 0 && to >= 0 && to < (int)categories.size() - 1;   // never past My Parts
+}
+
+bool GatePalette::moveCategory(int delta) {
+	if (!canMoveCategory(delta)) return false;
+	return sidepanel::moveCategory(categories[category].title, delta);
+}
+
+std::vector<std::string> GatePalette::menuTitles() const {
+	std::vector<std::string> out;
+	for (const Category& c : categories) out.push_back(c.title);
+	return out;
+}
+
+GtkWidget* GatePalette::tilesWidget() const { return tiles ? tiles->widget() : nullptr; }
+GtkWidget* GatePalette::pickerWidget() const { return picker ? picker->widget() : nullptr; }
+bool GatePalette::tileCentre(int i, double& x, double& y) const { return tiles && tiles->centreOf(i, x, y); }
+// Now, rather than after the search box's pause.
+void GatePalette::setSearch(const std::string& text) {
+	g_signal_handlers_block_by_func(search, (gpointer)searchChangedCb, this);
+	gtk_entry_set_text(GTK_ENTRY(search), text.c_str());
+	g_signal_handlers_unblock_by_func(search, (gpointer)searchChangedCb, this);
+	fill();
 }
 
 bool GatePalette::showingParts() const {
@@ -420,14 +501,14 @@ void GatePalette::fill() {
 	const std::string query = lower(gtk_entry_get_text(GTK_ENTRY(search)));
 	if (!query.empty()) {
 		// Searching looks through every category.
-		for (const Category& c : categories)
-			for (const Gate& g : c.gates)
-				if (lower(g.caption).find(query) != std::string::npos || lower(g.name).find(query) != std::string::npos) shown.push_back(g);
+		for (const Gate& g : everyGate)
+			if (lower(g.caption).find(query) != std::string::npos || lower(g.name).find(query) != std::string::npos) shown.push_back(g);
 	} else if (category >= 0 && category < (int)categories.size()) {
 		shown = categories[category].gates;
 	}
 	if (tiles) tiles->reset();
 	if (picker) picker->redraw();
+	if (win) win->updateSidePanelActions();
 }
 
 struct CategoryChoice { GatePalette* palette; int index; };
@@ -495,3 +576,105 @@ void GatePalette::partsChanged() {
 }
 
 void GatePalette::searchChangedCb(GtkSearchEntry*, gpointer self) { static_cast<GatePalette*>(self)->fill(); }
+
+// ---- The options (View > Side Panel) ----------------------------------------------
+
+namespace sidepanel {
+
+namespace {
+
+std::vector<std::string> titlesOf(const std::vector<std::string>& saved) {
+	std::vector<std::string> out;
+	for (int c : libraryOrder(saved))
+		if (cl_library_gate_count(c) > 0) out.push_back(cl_library_category_title(c));
+	return out;
+}
+
+// Saved, and every window (and Settings) takes it.
+void changed() {
+	prefs().save();
+	for (CircuitWindow* w : circuitWindows()) w->sidePanelChanged();
+	settings::sidePanelChanged();
+}
+
+}  // namespace
+
+std::vector<std::string> titles() { return titlesOf(prefs().paletteCategoryOrder); }
+std::vector<std::string> libraryTitles() { return titlesOf({}); }
+bool orderIsDefault() { return titles() == libraryTitles(); }
+
+void setSort(int sort) {
+	if (sort < CL_PALETTE_SORT_DEFAULT || sort > CL_PALETTE_SORT_INPUTS) sort = CL_PALETTE_SORT_DEFAULT;
+	if (prefs().paletteSort == sort) return;
+	prefs().paletteSort = sort;
+	changed();
+}
+
+void setRight(bool right) {
+	if (prefs().panelRight == right) return;
+	prefs().panelRight = right;
+	changed();
+}
+
+bool moveCategory(const std::string& title, int delta) {
+	std::vector<std::string> t = titles();
+	const auto at = std::find(t.begin(), t.end(), title);
+	if (at == t.end()) return false;
+	const int i = (int)(at - t.begin()), to = i + delta;
+	if (to < 0 || to >= (int)t.size()) return false;
+	std::swap(t[i], t[to]);
+	// Back in the library's order: nothing to keep.
+	if (t == libraryTitles()) t.clear();
+	prefs().paletteCategoryOrder = t;
+	changed();
+	return true;
+}
+
+void resetOrder() {
+	if (prefs().paletteCategoryOrder.empty()) return;
+	prefs().paletteCategoryOrder.clear();
+	changed();
+}
+
+void fillMenu(GMenu* menu) {
+	auto item = [](GMenu* m, const char* label, const char* action) {
+		GMenuItem* it = g_menu_item_new(label, action);
+		g_menu_append_item(m, it);
+		g_object_unref(it);
+	};
+	GMenu* sorts = g_menu_new();
+	item(sorts, "Sort by Default _Order", "win.palette-sort-default");
+	item(sorts, "Sort by _Name", "win.palette-sort-name");
+	item(sorts, "Sort by Number of _Inputs", "win.palette-sort-inputs");
+	g_menu_append_section(menu, nullptr, G_MENU_MODEL(sorts));
+	g_object_unref(sorts);
+	GMenu* order = g_menu_new();
+	item(order, "Move Category _Up", "win.palette-category-up");
+	item(order, "Move Category Do_wn", "win.palette-category-down");
+	item(order, "_Reset Category Order", "win.palette-category-reset");
+	g_menu_append_section(menu, nullptr, G_MENU_MODEL(order));
+	g_object_unref(order);
+	GMenu* side = g_menu_new();
+	item(side, "Panel on the _Left", "win.panel-left");
+	item(side, "Panel on the Ri_ght", "win.panel-right");
+	g_menu_append_section(menu, nullptr, G_MENU_MODEL(side));
+	g_object_unref(side);
+}
+
+void popup(CircuitWindow* w, GtkWidget* from, GdkEvent* e) {
+	if (w == nullptr || from == nullptr) return;
+	w->updateSidePanelActions();
+	GMenu* model = g_menu_new();
+	fillMenu(model);
+	GtkWidget* menu = gtk_menu_new_from_model(G_MENU_MODEL(model));
+	g_object_unref(model);
+	// Attached to the panel, so its items find the window's actions.
+	gtk_menu_attach_to_widget(GTK_MENU(menu), from, nullptr);
+	g_signal_connect(menu, "deactivate", CL_CALLBACK(+[](GtkMenuShell* m, gpointer) {
+		g_idle_add([](gpointer m) -> gboolean { gtk_widget_destroy(GTK_WIDGET(m)); return G_SOURCE_REMOVE; }, m);
+	}), nullptr);
+	gtk_widget_show_all(menu);
+	gtk_menu_popup_at_pointer(GTK_MENU(menu), e);
+}
+
+}  // namespace sidepanel

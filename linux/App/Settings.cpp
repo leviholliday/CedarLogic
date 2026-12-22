@@ -13,6 +13,7 @@
 #include "SyncUI.h"
 #include "TitleButtons.h"
 #include "Toolbar.h"
+#include "Palette.h"
 #include "Updater.h"
 #include "Window.h"
 
@@ -545,6 +546,105 @@ GtkWidget* generalPage() {
 	return r.grid;
 }
 
+// ---- The side panel's sort, categories and side (View > Side Panel too) ---------------
+
+// Appearance's rows, while the page is up (View > Side Panel's changes show in them).
+struct SidePanelRows {
+	GtkWidget *sort = nullptr, *list = nullptr, *up = nullptr, *down = nullptr, *reset = nullptr, *side = nullptr;
+	bool filling = false;
+};
+SidePanelRows* g_sideRows = nullptr;
+
+std::string selectedCategory(SidePanelRows* s) {
+	GtkListBoxRow* row = gtk_list_box_get_selected_row(GTK_LIST_BOX(s->list));
+	if (!row) return "";
+	const char* t = static_cast<const char*>(g_object_get_data(G_OBJECT(row), "cl-title"));
+	return t ? t : "";
+}
+
+// The rows as the settings are now; `keep`: the category to leave selected.
+void showSidePanelRows(SidePanelRows* s, std::string keep) {
+	s->filling = true;
+	if (gtk_combo_box_get_active(GTK_COMBO_BOX(s->sort)) != prefs().paletteSort) gtk_combo_box_set_active(GTK_COMBO_BOX(s->sort), prefs().paletteSort);
+	if (gtk_combo_box_get_active(GTK_COMBO_BOX(s->side)) != (prefs().panelRight ? 1 : 0)) gtk_combo_box_set_active(GTK_COMBO_BOX(s->side), prefs().panelRight ? 1 : 0);
+	GList* kids = gtk_container_get_children(GTK_CONTAINER(s->list));
+	for (GList* k = kids; k; k = k->next) gtk_widget_destroy(GTK_WIDGET(k->data));
+	g_list_free(kids);
+	const std::vector<std::string> titles = sidepanel::titles();
+	if (keep.empty() && !titles.empty()) keep = titles.front();
+	int selected = -1;
+	for (int i = 0; i < (int)titles.size(); i++) {
+		GtkWidget* l = gtk_label_new(titles[i].c_str());
+		gtk_label_set_xalign(GTK_LABEL(l), 0);
+		gtk_widget_set_margin_start(l, 10);
+		gtk_widget_set_margin_end(l, 10);
+		gtk_widget_set_margin_top(l, 4);
+		gtk_widget_set_margin_bottom(l, 4);
+		GtkWidget* row = gtk_list_box_row_new();
+		gtk_container_add(GTK_CONTAINER(row), l);
+		g_object_set_data_full(G_OBJECT(row), "cl-title", g_strdup(titles[i].c_str()), g_free);
+		gtk_list_box_insert(GTK_LIST_BOX(s->list), row, -1);
+		if (titles[i] == keep) selected = i;
+	}
+	gtk_widget_show_all(s->list);
+	if (selected >= 0) gtk_list_box_select_row(GTK_LIST_BOX(s->list), gtk_list_box_get_row_at_index(GTK_LIST_BOX(s->list), selected));
+	const int n = (int)titles.size();
+	gtk_widget_set_sensitive(s->up, selected > 0);
+	gtk_widget_set_sensitive(s->down, selected >= 0 && selected < n - 1);
+	gtk_widget_set_sensitive(s->reset, !sidepanel::orderIsDefault());
+	s->filling = false;
+}
+
+void addSidePanelRows(Rows& r) {
+	SidePanelRows* s = new SidePanelRows();
+	g_sideRows = s;
+	s->sort = combo({ "Default order", "By name", "By number of inputs" }, prefs().paletteSort, [s](int i) {
+		if (!s->filling && i >= 0) sidepanel::setSort(i);
+	});
+	r.add("Sort gates", s->sort, "Within each category. My Parts keep the order you saved them in.");
+	GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+	s->list = gtk_list_box_new();
+	gtk_widget_set_name(s->list, "category-order");
+	gtk_list_box_set_selection_mode(GTK_LIST_BOX(s->list), GTK_SELECTION_BROWSE);
+	GtkWidget* frame = gtk_frame_new(nullptr);
+	gtk_container_add(GTK_CONTAINER(frame), s->list);
+	gtk_widget_set_halign(frame, GTK_ALIGN_START);
+	gtk_widget_set_size_request(frame, 260, -1);
+	gtk_box_pack_start(GTK_BOX(box), frame, FALSE, FALSE, 0);
+	GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+	auto move = [s](int delta) {
+		const std::string t = selectedCategory(s);
+		if (!t.empty()) sidepanel::moveCategory(t, delta);
+	};
+	s->up = button("Move Up", [move] { move(-1); });
+	s->down = button("Move Down", [move] { move(1); });
+	s->reset = button("Reset", [] { sidepanel::resetOrder(); });
+	gtk_box_pack_start(GTK_BOX(buttons), s->up, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(buttons), s->down, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(buttons), s->reset, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(box), buttons, FALSE, FALSE, 0);
+	r.add("Categories", box, "The order of the category menu, and of Shift+1…Shift+0. My Parts stays last.");
+	s->side = combo({ "Left", "Right" }, prefs().panelRight ? 1 : 0, [s](int i) {
+		if (!s->filling && i >= 0) sidepanel::setRight(i == 1);
+	});
+	r.add("Panel side", s->side, "Which side of the canvas the side panel sits on.");
+	g_signal_connect(s->list, "row-selected", CL_CALLBACK(+[](GtkListBox*, GtkListBoxRow* row, gpointer p) {
+		SidePanelRows* s = static_cast<SidePanelRows*>(p);
+		if (s->filling) return;
+		const int i = row ? gtk_list_box_row_get_index(row) : -1;
+		const int n = (int)sidepanel::titles().size();
+		gtk_widget_set_sensitive(s->up, i > 0);
+		gtk_widget_set_sensitive(s->down, i >= 0 && i < n - 1);
+	}), s);
+	// Gone with the list (before its rows go, so their going reaches nothing).
+	g_signal_connect(s->list, "destroy", CL_CALLBACK(+[](GtkWidget* list, gpointer p) {
+		g_signal_handlers_disconnect_by_data(list, p);
+		if (g_sideRows == p) g_sideRows = nullptr;
+		delete static_cast<SidePanelRows*>(p);
+	}), s);
+	showSidePanelRows(s, "");
+}
+
 GtkWidget* appearancePage() {
 	Rows r;
 	Prefs& p = prefs();
@@ -588,6 +688,7 @@ GtkWidget* appearancePage() {
 	gtk_box_pack_start(GTK_BOX(side), check("Show category shortcuts", p.showCategoryKeys, [](bool on) { prefs().showCategoryKeys = on; apply(); }),
 	                   FALSE, FALSE, 0);
 	r.add("Side panel", side, "The names under the gates, and Shift+1…Shift+0 beside the categories that jump to them.");
+	addSidePanelRows(r);
 	return r.grid;
 }
 
@@ -1190,6 +1291,10 @@ void themeChanged() {
 	if (g_settings == nullptr) return;
 	g_settings->bar->redraw();
 	if (g_settings->pageWidget) gtk_widget_queue_draw(g_settings->pageWidget);
+}
+
+void sidePanelChanged() {
+	if (g_sideRows) showSidePanelRows(g_sideRows, selectedCategory(g_sideRows));
 }
 
 int pageCount() { return PageCount; }
