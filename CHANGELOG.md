@@ -8,6 +8,7 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 
 ### Added
 
+- **Side panel options.** View > Side Panel sorts each category's gates by name or by number of inputs, moves the category you're looking at up or down the list (Reset Category Order puts them back; Shift+1 to Shift+0 follow the new order), and puts the panel on the right of the window. Right-click the panel for the same choices; Settings > Appearance has them too. They're yours alone and never saved in a circuit. (Mac, Windows, Linux)
 - **Windows and Linux: Search Commands.** Help > Search Commands… (Ctrl+Shift+P) finds any menu command as you type its name, like "tidy" or "truth table", with its menu and shortcut; Enter runs it, as the Mac's Help menu search does. (Windows, Linux)
 - **Wire colours.** Settings > Appearance has a colour for each signal (high, low, floating, unknown, conflict), a colour-blind-friendly set and Reset to Defaults. They're yours alone and never saved in a circuit. (Mac beta 4.1.2; Windows and Linux to follow)
 

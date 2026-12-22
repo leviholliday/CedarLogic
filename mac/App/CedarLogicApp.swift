@@ -30,6 +30,7 @@ struct CedarLogicApp: App {
             RenderUI.runIfAsked()
             RenderActions.runIfAsked()
             RenderWindow.runIfAsked()
+            RenderSidePanel.runIfAsked()
             RenderPresenter.runIfAsked()
             RenderClassroom.runIfAsked()
             RenderIntro.runIfAsked()
