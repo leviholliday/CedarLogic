@@ -291,7 +291,8 @@ Direct2D here. And:
   dragged from it, PASS or FAIL for each (CI runs it). For pictures,
   `--panel left|right`, `--palette-sort default|name|inputs`,
   `--palette-category "Basic Gates"` and `--side-menu` (the panel's
-  right-click menu open), none of them kept.
+  right-click menu open), none of them kept; `--dialog preferences --page 1
+  --settings-side-panel` shows Settings > Appearance's side panel rows.
 - `CedarLogic.exe --lab-report circuit.cdl out.pdf [bw]` -- the circuit run for a
   while, then its lab report (File > Export Lab Report) written without a
   window; `bw` for black and white (CI runs it and keeps the PDFs).

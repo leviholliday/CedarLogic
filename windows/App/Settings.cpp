@@ -582,6 +582,17 @@ std::string g_actionsSearch;   // Settings > Actions' search as it opens (--acti
 }  // namespace
 
 void setPreferencesPage(int page) { g_page = page; }
+
+// --settings-side-panel: Appearance's side panel rows in view, for a picture.
+bool g_toSidePanel = false;
+Form* g_scrolling = nullptr;
+int g_scrollTarget = 0;
+void setPreferencesSidePanel() { g_toSidePanel = true; }
+void CALLBACK scrollForPicture(HWND h, UINT, UINT_PTR id, DWORD) {
+	KillTimer(h, id);
+	if (g_scrolling) g_scrolling->scrollTo(g_scrollTarget);
+	g_scrolling = nullptr;
+}
 void setActionsSearch(const std::string& query) { g_actionsSearch = query; }
 const std::string& actionsSearch() { return g_actionsSearch; }
 
@@ -814,9 +825,9 @@ void showPreferencesDialog(HWND parent) {
 	               "The names under the gates, and Shift+1…Shift+0 beside the categories that jump to them."))] =
 		[](Form& form, int i) { prefs().showCategoryKeys = form.checked(i); apply(); };
 	// View > Side Panel's options (Palette.h's sidepanel), as rows of their own.
-	on[f.add(choice("Sort gates:", { "Default order", "By name", "By number of inputs" }, p.paletteSort,
-	                "The order of the gates in each category. My Parts keeps the order you saved them in."))] =
-		[](Form& form, int i) { sidepanel::setSort(form.choice(i)); };
+	const int sortField = f.add(choice("Sort gates:", { "Default order", "By name", "By number of inputs" }, p.paletteSort,
+	                "The order of the gates in each category. My Parts keeps the order you saved them in."));
+	on[sortField] = [](Form& form, int i) { sidepanel::setSort(form.choice(i)); };
 	// The categories in the category menu's order: click one, then move it.
 	const int categoryCount = (int)sidepanel::titles().size();
 	int categoryAt = 0;
@@ -1092,6 +1103,11 @@ void showPreferencesDialog(HWND parent) {
 		}
 		form.enable(major, prefs().showGrid);
 		showCategories(form);
+		if (g_toSidePanel && sortField >= 0) {
+			g_scrolling = &form;
+			g_scrollTarget = form.fields[(size_t)sortField].top - scaled(60, dpiOf(form.dialog));
+			SetTimer(form.dialog, 0x5AE, 300, scrollForPicture);
+		}
 		SetPropW(form.fields[list.note].hwnd, L"clTip", (HANDLE)1);
 		SetWindowSubclass(list.hwnd(), shortcutListProc, 1, (DWORD_PTR)&list);
 		// The keys pressed are the shortcut, not the start of a word for an

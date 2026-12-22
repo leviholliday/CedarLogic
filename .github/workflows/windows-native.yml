@@ -734,7 +734,9 @@ jobs:
             timeout 90 "$A" --$t --panel right --side-menu --screenshot "$PWD/renders/side-panel/menu-right-$t.png" res/samples/practice.cdl || true
             timeout 90 "$A" --$t --panel right --split --screenshot "$PWD/renders/side-panel/right-split-$t.png" res/samples/practice.cdl || true
           done
-          timeout 90 "$A" --light --dialog preferences --page 1 --screenshot "$PWD/renders/side-panel/settings-appearance.png" res/samples/practice.cdl || true
+          for t in light dark; do
+            timeout 90 "$A" --$t --dialog preferences --page 1 --settings-side-panel --screenshot "$PWD/renders/side-panel/settings-$t.png" res/samples/practice.cdl || true
+          done
           ls renders/side-panel
           timeout 180 "$A" --side-panel-check res/samples/practice.cdl | tee side-panel-check.log
           test "${PIPESTATUS[0]}" -eq 0

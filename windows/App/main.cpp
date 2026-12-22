@@ -1283,6 +1283,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		if (a == "--command-search-check") { gSearchCheck = true; continue; }
 		if (a == "--side-panel-check") { gSidePanelCheck = true; continue; }
 		if (a == "--side-menu") { gSideMenu = true; continue; }
+		if (a == "--settings-side-panel") { setPreferencesSidePanel(); continue; }
 		if (a == "--palette-sort" && i + 1 < argc) {
 			const std::string v = U(argv[++i]);
 			gPaletteSort = v == "name" ? CL_PALETTE_SORT_NAME : v == "inputs" ? CL_PALETTE_SORT_INPUTS : CL_PALETTE_SORT_DEFAULT;
