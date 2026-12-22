@@ -321,7 +321,7 @@ void D2DScene::strokeGeometry(ID2D1Geometry* g, const render::Stroke& s) {
 	if (b == nullptr) return;
 	ID2D1StrokeStyle* style = strokeStyle(s);
 	// Device pixels, like the wx app; zero is a hairline, as in Skia.
-	rt->DrawGeometry(g, b, s.width > 0 ? s.width : 1.0f, style);
+	rt->DrawGeometry(g, b, (s.width > 0 ? s.width : 1.0f) * strokeScale, style);
 }
 
 void D2DScene::fillGeometry(ID2D1Geometry* g, const render::Color& c) {
@@ -389,7 +389,7 @@ void D2DScene::lines(const render::Point* pts, std::size_t count, const render::
 	if (b == nullptr) return;
 	ID2D1StrokeStyle* style = strokeStyle(s);
 	const Matrix m = current();
-	const float w = s.width > 0 ? s.width : 1.0f;
+	const float w = (s.width > 0 ? s.width : 1.0f) * strokeScale;
 	for (std::size_t i = 0; i + 1 < count; i += 2) {
 		Point2 a, z;
 		if (apply(m, pts[i], a) && apply(m, pts[i + 1], z)) rt->DrawLine(D2D1::Point2F(a.x, a.y), D2D1::Point2F(z.x, z.y), b, w, style);

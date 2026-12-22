@@ -105,6 +105,7 @@ static std::string installChannelMarker() {
 void Prefs::load() {
 	GKeyFile* k = g_key_file_new();
 	const bool existed = g_key_file_load_from_file(k, prefsPath().c_str(), G_KEY_FILE_NONE, nullptr);
+	std::string oneSet;   // wire colours from when both themes shared them
 	{
 		const bool hasChannel = existed && g_key_file_has_key(k, kGroup, "updateChannel", nullptr);
 		const ChannelStart c = startingChannel(existed, hasChannel, hasChannel ? readInt(k, "updateChannel", 0, 0, 1) : 0,
@@ -151,7 +152,12 @@ void Prefs::load() {
 		wireDots = readBool(k, "wireDots", wireDots);
 		wireDotSize = readDouble(k, "wireDotSize", wireDotSize, 0.05, 0.5);
 		lowWire = readInt(k, "lowWire", lowWire, 0, 3);
-		wireColors = readString(k, "wireColors", "");
+		wireColorsLight = readString(k, "wireColorsLight", "");
+		wireColorsDark = readString(k, "wireColorsDark", "");
+		// One set for both themes, before each had its own (moved below, once
+		// it's known which theme is on).
+		if (!g_key_file_has_key(k, kGroup, "wireColorsLight", nullptr) && !g_key_file_has_key(k, kGroup, "wireColorsDark", nullptr))
+			oneSet = readString(k, "wireColors", "");
 		mouseWheel = readInt(k, "mouseWheel", mouseWheel, 0, 1);
 		touchpadScroll = readInt(k, "touchpadScroll", touchpadScroll, 0, 1);
 		reverseWheel = readBool(k, "reverseWheel", reverseWheel);
@@ -262,6 +268,10 @@ void Prefs::load() {
 	case 3: break;   // as last time
 	default: dark = systemPrefersDark(); break;
 	}
+	if (!oneSet.empty()) {
+		wireColorsLight = cl_signal_colors_migrated(oneSet.c_str(), false, dark);
+		wireColorsDark = cl_signal_colors_migrated(oneSet.c_str(), true, dark);
+	}
 }
 
 void Prefs::save() const {
@@ -277,7 +287,8 @@ void Prefs::save() const {
 	g_key_file_set_boolean(k, kGroup, "wireDots", wireDots);
 	g_key_file_set_double(k, kGroup, "wireDotSize", wireDotSize);
 	g_key_file_set_integer(k, kGroup, "lowWire", lowWire);
-	g_key_file_set_string(k, kGroup, "wireColors", wireColors.c_str());
+	g_key_file_set_string(k, kGroup, "wireColorsLight", wireColorsLight.c_str());
+	g_key_file_set_string(k, kGroup, "wireColorsDark", wireColorsDark.c_str());
 	g_key_file_set_integer(k, kGroup, "mouseWheel", mouseWheel);
 	g_key_file_set_integer(k, kGroup, "touchpadScroll", touchpadScroll);
 	g_key_file_set_boolean(k, kGroup, "reverseWheel", reverseWheel);
@@ -390,7 +401,8 @@ void Prefs::applyWireDots() const {
 	static const double colors[][3] = { { 0.62, 0.67, 0.76 }, { 0.47, 0.58, 0.84 }, { 0.86, 0.87, 0.90 } };
 	if (lowWire >= 0 && lowWire < 3) cl_set_low_wire_color(true, colors[lowWire][0], colors[lowWire][1], colors[lowWire][2]);
 	else cl_set_low_wire_color(false, 0, 0, 0);
-	cl_set_signal_colors(wireColors.c_str());
+	cl_set_signal_colors(false, wireColorsLight.c_str());
+	cl_set_signal_colors(true, wireColorsDark.c_str());
 }
 
 // The desktop's own recent list, so the file manager and file choosers know it.

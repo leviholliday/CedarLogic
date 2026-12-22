@@ -991,7 +991,7 @@ void Canvas::drawWireTag(cairo_t* cr, float w, float h) {
 	// Your own colour for that signal (Settings > Appearance > Wire colours) takes its place.
 	double ownR = 0, ownG = 0, ownB = 0;
 	bool darkText = false;
-	if (cl_signal_tag_color(state, &ownR, &ownG, &ownB, &darkText)) c = colorF((float)ownR, (float)ownG, (float)ownB);
+	if (cl_signal_tag_color(state, prefs().dark || win->simView(), &ownR, &ownG, &ownB, &darkText)) c = colorF((float)ownR, (float)ownG, (float)ownB);
 	const float tw = faceWidth(text, "Monospace", 12, true);
 	RectF r = rectF((float)lastX + 14, (float)lastY - 30, (float)lastX + 14 + tw + 14, (float)lastY - 30 + 20);
 	if (r.right > w - 4) { const float rw = r.right - r.left; r.left = (float)lastX - 14 - rw; r.right = r.left + rw; }

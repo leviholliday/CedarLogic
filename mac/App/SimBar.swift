@@ -30,7 +30,7 @@ struct SimBar: View {
 
     private let on = Color(.sRGB, red: 0.28, green: 0.93, blue: 1.0)
     /// A switch or light that's on: High's colour, when it's one of yours.
-    private var high: Color { let c = prefs.signalColor(Int(CL_SIGNAL_HIGH)); return c.own ? c.color : on }
+    private var high: Color { let c = prefs.signalColor(Int(CL_SIGNAL_HIGH), dark: true); return c.own ? c.color : on }
     private let ink = Color(.sRGB, red: 0.86, green: 0.93, blue: 1.0)
     private let dim = Color(.sRGB, red: 0.48, green: 0.58, blue: 0.68)
     private let live = Color(.sRGB, red: 0.36, green: 1.0, blue: 0.62)

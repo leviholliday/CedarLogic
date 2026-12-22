@@ -6,9 +6,9 @@ Fixes go into the **current release** and the **current beta**. Older versions d
 
 | App | Gets fixes | Notes |
 |---|---|---|
-| CedarLogic for Mac | the newest release and the newest beta | Normal testers follow releases, Beta testers get betas first (Settings > General > Testing group). On 2026-11-18 the newest release is 4.1. |
-| CedarLogic for Windows | the newest release and the newest test build | Normal testers follow releases (4.1.1 on 2026-12-01), Beta testers get the rolling test build too. |
-| CedarLogic for Linux | the newest release and the newest test build | Normal testers follow releases (4.1.1 on 2026-12-01), Beta testers get the rolling test build too. |
+| CedarLogic for Mac | the newest release and the newest beta | Normal testers follow releases, Beta testers get betas first (Settings > General > Testing group). |
+| CedarLogic for Windows | the newest release and the newest test build | Normal testers follow releases, Beta testers get the rolling test build too. |
+| CedarLogic for Linux | the newest release and the newest test build | Normal testers follow releases, Beta testers get the rolling test build too. |
 | CedarLogic Online | the website as it is now | |
 | CedarLogic Classic (the wx app) | none | Retired. The last version was 4.0.2 (beta), September 2026. Use the native app for your computer instead. |
 
@@ -48,11 +48,11 @@ Your circuits are encrypted on your device before they leave it, with a key made
 
 Classes use codes, not accounts. Names, assignments, hand-ins and answers are encrypted before they leave a device, so the class service (on Cloudflare) can't read them. The design is in [docs/CLASSROOM.md](docs/CLASSROOM.md).
 
-### Crash reports and usage stats (Mac only, if you say yes)
+### Crash reports and usage stats (Mac, Windows and Linux, if you say yes)
 
-Both are off until you say yes. The Mac app asks once, one question for both (the welcome's "A small favour" page, or a sheet after an update), and Settings > Privacy turns each on or off, shows what's sent and deletes what has been. A school can turn them off for everyone with the `DisableCrashReporting` and `DisableUsageStats` settings. [docs/PRIVACY.md](docs/PRIVACY.md) has exactly what each one sends; usage stats are counts and settings, never circuits, files or names.
+Both are off until you say yes. Each app asks once, one question for both (the welcome's "A small favour" page, or a sheet after an update), and Settings > Privacy turns each on or off, shows what's sent and deletes what has been. A school can turn them off for everyone with the `DisableCrashReporting` and `DisableUsageStats` settings. [docs/PRIVACY.md](docs/PRIVACY.md) has exactly what each one sends on each system; usage stats are counts and settings, never circuits, files or names.
 
-Crash reports go to [Sentry](https://sentry.io) and carry where the app crashed (the stack of each thread), the app version and build, your testing group, and the basic device details Sentry adds (macOS version, Mac model, memory). They don't carry your circuits, files or name: Sentry's trail of clicks, windows and web requests is off, its personal-data option is off, and any `/Users/<your name>/` in a path becomes `/Users/<user>/` before the report leaves. The Windows and Linux apps have no crash reporter.
+Crash reports go to [Sentry](https://sentry.io) and carry where the app crashed (the stack of each thread), the app version and build, your testing group, and the basic device details Sentry adds (on the Mac: macOS version, model, memory; on Windows and Linux: the system's version). They don't carry your circuits, files or name: Sentry's trail of clicks, windows and web requests is off, its personal-data option is off, and your user name is taken out of any path (`/Users/<user>/`) before the report leaves.
 
 ### Updates
 

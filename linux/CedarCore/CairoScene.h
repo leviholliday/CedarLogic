@@ -20,6 +20,7 @@ namespace cairo {
 
 class CairoScene : public render::Scene {
 public:
+	float strokeScale = 1;   // times every line's width (RenderStyle::strokeScale)
 	explicit CairoScene(cairo_t* ctx);
 
 	void setViewport(const render::Transform& worldToDevice) override;

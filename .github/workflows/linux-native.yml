@@ -369,6 +369,12 @@ jobs:
             timeout 60 "$APPIMAGE" --dark --sim-view --screenshot renders/window-sim.png res/samples/practice.cdl || true
           xvfb-run -a -s "-screen 0 1600x1000x24" \
             timeout 60 "$APPIMAGE" --light --screenshot renders/window-practice.png res/samples/practice.cdl || true
+          # What Copy Image leaves on the clipboard, read back.
+          for look in light dark; do
+            xvfb-run -a -s "-screen 0 1600x1000x24" \
+              timeout 60 "$APPIMAGE" --$look --copy-image res/samples/practice.cdl renders/copied-$look.png
+            test -s renders/copied-$look.png
+          done
           # Labels drawn both ways (linux/SMOOTHNESS.md step 3): on x86_64 each picture
           # below is taken again, straight after, with labels as filled outlines, as
           # before Cairo's cached glyphs were the default (CEDARLOGIC_GLYPH_TEXT=0),
@@ -1144,7 +1150,7 @@ jobs:
           ls -la appimages
           TAG=linux-native-testing
           NOTES=$(cat <<EOT
-          Native Linux test build from linux/native (${GITHUB_SHA::7}). Not a release: expect missing pieces.
+          Native Linux test build from linux/native (${GITHUB_SHA::7}). This is what Beta testers get: newer than the release and less tested. For the normal version, see https://cedarlogic.netlify.app/download/
 
           This is CedarLogic rebuilt natively for Linux, the way the Mac app was: GTK and Cairo on the same engine as every other CedarLogic, with no OpenGL at all, so it draws the same on a Raspberry Pi as on a PC.
 

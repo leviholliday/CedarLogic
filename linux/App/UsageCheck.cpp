@@ -218,7 +218,7 @@ int usageCheck() {
 	tp.accent = 2;
 	tp.wireDotSize = 0.25;
 	tp.studentName = "Secret Student Name";
-	tp.wireColors = "D55C03,,,,";   // your wire colours never go
+	tp.wireColorsLight = tp.wireColorsDark = "D55C03,,,,";   // your wire colours never go
 	tp.newTemplate = profile + "/.local/share/CedarLogic/Templates/My Lab";
 	tp.updateChannel = 1;
 	tp.showGateNames = false;

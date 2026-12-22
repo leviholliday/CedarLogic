@@ -102,7 +102,7 @@ d.set(false, forKey: "cl.showGrid")
 d.set(2, forKey: "cl.accent")
 d.set(0.25, forKey: "cl.wireDotSize")
 d.set("Secret Student Name", forKey: "cl.studentName")
-d.set("D55C03,,,,", forKey: "cl.wireColors")   // your wire colours never go
+d.set("D55C03,,,,", forKey: "cl.wireColorsLight"); d.set("D55C03,,,,", forKey: "cl.wireColorsDark")   // your wire colours never go
 d.set(NSHomeDirectory() + "/Templates/My Lab", forKey: "cl.newTemplate")
 d.set("beta", forKey: "testingGroup")
 d.set(false, forKey: "cl.showGateNames")

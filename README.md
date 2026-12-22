@@ -41,13 +41,13 @@ irm https://cedarlogic.netlify.app/install.ps1 | iex
 
 It picks the installer for your PC (x64 or ARM64), checks it, and installs CedarLogic for you, with no administrator.
 
-With [winget](https://learn.microsoft.com/windows/package-manager/) (after release day, once Microsoft has accepted the listing):
+With [winget](https://learn.microsoft.com/windows/package-manager/) (once Microsoft has accepted the listing; it's still being reviewed):
 
 ```powershell
 winget install --id LeviHolliday.CedarLogic -e
 ```
 
-With [Scoop](https://scoop.sh) (from release day):
+With [Scoop](https://scoop.sh):
 
 ```powershell
 scoop bucket add cedarlogic https://github.com/leviholliday/scoop-cedarlogic
@@ -176,7 +176,7 @@ cmake --build build/logic && ctest --test-dir build/logic --output-on-failure
 - [Support](SUPPORT.md): which versions get fixes, where to ask, and what the apps send. In any of the apps, **Send Feedback** reaches the developer fastest.
 - Contact: [cedarlogic@proton.me](mailto:cedarlogic@proton.me)
 - [Security](SECURITY.md): how to report a problem privately
-- [Privacy](docs/PRIVACY.md): the Mac's crash reports and usage stats, both off unless you say yes
+- [Privacy](docs/PRIVACY.md): crash reports and usage stats on Mac, Windows and Linux, both off unless you say yes
 - [Contributing](CONTRIBUTING.md): building, checking and sending a change
 - [Changelog](CHANGELOG.md): what changed in each version
 - [Third-party code](THIRD-PARTY.md): what CedarLogic ships with and its licenses

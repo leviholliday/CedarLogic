@@ -76,6 +76,7 @@ bool gSimView = false;
 std::string gShow;
 // --lab-report <in.cdl> <out.pdf> [bw]: writes a lab report without a window.
 std::string gReportIn, gReportOut;
+bool gCopyImage = false;   // --copy-image <in.cdl> <out.png>: what Copy Image leaves on the clipboard
 bool gReportBW = false;
 // --splash-frame <t> <out.png> [--first]: the launch screen at t seconds.
 double gSplashAt = -1;
@@ -1225,6 +1226,10 @@ void startupCb(GApplication* gapp, gpointer) {
 		CLDocument* doc = gLibraryLoaded ? cl_document_open(gReportIn.c_str(), err, sizeof err) : nullptr;
 		if (doc == nullptr) { fprintf(stderr, "couldn't open %s: %s\n", gReportIn.c_str(), err); exit(1); }
 		for (int i = 0; i < 120; i++) cl_document_step(doc);
+		if (gCopyImage) {
+			if (!writeCopiedImage(doc, gReportOut)) { fprintf(stderr, "couldn't copy the picture\n"); exit(1); }
+			exit(0);
+		}
 		if (prefs().studentName.empty()) prefs().studentName = "Alex Student";
 		LabReportOptions o;
 		o.color = !gReportBW;
@@ -1733,6 +1738,12 @@ int main(int argc, char** argv) {
 			gSettingsCheckDir = argv[++i];
 			gSettingsCheckTag = argv[++i];
 			if (gScreenshot.empty()) gScreenshot = gSettingsCheckDir + "/unused.png";   // runs as a picture run does
+			continue;
+		}
+		if (strcmp(argv[i], "--copy-image") == 0 && i + 2 < argc) {
+			gReportIn = argv[++i];
+			gReportOut = argv[++i];
+			gCopyImage = true;
 			continue;
 		}
 		if (strcmp(argv[i], "--lab-report") == 0 && i + 2 < argc) {

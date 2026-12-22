@@ -349,7 +349,7 @@ void Canvas::drawWireTag(ID2D1RenderTarget* rt, float w, float h) {
 	// Your own colour for that signal (Settings > Appearance > Wire colours) takes its place.
 	double ownR = 0, ownG = 0, ownB = 0;
 	bool darkText = false;
-	if (cl_signal_tag_color(state, &ownR, &ownG, &ownB, &darkText)) c = D2D1::ColorF((float)ownR, (float)ownG, (float)ownB);
+	if (cl_signal_tag_color(state, prefs().dark || win->simView(), &ownR, &ownG, &ownB, &darkText)) c = D2D1::ColorF((float)ownR, (float)ownG, (float)ownB);
 	const std::wstring wt = W(text);
 	IDWriteTextLayout* layout = nullptr;
 	if (FAILED(dwFactory()->CreateTextLayout(wt.c_str(), (UINT32)wt.size(), f, 2000, 20, &layout))) return;

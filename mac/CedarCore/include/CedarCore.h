@@ -549,39 +549,54 @@ void cl_set_low_wire_color(bool on, double r, double g, double b);
 // ---- Wire colours ------------------------------------------------------------------
 // The colours signals are drawn in, as the person using the app likes them: a
 // preference, never part of a circuit, its clipboard text, a shared circuit
-// or a class. Each app keeps one string, five colours in CL_SIGNAL_ order as
-// "RRGGBB,RRGGBB,RRGGBB,RRGGBB,RRGGBB", an empty place (or no string) being a
-// state left at its default. A colour of their own is used on the light and
-// dark canvas and in Simulation View alike; a default keeps each one's own.
+// or a class. There are two sets, one for light mode and one for dark mode
+// and Simulation View (always dark), so colours picked for one theme never
+// show in the other. Each app keeps a string for each, five colours in
+// CL_SIGNAL_ order as "RRGGBB,RRGGBB,RRGGBB,RRGGBB,RRGGBB", an empty place (or
+// no string) being a state left at its default.
 // A bus goes from Low's colour to High's by how many of its bits are 1.
 enum { CL_SIGNAL_HIGH = 0, CL_SIGNAL_LOW = 1, CL_SIGNAL_HIZ = 2, CL_SIGNAL_UNKNOWN = 3, CL_SIGNAL_CONFLICT = 4, CL_SIGNAL_COUNT = 5 };
-// Draw with these from now on (null or "", all defaults). A place that isn't
-// a colour is a default.
-void cl_set_signal_colors(const char *spec);
-// The string with one state's colour changed, into `out` (40 bytes do). The
-// colour that state has by default (either of Low's: black, or the Low wires
-// choice) puts it back to its default, so it goes on following the theme.
-void cl_signal_colors_with(const char *spec, int state, double r, double g, double b, char *out, int outSize);
-// The ready-made colour-blind-friendly set: told apart in protanopia,
-// deuteranopia and tritanopia, and clear of both canvases
-// (mac/Tools/signal_colors_check.cpp measures it).
-const char *cl_signal_colors_colorblind(void);
+// Draw the light or dark set with these from now on (null or "", all
+// defaults). A place that isn't a colour is a default.
+void cl_set_signal_colors(bool dark, const char *spec);
+// A set's string with one state's colour changed, into `out` (40 bytes do).
+// The colour that state has by default in that theme puts it back to its
+// default (Low's on dark is the Low wires choice, and goes on following it).
+void cl_signal_colors_with(const char *spec, bool dark, int state, double r, double g, double b, char *out, int outSize);
+// The ready-made colour-blind-friendly set for each theme: Okabe and Ito's
+// published palette (SignalColors.cpp has the source, and why each signal got
+// its colour; mac/Tools/signal_colors_check.cpp measures them).
+const char *cl_signal_colors_colorblind(bool dark);
+// For a preference from when one set was used everywhere: what the light or
+// dark set starts as. It goes to the theme that's on (`darkNow`), where it was
+// being looked at, and the other goes back to its defaults; the old
+// colour-blind-friendly set becomes each theme's own new one. (`oneSet`
+// itself may be what's returned.)
+const char *cl_signal_colors_migrated(const char *oneSet, bool forDark, bool darkNow);
 // What a state is drawn in on the light or dark canvas now; true when it's
 // one of their own.
 bool cl_signal_color(int state, bool dark, double *r, double *g, double *b);
 // A plain name for a colour ("Orange", "Dark grey"), and the one Help calls a
 // state by: the default's, or the name of their own colour for it.
 const char *cl_color_name(double r, double g, double b);
-const char *cl_signal_color_name(int state);
+const char *cl_signal_color_name(int state, bool dark);
 // The chip with a wire's value beside the pointer, for '1', '0', 'Z', 'X' or
 // '!': true and the colour when that state has one of their own (else the
 // app's usual chip), and whether dark text reads better on it than white.
-bool cl_signal_tag_color(char value, double *r, double *g, double *b, bool *darkText);
-// cl_document_draw_ex in the classic colours whatever the preference says:
-// for pictures that leave the app in a fixed look (Export's Light).
-void cl_document_draw_classic(CLDocument *doc, int page, CLContext ctx, double backingScale,
+bool cl_signal_tag_color(char value, bool dark, double *r, double *g, double *b, bool *darkText);
+
+// ---- Pictures that leave the app ------------------------------------------------------
+// cl_document_draw_ex and _fitted_ink for a picture to save or copy, at
+// `backingScale` pixels a point. Lines are as many times wider, so the
+// picture looks the same at any size, only sharper; in a window they stay
+// one pixel or so. `classic`: the usual wire colours whatever the preference
+// says (a lab report).
+void cl_document_draw_picture(CLDocument *doc, int page, CLContext ctx, double backingScale,
                               double originX, double originY, double unitsPerPoint,
-                              const CLDrawOptions *options);
+                              const CLDrawOptions *options, bool classic);
+bool cl_document_draw_fitted_picture(CLDocument *doc, int page, CLContext ctx,
+                                     double width, double height, double margin,
+                                     double backingScale, int style, bool ink);
 
 // Simulation View: dashes marching away from each wire's driver along wires
 // that are on, and a bloom around lit lights. `phasePoints` grows with time.

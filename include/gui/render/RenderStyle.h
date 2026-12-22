@@ -59,8 +59,8 @@ const int kSignalCount = 5;
 
 // The viewer's own colours for signals, over the classic ones: a preference of
 // theirs, never part of a circuit. A state left alone is drawn as it always
-// was. One of their own is the same on every live canvas: light, dark and
-// Simulation View.
+// was. There are two sets: one for the light canvas, and one for the dark
+// canvas and Simulation View (which is always dark).
 struct SignalColors {
 	bool own[kSignalCount] = { false, false, false, false, false };
 	Color color[kSignalCount];
@@ -71,9 +71,9 @@ struct SignalColors {
 	Color lowDark;
 };
 
-// The ones live styles draw with. Nobody sets them in the wx app, the tests or
-// a file render, so those are always classic.
-inline SignalColors& signalColors() { static SignalColors c; return c; }
+// The ones live styles draw with, light or dark. Nobody sets them in the wx
+// app, the tests or a file render, so those are always classic.
+inline SignalColors& signalColors(bool dark) { static SignalColors c[2]; return c[dark ? 1 : 0]; }
 
 struct RenderStyle {
 	bool showGrid;        // print: false
@@ -114,6 +114,10 @@ struct RenderStyle {
 	TitleBlock titleBlock;
 	// The viewer's signal colours (screen() sets them); null, the classic ones.
 	const SignalColors* signals = nullptr;
+	// Line widths are in device pixels, right for a window. A picture drawn at
+	// several pixels a point needs them that many times wider, or its wires get
+	// finer the sharper it is, and vanish at the size it's pasted at.
+	float strokeScale = 1.0f;
 
 	RenderStyle()
 		: showGrid(true), showSelection(true),
@@ -325,7 +329,7 @@ struct RenderStyle {
 	static RenderStyle screen(bool dark = false) {
 		RenderStyle s;  // other defaults are the screen style
 		s.darkMode = dark;
-		s.signals = &signalColors();
+		s.signals = &signalColors(dark);
 		return s;
 	}
 

@@ -243,7 +243,8 @@ final class CircuitCanvasNSView: NSView {
         let tag = (text: t.text, state: t.state, at: at)
         // Your own colour for that signal (Settings > Appearance > Wire colours) takes its place.
         var own = (r: 0.0, g: 0.0, b: 0.0), darkText = false
-        let isOwn = tag.state.asciiValue.map { cl_signal_tag_color(CChar($0), &own.r, &own.g, &own.b, &darkText) } ?? false
+        let clDark = controller?.simView == true || (clMode ? Prefs.shared.dark : theme.darkCircuit)
+        let isOwn = tag.state.asciiValue.map { cl_signal_tag_color(CChar($0), clDark, &own.r, &own.g, &own.b, &darkText) } ?? false
         let usual: NSColor = switch tag.state {
         case "1": NSColor(srgbRed: 0.13, green: 0.68, blue: 0.3, alpha: 1)
         case "0": NSColor(white: 0.42, alpha: 1)

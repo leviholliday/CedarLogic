@@ -79,11 +79,11 @@ void CGScene::popTransform() {
 void CGScene::stroke(CGPathRef path, const render::Stroke& s) {
 	CGContextSaveGState(ctx);
 	CGContextAddPath(ctx, path);
-	CGContextSetLineWidth(ctx, s.width);   // device pixels, like the wx app
+	CGContextSetLineWidth(ctx, s.width * strokeScale);   // device pixels, like the wx app
 	CGContextSetLineCap(ctx, toCap(s.cap));
 	if (s.roundJoin) CGContextSetLineJoin(ctx, kCGLineJoinRound);
 	if (s.dashed) {
-		const CGFloat dash[] = { 3.0, 3.0 };
+		const CGFloat dash[] = { 3.0 * strokeScale, 3.0 * strokeScale };
 		CGContextSetLineDash(ctx, 0, dash, 2);
 	}
 	CGContextSetRGBStrokeColor(ctx, s.color.r, s.color.g, s.color.b, s.color.a);

@@ -1795,6 +1795,7 @@ LRESULT CircuitWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 		    systemPrefersDark() != prefs().dark) {
 			prefs().dark = !prefs().dark;
 			applyTheme();
+			if (Form* open = openPagedForm()) open->retheme();   // Settings, if it's up
 		}
 		break;
 	case WM_INITMENUPOPUP:

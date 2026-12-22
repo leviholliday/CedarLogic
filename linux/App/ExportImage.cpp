@@ -32,6 +32,7 @@ struct ExportInfo {
 	std::string name, why, fileName;
 	bool works = true;
 	bool ink = false;   // the drawing too (Include the drawing), in the colour-print colours
+	bool report = false;   // for a lab report: the classic wire colours everyone sees
 };
 
 // The page's extent, with the drawing's when it's included.
@@ -141,7 +142,7 @@ void drawImage(cairo_t* cr, CLDocument* doc, int page, float w, float h, double 
 		}
 	}
 	if (look == BlackAndWhite) {
-		cl_document_draw_fitted_ink(doc, page, cr, w, circuitH, kMargin, scale, CL_STYLE_PRINT, info.ink);
+		cl_document_draw_fitted_picture(doc, page, cr, w, circuitH, kMargin, scale, CL_STYLE_PRINT, info.ink);
 	} else {
 		const double upp = std::max((r - l) / (w - 2 * kMargin), (t - b) / (circuitH - 2 * kMargin));
 		CLDrawOptions o = {};
@@ -153,9 +154,9 @@ void drawImage(cairo_t* cr, CLDocument* doc, int page, float w, float h, double 
 		o.showSelection = false;
 		o.selectionFade = 1;
 		o.ink = info.ink ? (look == MatchWindow ? CL_INK_ALWAYS : CL_INK_ALWAYS_PRINT) : CL_INK_NEVER;
-		// Match Window has your wire colours, as the window does; Light (and a
-		// lab report) the classic ones everyone else sees.
-		(look == MatchWindow ? cl_document_draw_ex : cl_document_draw_classic)(doc, page, cr, scale, midX - w / 2 * upp, midY + circuitH / 2 * upp, upp, &o);
+		// Match Window has your wire colours for the theme that's on, Light the
+		// ones for light mode; a lab report the classic ones everyone sees.
+		cl_document_draw_picture(doc, page, cr, scale, midX - w / 2 * upp, midY + circuitH / 2 * upp, upp, &o, info.report);
 	}
 	cairo_restore(cr);
 	if (!info.enabled) return;
@@ -194,6 +195,15 @@ cairo_surface_t* makeImage(CLDocument* doc, int page, double multiplier, int loo
 	drawImage(cr, doc, page, w, h, scale, look, grid, info);
 	cairo_destroy(cr);
 	return s;
+}
+
+// Copy Image: the picture on the clipboard.
+bool copyImage(cairo_surface_t* img) {
+	GdkPixbuf* pb = img ? gdk_pixbuf_get_from_surface(img, 0, 0, cairo_image_surface_get_width(img), cairo_image_surface_get_height(img)) : nullptr;
+	if (pb == nullptr) return false;
+	gtk_clipboard_set_image(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), pb);
+	g_object_unref(pb);
+	return true;
 }
 
 struct Form {
@@ -290,11 +300,26 @@ GtkWidget* comboOf(const std::vector<const char*>& items, int active) {
 
 }  // namespace
 
+// --copy-image in.cdl out.png: the first page copied as Copy Image does, then
+// what's on the clipboard, written out: how it pastes.
+bool writeCopiedImage(CLDocument* doc, const std::string& file) {
+	cairo_surface_t* img = makeImage(doc, 0, 4, MatchWindow, false, ExportInfo());
+	const bool copied = copyImage(img);
+	if (img) cairo_surface_destroy(img);
+	if (!copied) return false;
+	GdkPixbuf* back = gtk_clipboard_wait_for_image(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD));
+	const bool ok = back && gdk_pixbuf_save(back, file.c_str(), "png", nullptr, nullptr);
+	if (back) g_object_unref(back);
+	return ok;
+}
+
 // For the lab report (LabReport.cpp): a page as Export as Image draws it,
 // without the name strip.
 bool reportCircuitSize(CLDocument* doc, int page, float& w, float& h) { return imageSize(doc, page, ExportInfo(), w, h); }
 void reportCircuitDraw(cairo_t* cr, CLDocument* doc, int page, float w, float h, bool color) {
-	drawImage(cr, doc, page, w, h, 1, color ? Light : BlackAndWhite, false, ExportInfo());
+	ExportInfo info;
+	info.report = true;
+	drawImage(cr, doc, page, w, h, 1, color ? Light : BlackAndWhite, false, info);
 }
 
 std::string safeFileName(const std::string& name) {
@@ -468,15 +493,10 @@ void showExportImage(CircuitWindow* win, int page) {
 		}
 		if (rsp == 100) {
 			cairo_surface_t* img = makeImage(doc, page, s.multiplier, s.look, s.grid, s.info);
-			GdkPixbuf* pb = img ? gdk_pixbuf_get_from_surface(img, 0, 0, cairo_image_surface_get_width(img), cairo_image_surface_get_height(img))
-			                    : nullptr;
-			if (pb) {
-				gtk_clipboard_set_image(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), pb);
-				g_object_unref(pb);
-				win->note("Image copied.");
-			}
+			const bool copied = copyImage(img);
+			if (copied) win->note("Image copied.");
 			if (img) cairo_surface_destroy(img);
-			if (!pb) { gtk_label_set_text(GTK_LABEL(f.problem), "The image couldn't be copied."); continue; }
+			if (!copied) { gtk_label_set_text(GTK_LABEL(f.problem), "The image couldn't be copied."); continue; }
 			break;
 		}
 		file = chooseImageFile(GTK_WINDOW(f.dialog), "Export as Image", "_Export", safeFileName(f.fileName) + ".png", true);

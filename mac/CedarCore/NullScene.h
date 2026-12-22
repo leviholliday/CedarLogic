@@ -13,6 +13,7 @@ namespace headless {
 
 class NullScene : public render::Scene {
 public:
+	float strokeScale = 1;   // times every line's width (RenderStyle::strokeScale)
 	explicit NullScene(CLContext) {}
 
 	void setViewport(const render::Transform&) override {}
