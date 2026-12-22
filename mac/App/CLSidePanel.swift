@@ -4,7 +4,8 @@
 // and the gate is on the canvas at once, following the pointer until you let
 // go; click one and it follows the pointer until you click. View > Side
 // Panel (and a right-click on the panel) sorts the gates, reorders the
-// categories and puts the panel on the right (SidePanelOptions).
+// categories, puts the panel on the right, and offers only NAND (or NOR)
+// gates for building the rest from (SidePanelOptions).
 
 import AppKit
 import SwiftUI
@@ -21,13 +22,22 @@ struct CLSidePanel: View {
     /// The picker's tag for My Parts, after the library's categories.
     static let myPartsTag = 1000
 
-    /// In the order you put them (View > Side Panel).
-    private var categories: [GateLibrary.Category] { GateLibrary.categories(order: prefs.paletteCategoryOrder) }
+    /// In the order you put them (View > Side Panel), less those NAND only
+    /// (or NOR only) leaves empty.
+    private var categories: [GateLibrary.Category] { GateLibrary.categories(order: prefs.paletteCategoryOrder, parts: prefs.paletteParts) }
+    /// The category shown: the one picked, or the first there is if NAND
+    /// only hides it.
+    private var shownIndex: Int {
+        if categoryIndex == Self.myPartsTag || prefs.paletteParts == 0 { return categoryIndex }
+        let list = categories
+        return list.contains { $0.index == categoryIndex } ? categoryIndex : (list.first?.index ?? Self.myPartsTag)
+    }
 
     var body: some View {
         let chrome = CLChrome(dark: prefs.dark)
         VStack(spacing: 0) {
-            Picker("", selection: $categoryIndex) {
+            if prefs.paletteParts != 0 { PartsNote(parts: prefs.paletteParts, dark: prefs.dark) }
+            Picker("", selection: Binding(get: { shownIndex }, set: { categoryIndex = $0 })) {
                 // ⇧1...⇧0 go by place in the list.
                 ForEach(Array(categories.enumerated()), id: \.element.id) { at, c in
                     Text(prefs.showCategoryKeys && at < 10 ? "\(c.title)    ⇧\((at + 1) % 10)" : c.title).tag(c.index)
@@ -37,8 +47,8 @@ struct CLSidePanel: View {
             }
             .labelsHidden()
             .padding(.horizontal, 8).padding(.vertical, 8)
-            .contextMenu { SidePanelOptions.items(prefs: prefs, category: categoryIndex) }
-            if categoryIndex == Self.myPartsTag {
+            .contextMenu { SidePanelOptions.items(prefs: prefs, category: shownIndex) }
+            if shownIndex == Self.myPartsTag {
                 if myParts.parts.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "shippingbox").font(.system(size: 22)).foregroundStyle(.secondary)
@@ -57,10 +67,11 @@ struct CLSidePanel: View {
                 }
             } else {
                 let library = GateLibrary.categories
-                PaletteGrid(gates: library.indices.contains(categoryIndex) ? GateLibrary.gates(in: library[categoryIndex], sort: prefs.paletteSort) : [],
+                let shown = shownIndex
+                PaletteGrid(gates: library.indices.contains(shown) ? GateLibrary.gates(in: library[shown], sort: prefs.paletteSort, parts: prefs.paletteParts) : [],
                             size: CGFloat(prefs.gateSize), dark: prefs.dark, names: prefs.showGateNames, canvas: canvas,
                             panelMenu: true)
-                    .id("\(categoryIndex)|\(prefs.paletteSort)")
+                    .id("\(shown)|\(prefs.paletteSort)|\(prefs.paletteParts)")
                     .transition(.opacity)
             }
             Rectangle().fill(chrome.sash).frame(height: 1)
@@ -72,6 +83,7 @@ struct CLSidePanel: View {
         .background(chrome.canvas)
         .animation(.easeOut(duration: 0.15), value: categoryIndex)
         .animation(.easeOut(duration: 0.15), value: prefs.paletteSort)
+        .animation(.easeOut(duration: 0.15), value: prefs.paletteParts)
         // Shift+1...9, 0: the category in that place in the list.
         .onReceive(NotificationCenter.default.publisher(for: .clPaletteCategory)) { n in
             guard let from = n.object as? CanvasController, from === canvas || from === canvas.partner, let i = n.userInfo?["index"] as? Int,
@@ -107,6 +119,29 @@ private struct PaletteGrid: View {
     }
 }
 
+/// Over the panel while NAND only (or NOR only) is on: what it means, and a
+/// way back to every part.
+private struct PartsNote: View {
+    let parts: Int
+    let dark: Bool
+
+    var body: some View {
+        let gate = parts == 2 ? "NOR" : "NAND"
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(gate) only is on").font(.system(size: 11.5, weight: .semibold))
+            Text("Build other gates from \(gate) gates. Save each as a part to use it again.")
+                .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Show All Parts") { Prefs.shared.paletteParts = 0 }
+                .buttonStyle(.link).font(.system(size: 11))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(dark ? 0.16 : 0.09)))
+        .padding(.horizontal, 8).padding(.top, 8)
+    }
+}
+
 /// The side panel's options: how each category's gates are sorted, the
 /// categories' order, and which side of the window the panel is on. They're
 /// this Mac's (Prefs), never the circuit's. In View > Side Panel, Settings >
@@ -114,12 +149,15 @@ private struct PaletteGrid: View {
 @MainActor
 enum SidePanelOptions {
     static let sortNames = ["Sort by Default Order", "Sort by Name", "Sort by Number of Inputs"]
+    /// Parts (CL_PALETTE_PARTS_): every gate, or one gate to build the rest from.
+    static let partsNames = ["All Parts", "NAND Only", "NOR Only"]
 
     /// Move the category the panel shows (`category`, a library index) one
     /// place up (-1) or down (+1); false if it can't go (My Parts, or an end).
     @discardableResult
     static func move(_ category: Int, by step: Int, apply: Bool = true) -> Bool {
-        guard category != CLSidePanel.myPartsTag,
+        // NAND only hides most categories; move them with every part shown.
+        guard category != CLSidePanel.myPartsTag, Prefs.shared.paletteParts == 0,
               let text = GateLibrary.moving(category, by: step, in: Prefs.shared.paletteCategoryOrder) else { return false }
         if apply { Prefs.shared.paletteCategoryOrder = text }
         return true
@@ -129,6 +167,10 @@ enum SidePanelOptions {
     static func items(prefs: Prefs, category: Int) -> some View {
         ForEach(0..<3, id: \.self) { i in
             Toggle(sortNames[i], isOn: Binding(get: { prefs.paletteSort == i }, set: { if $0 { prefs.paletteSort = i } }))
+        }
+        Divider()
+        ForEach(0..<3, id: \.self) { i in
+            Toggle(partsNames[i], isOn: Binding(get: { prefs.paletteParts == i }, set: { if $0 { prefs.paletteParts = i } }))
         }
         Divider()
         Button("Move Category Up") { move(category, by: -1) }

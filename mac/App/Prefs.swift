@@ -132,6 +132,10 @@ final class Prefs: ObservableObject {
     @Published var paletteCategoryOrder: String {
         didSet { if paletteCategoryOrder.isEmpty { d.removeObject(forKey: "cl.paletteCategoryOrder") } else { d.set(paletteCategoryOrder, forKey: "cl.paletteCategoryOrder") } }
     }
+    /// Which parts the side panel offers (CL_PALETTE_PARTS_: 0 all, 1 NAND
+    /// only, 2 NOR only), for building everything from one gate. Quick Add
+    /// follows it; circuits aren't changed. This Mac only.
+    @Published var paletteParts: Int { didSet { d.set(paletteParts, forKey: "cl.paletteParts") } }
     /// The side panel down the window's right, beside the canvas, instead of its left.
     @Published var paletteRight: Bool { didSet { d.set(paletteRight, forKey: "cl.paletteRight") } }
     /// The circuit's name (and its Rename menu) at the toolbar's top left.
@@ -221,6 +225,7 @@ final class Prefs: ObservableObject {
         paletteSort = (0...2).contains(int("cl.paletteSort", 0)) ? int("cl.paletteSort", 0) : 0
         paletteCategoryOrder = d.string(forKey: "cl.paletteCategoryOrder") ?? ""
         paletteRight = bool("cl.paletteRight", false)
+        paletteParts = (0...2).contains(int("cl.paletteParts", 0)) ? int("cl.paletteParts", 0) : 0
         showTitle = bool("cl.showTitle", true)
         showStepClock = bool("cl.showStepClock", true)
         openReplaces = bool("cl.openReplaces", true)
