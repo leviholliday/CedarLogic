@@ -126,6 +126,8 @@ jobs:
           $B/signal_colors_check.exe $L res/samples/practice.cdl format/tests/fixtures/lab6.cdl format/tests/fixtures/Broadcast.cdl
           # Part colours: saved the way every version can open, and nothing saved without one.
           $B/part_colors_check.exe $L res/samples/practice.cdl format/tests/fixtures/*.cdl
+          # The side panel's sorts and category order (a preference, never in a circuit).
+          $B/palette_order_check.exe $L
 
       # Signed updates (update-signing/UpdateSignature.h): the signature check (built
       # with MSVC here) on RFC 8032's vectors and the ways a signature must fail; the app's

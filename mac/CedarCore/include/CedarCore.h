@@ -341,6 +341,28 @@ const char *cl_library_category(int index);
 int cl_library_gate_count(int category);
 const char *cl_library_gate(int category, int index);
 const char *cl_library_gate_caption(const char *libGateName);
+// A category's name as the palette shows it: what follows the library's sort
+// prefix ("1  - Basic Gates" is "Basic Gates").
+const char *cl_library_category_title(int index);
+// How many input pins a gate type has (0 for an unknown name).
+int cl_library_gate_inputs(const char *libGateName);
+// The side panel's sort, a preference of each app (never in a circuit).
+enum { CL_PALETTE_SORT_DEFAULT = 0, CL_PALETTE_SORT_NAME = 1, CL_PALETTE_SORT_INPUTS = 2 };
+// A category's gates in the order the panel shows them under `sort`: their
+// indices (for cl_library_gate) into `out`, up to `capacity`; returns how
+// many there are. Default is the library's order. Name is by caption, A to
+// Z, ignoring case, with numbers in number order ("2-input" before
+// "12-input"). Inputs is fewest input pins first. Ties keep the library's
+// order. An unknown sort is Default.
+int cl_library_gate_order(int category, int sort, int *out, int capacity);
+// The categories in the order the panel lists them: `saved` is the titles
+// (cl_library_category_title) one per line, as the user put them. Those
+// found come first, in that order; the rest follow in the library's order.
+// NULL or "" is the library's order. Fills `out` with category indices, up
+// to `capacity`; returns how many there are.
+int cl_library_category_order(const char *saved, int *out, int capacity);
+// Natural order of two captions, as Name sorts them: < 0, 0 or > 0.
+int cl_library_compare_names(const char *a, const char *b);
 // Draw one gate type fitted into a rectangle of `width` x `height` points
 // (y down), for palette tiles.
 void cl_library_draw_gate(const char *libGateName, CLContext ctx, double width, double height,

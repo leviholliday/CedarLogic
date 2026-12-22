@@ -10,9 +10,12 @@
 #include "render/RenderStyle.h"
 
 #include <algorithm>
+#include <cctype>
+#include <sstream>
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -38,6 +41,43 @@ guiGate* sample(const std::string& name) {
 }
 
 std::string scratchText;
+
+std::string categoryTitle(const std::string& name) {
+	const size_t dash = name.find(" - ");
+	return dash == std::string::npos ? name : name.substr(dash + 3);
+}
+
+int inputPins(const LibraryGate& g) {
+	int n = 0;
+	for (const lgHotspot& h : g.hotspots)
+		if (h.isInput) n++;
+	return n;
+}
+
+// Case is ignored, and a run of digits is one number.
+int naturalCompare(const char* a, const char* b) {
+	while (*a && *b) {
+		const unsigned char ca = (unsigned char)*a, cb = (unsigned char)*b;
+		if (ca >= '0' && ca <= '9' && cb >= '0' && cb <= '9') {
+			while (*a == '0' && a[1] >= '0' && a[1] <= '9') a++;
+			while (*b == '0' && b[1] >= '0' && b[1] <= '9') b++;
+			const char *ea = a, *eb = b;
+			while (*ea >= '0' && *ea <= '9') ea++;
+			while (*eb >= '0' && *eb <= '9') eb++;
+			if (ea - a != eb - b) return (ea - a) < (eb - b) ? -1 : 1;
+			for (; a < ea; a++, b++)
+				if (*a != *b) return *a < *b ? -1 : 1;
+			continue;
+		}
+		const int la = std::tolower(ca), lb = std::tolower(cb);
+		if (la != lb) return la < lb ? -1 : 1;
+		a++;
+		b++;
+	}
+	if (*a) return 1;
+	if (*b) return -1;
+	return 0;
+}
 
 }  // namespace
 
@@ -72,6 +112,65 @@ const char* cl_library_gate_caption(const char* name) {
 	LibraryGate lg;
 	if (gateLibrary().libParser.getGate(name, lg)) scratchText = lg.caption.empty() ? lg.gateName : lg.caption;
 	return scratchText.c_str();
+}
+
+const char* cl_library_category_title(int index) {
+	scratchText = categoryTitle(cl_library_category(index));
+	return scratchText.c_str();
+}
+
+int cl_library_gate_inputs(const char* name) {
+	if (name == nullptr) return 0;
+	LibraryGate lg;
+	return gateLibrary().libParser.getGate(name, lg) ? inputPins(lg) : 0;
+}
+
+int cl_library_compare_names(const char* a, const char* b) {
+	return naturalCompare(a ? a : "", b ? b : "");
+}
+
+int cl_library_gate_order(int index, int sort, int* out, int capacity) {
+	const auto* c = category(index);
+	if (c == nullptr) return 0;
+	struct Item { int index; std::string caption; int inputs; };
+	std::vector<Item> items;
+	int i = 0;
+	for (const auto& kv : *c) {
+		const LibraryGate& g = kv.second;
+		items.push_back({ i++, g.caption.empty() ? g.gateName : g.caption, inputPins(g) });
+	}
+	if (sort == CL_PALETTE_SORT_NAME)
+		std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+			return naturalCompare(a.caption.c_str(), b.caption.c_str()) < 0;
+		});
+	else if (sort == CL_PALETTE_SORT_INPUTS)
+		std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.inputs < b.inputs; });
+	const int n = (int)items.size();
+	for (int k = 0; k < n && out != nullptr && k < capacity; k++) out[k] = items[k].index;
+	return n;
+}
+
+int cl_library_category_order(const char* saved, int* out, int capacity) {
+	const int n = cl_library_category_count();
+	std::vector<std::string> titles;
+	for (int c = 0; c < n; c++) titles.push_back(categoryTitle(cl_library_category(c)));
+	std::vector<int> order;
+	std::vector<bool> used(n, false);
+	std::istringstream lines(saved ? saved : "");
+	std::string line;
+	while (std::getline(lines, line)) {
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		for (int c = 0; c < n; c++)
+			if (!used[c] && titles[c] == line) {
+				used[c] = true;
+				order.push_back(c);
+				break;
+			}
+	}
+	for (int c = 0; c < n; c++)
+		if (!used[c]) order.push_back(c);
+	for (int k = 0; k < n && out != nullptr && k < capacity; k++) out[k] = order[k];
+	return n;
 }
 
 void cl_library_draw_gate(const char* name, CLContext ctx, double width, double height,
