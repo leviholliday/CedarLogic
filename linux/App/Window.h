@@ -372,6 +372,13 @@ public:
 	void toggleDark();
 	void togglePalette();
 	void showPaletteCategory(int index);
+	// View > Side Panel (Palette.h): the panel's sort, order or side changed
+	// (every window, at once); its items' ticks and greying brought up to date.
+	void sidePanelChanged();
+	void updateSidePanelActions();
+	GatePalette* gatePalette() const { return palette; }
+	// The side panel's box (with the minimap), for the check's comparing of places.
+	GtkWidget* sidePanelWidget() const { return sideRevealer; }
 	void showRam(long gate);
 	void showPreferences();
 	void showShortcuts();
@@ -414,6 +421,10 @@ private:
 	GtkWidget* sideRevealer = nullptr;
 	GtkWidget* titleRevealer = nullptr;
 	GtkWidget* paletteBox = nullptr;
+	GtkWidget* contentRow = nullptr;   // the panel, the canvas area, the notes and the Actions rail, side by side
+	GtkWidget* sideRow = nullptr;      // the panel and its line next to the canvas
+	GtkWidget* sideSash = nullptr;
+	void placeSidePanel();             // left or right of the canvas (prefs().panelRight)
 	StatusBar* statusBar = nullptr;
 	std::set<uint64_t> sideKeys;      // the second side's pages; empty: no split
 	std::set<uint64_t> closedSideKeys;   // the second side's pages that closed: back there when they're reopened

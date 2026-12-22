@@ -27,6 +27,7 @@
 #include "SyncPlatform.h"
 #include "SyncUI.h"
 #include "CommandSearch.h"
+#include "Palette.h"
 #include "Library.h"
 #include "LibraryWindow.h"
 #include "Privacy.h"
@@ -45,6 +46,7 @@
 #include <glib/gstdio.h>
 
 #include <clocale>
+#include <cstdlib>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -107,6 +109,9 @@ std::string gMenuCheckDir, gMenuCheckTag;
 // --privacy-check: the consent in real windows, clicked with the real pointer (PrivacyCheck.h).
 bool gPrivacyCheck = false;
 bool gSearchCheck = false;   // --command-search-check (CommandSearch.h)
+bool gSidePanelCheck = false;   // --side-panel-check (Palette.h)
+// --panel-right / --panel-left, --palette-sort N: View > Side Panel's options for a picture run.
+int gPanelRight = -1, gPaletteSort = -1;
 
 // A window's picture, as a PNG.
 bool writeWindow(GtkWidget* top, const std::string& file) {
@@ -193,6 +198,22 @@ GtkWidget* toplevelNamed(const char* name) {
 	return found;
 }
 
+// A long --hold (CI drags a tile with xdotool meanwhile): where the side
+// panel's first tile is on the screen, and the gates on the page, so the
+// drag can find it wherever the panel is (View > Side Panel > Right).
+gboolean firstTileCb(gpointer) {
+	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	GatePalette* p = w ? w->gatePalette() : nullptr;
+	double x = 0, y = 0;
+	GtkWidget* t = p ? p->tilesWidget() : nullptr;
+	if (t && gtk_widget_get_window(t) && p->tileCentre(0, x, y)) {
+		int ox = 0, oy = 0;
+		gdk_window_get_origin(gtk_widget_get_window(t), &ox, &oy);
+		fprintf(stderr, "first tile at %d %d; %d gates\n", ox + (int)x, oy + (int)y, cl_document_gate_count(w->document(), w->currentPage()));
+	}
+	return G_SOURCE_REMOVE;
+}
+
 // The window --show opened, pictured; then the app ends (a modal window may
 // be running its own loop, so this doesn't wait for it).
 gboolean showCaptureCb(gpointer) {
@@ -214,7 +235,7 @@ gboolean showCaptureCb(gpointer) {
 	else if (what == "templates") top = toplevelTitled("New from Template");
 	else if (what == "export") top = toplevelTitled("Export as Image");
 	else if (what == "report") top = toplevelTitled("Export Lab Report");
-	else if (what == "settings" || what == "settingsoff" || what == "sync") top = settings::window();
+	else if (what == "settings" || what == "settingsoff" || what == "sync" || gShow == "sidepanel:2") top = settings::window();
 	else if (what == "privacy") top = privacy::askWindow();
 	else if (what == "whatssent") top = privacy::whatsSentWindow();
 	else if (what == "synccode") top = toplevelTitled("Your sync code");
@@ -239,7 +260,7 @@ gboolean showCaptureCb(gpointer) {
 	if (searching)
 		fprintf(stderr, "command search: \"%s\", %d found%s\n", cmdsearch::typed().c_str(), cmdsearch::resultCount(), cmdsearch::window() ? "" : " (not open)");
 	const bool ok = top && (searching ? cmdsearch::window() && writeWindowWithOver(top, cmdsearch::window(), gScreenshot)
-	                        : what == "menu" || what == "submenu" || what == "combo" || what == "primary" || what == "colormenu" ? writeWindowWithMenu(top, gScreenshot)
+	                        : what == "menu" || what == "submenu" || what == "combo" || what == "primary" || what == "colormenu" || (what == "sidepanel" && gShow != "sidepanel:2") ? writeWindowWithMenu(top, gScreenshot)
 	                                                                                                      : writeWindow(top, gScreenshot));
 	if (!top) {
 		fprintf(stderr, "nothing to picture for --show %s; the windows open:", gShow.c_str());
@@ -543,6 +564,66 @@ gboolean showCb(gpointer) {
 				return G_SOURCE_REMOVE;
 			}, nullptr);
 	}
+	else if (what == "sidepanel") {
+		// View > Side Panel (Palette.h): :0 the View menu with its Side Panel
+		// submenu open; :1 the same items as a right-click on the panel's
+		// category button; :2 Settings > Appearance at its side panel rows.
+		static int which = 0;
+		which = page;
+		if (which == 2) {
+			settings::show(w, 1);
+			g_timeout_add(500, +[](gpointer) -> gboolean {
+				// Scrolled to the bottom, where the side panel's rows are.
+				if (GtkWidget* sc = settings::pageScroller()) {
+					GtkAdjustment* a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(sc));
+					gtk_adjustment_set_value(a, gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a));
+				}
+				return G_SOURCE_REMOVE;
+			}, nullptr);
+		} else {
+			g_timeout_add(400, +[](gpointer) -> gboolean {
+				CircuitWindow* cw = circuitWindows().empty() ? nullptr : circuitWindows().back();
+				if (!cw) return G_SOURCE_REMOVE;
+				if (which == 1) {
+					GtkWidget* b = cw->gatePalette() ? cw->gatePalette()->pickerWidget() : nullptr;
+					GdkWindow* gw = b ? gtk_widget_get_window(b) : nullptr;
+					if (!gw) { fprintf(stderr, "side panel: no category button\n"); return G_SOURCE_REMOVE; }
+					GdkEvent* ev = gdk_event_new(GDK_BUTTON_PRESS);
+					ev->button.window = GDK_WINDOW(g_object_ref(gw));
+					ev->button.x = 40;
+					ev->button.y = 12;
+					ev->button.button = 3;
+					ev->button.time = GDK_CURRENT_TIME;
+					if (GdkSeat* seat = gdk_display_get_default_seat(gdk_window_get_display(gw)))
+						if (GdkDevice* d = gdk_seat_get_pointer(seat)) { gdk_event_set_device(ev, d); gdk_event_set_source_device(ev, d); }
+					gtk_main_do_event(ev);
+					gdk_event_free(ev);
+				} else if (!cw->menuRowWidget() || !cw->menuRowWidget()->openMenu(2)) {
+					fprintf(stderr, "side panel: no View menu\n");
+				}
+				return G_SOURCE_REMOVE;
+			}, nullptr);
+			if (which == 0)
+				g_timeout_add(900, +[](gpointer) -> gboolean {
+					GList* all = gtk_window_list_toplevels();
+					for (GList* l = all; l; l = l->next) {
+						GtkWidget* child = gtk_bin_get_child(GTK_BIN(l->data));
+						if (!gtk_widget_get_visible(GTK_WIDGET(l->data)) || !child || !GTK_IS_MENU(child)) continue;
+						GList* items = gtk_container_get_children(GTK_CONTAINER(child));
+						for (GList* i = items; i; i = i->next) {
+							const char* label = GTK_IS_MENU_ITEM(i->data) ? gtk_menu_item_get_label(GTK_MENU_ITEM(i->data)) : nullptr;
+							if (label && strstr(label, "Sid_e Panel")) {
+								gtk_menu_shell_select_item(GTK_MENU_SHELL(child), GTK_WIDGET(i->data));
+								g_signal_emit_by_name(i->data, "activate-item");   // opens its submenu now
+							}
+						}
+						g_list_free(items);
+					}
+					g_list_free(all);
+					return G_SOURCE_REMOVE;
+				}, nullptr);
+		}
+	}
 	else if (what == "ram") {
 		// An 8x8 RAM with something in it.
 		CLDocument* doc = w->document();
@@ -785,6 +866,7 @@ gboolean screenshotCb(gpointer app) {
 		if (cairo_surface_write_to_png(s, gScreenshot.c_str()) == CAIRO_STATUS_SUCCESS) gExitCode = 0;
 		cairo_surface_destroy(s);
 		fprintf(stderr, "%s %s (%dx%d)\n", gExitCode ? "couldn't write" : "wrote", gScreenshot.c_str(), width, height);
+		if (gHold > 5) fprintf(stderr, "%d gates at the end\n", cl_document_gate_count(w->document(), w->currentPage()));
 	}
 	for (CircuitWindow* c : std::vector<CircuitWindow*>(circuitWindows())) gtk_widget_destroy(GTK_WIDGET(c->window()));
 	g_application_quit(G_APPLICATION(app));
@@ -922,7 +1004,9 @@ GMenuModel* buildMenubar() {
 	s = section(view);
 	add(s, "Focus _Mode", "win.focus-mode");
 	add(s, "F_ull Screen", "win.fullscreen");
-	add(s, "Side _Panel", "win.palette");
+	add(s, "Show Side _Panel", "win.palette");
+	// Its sort, its categories' order and its side (Palette.h).
+	sidepanel::fillMenu(submenu(s, "Sid_e Panel"));
 	add(s, "Show Ac_tions", "win.toggle-actions");
 	add(s, "Status _Bar", "win.status-bar");
 	add(s, "_Gridlines", "win.show-grid");
@@ -1256,6 +1340,8 @@ void startupCb(GApplication* gapp, gpointer) {
 		else gSplash = showSplash();
 	}
 	if (gTheme >= 0) prefs().dark = gTheme == 1;
+	if (gPanelRight >= 0) prefs().panelRight = gPanelRight == 1;
+	if (gPaletteSort >= 0) prefs().paletteSort = std::min(gPaletteSort, (int)CL_PALETTE_SORT_INPUTS);
 	applyTheme();
 	loadCss();
 	setIcon();
@@ -1457,8 +1543,12 @@ void activateCb(GApplication* gapp, gpointer) {
 			else if (!gMenuCheckDir.empty()) g_timeout_add(1500, menuCheckCb, app);
 			else if (gPrivacyCheck) g_timeout_add(1500, privacyCheckCb, app);
 			else if (gSearchCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { cmdsearch::startCheck(); return G_SOURCE_REMOVE; }, app);
+			else if (gSidePanelCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { sidepanel::startCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (!gShow.empty()) g_timeout_add(1200, showCb, app);
-			else g_timeout_add(gHold * 1000, screenshotCb, app);
+			else {
+				if (gHold > 5) g_timeout_add(2500, firstTileCb, nullptr);
+				g_timeout_add(gHold * 1000, screenshotCb, app);
+			}
 		}
 		else if (!prefs().hasSeenWelcome) g_idle_add(offerWelcomeCb, app);
 		else {
@@ -1541,8 +1631,12 @@ void openFilesCb(GApplication* gapp, GFile** files, gint n, const gchar*, gpoint
 			else if (!gMenuCheckDir.empty()) g_timeout_add(1500, menuCheckCb, app);
 			else if (gPrivacyCheck) g_timeout_add(1500, privacyCheckCb, app);
 			else if (gSearchCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { cmdsearch::startCheck(); return G_SOURCE_REMOVE; }, app);
+			else if (gSidePanelCheck) g_timeout_add(1500, +[](gpointer) -> gboolean { sidepanel::startCheck(); return G_SOURCE_REMOVE; }, app);
 			else if (!gShow.empty()) g_timeout_add(1200, showCb, app);
-			else g_timeout_add(gHold * 1000, screenshotCb, app);
+			else {
+				if (gHold > 5) g_timeout_add(2500, firstTileCb, nullptr);
+				g_timeout_add(gHold * 1000, screenshotCb, app);
+			}
 		}
 		else if (!prefs().hasSeenWelcome) g_idle_add(offerWelcomeCb, app);
 		else {
@@ -1762,6 +1856,20 @@ int main(int argc, char** argv) {
 		if (strcmp(argv[i], "--version") == 0) { printf("CedarLogic %s (native Linux)\n", CL_VERSION); return 0; }
 		if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) { gScreenshot = argv[++i]; continue; }
 		if (strcmp(argv[i], "--dark") == 0 || strcmp(argv[i], "--light") == 0) { gTheme = strcmp(argv[i], "--dark") == 0; continue; }
+		if (strcmp(argv[i], "--panel-right") == 0 || strcmp(argv[i], "--panel-left") == 0) { gPanelRight = strcmp(argv[i], "--panel-right") == 0; continue; }
+		if (strcmp(argv[i], "--palette-sort") == 0 && i + 1 < argc) { gPaletteSort = std::max(0, atoi(argv[++i])); continue; }
+		// --side-panel-check: View > Side Panel's sorts, order and side, in a window (Palette.h).
+		if (strcmp(argv[i], "--side-panel-check") == 0) {
+			gSidePanelCheck = true;
+			// Settings and Your Circuits of its own, in a temporary folder.
+			if (gchar* home = g_dir_make_tmp("cl-sidepanel-XXXXXX", nullptr)) {
+				g_setenv("XDG_CONFIG_HOME", (std::string(home) + "/config").c_str(), TRUE);
+				g_setenv("XDG_DATA_HOME", (std::string(home) + "/data").c_str(), TRUE);
+				g_free(home);
+			}
+			if (gScreenshot.empty()) gScreenshot = std::string(g_get_tmp_dir()) + "/cl-sidepanel-unused.png";   // runs as a picture run does
+			continue;
+		}
 		if (strcmp(argv[i], "--sim-view") == 0) { gSimView = true; continue; }
 		if (strcmp(argv[i], "--show") == 0 && i + 1 < argc) { gShow = argv[++i]; continue; }
 		if (strcmp(argv[i], "--menu-check") == 0 && i + 2 < argc) {

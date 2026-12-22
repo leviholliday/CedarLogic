@@ -44,7 +44,7 @@ const std::vector<Page>& pages() {
 		{ "welcome", "Welcome to CedarLogic", "starred-symbolic", "Build logic circuits, run them live, and hand them in.",
 		  { p("CedarLogic is a digital logic simulator. You put gates on a page, wire them together, and the circuit runs as you build it: "
 		      "switches you can click, lights that show what's happening, wires that change colour with their signals."),
-		    p("The window has three parts: the **side panel** of gates down the left (with a small map of the page under it), the "
+		    p("The window has three parts: the **side panel** of gates beside the canvas, on the left unless you move it (with a small map of the page under it), the "
 		      "**canvas** where you build, and the **toolbar** across the top. Each circuit can have several **tabs** (pages), shown "
 		      "above the canvas. The menu bar over it has every command: File, Edit, View, Simulation, Window and Help (F10 or Alt and a letter opens them)."),
 		    p("Down the right edge is the **Actions panel**: the commands you use most, a click each. Rest on one for its name and shortcut, "
@@ -77,6 +77,9 @@ const std::vector<Page>& pages() {
 		    p("**Add a Gate (A)**: type part of a gate's name, press Enter, and move onto the canvas. The gate appears at the pointer; "
 		      "click to put it down. Escape changes your mind. Your own parts are in it too."),
 		    p("The menu at the top of the side panel picks a family of gates; the search box finds one by name."),
+		    p("**View ▸ Side Panel** (or right-click the panel) sorts each family's gates by name or by number of inputs, moves the "
+		      "family you're looking at up or down the menu (Shift+1…Shift+0 follow the new order), and puts the panel on the right "
+		      "of the canvas. Settings ▸ Appearance has them too."),
 		    tip("Settings (Ctrl+,) turns the names under the side panel's gates on or off.") },
 		  false },
 		{ "wiring", "Wiring", "network-wired-symbolic", "Pin to pin, or let C do it.",

@@ -73,6 +73,14 @@ bool stateOn(CircuitWindow* w, const std::string& action, const std::string& tar
 
 std::string idFor(const std::string& action) {
 	if (const actions::Item* a = actions::byAction(action.c_str())) return a->id;
+	// View > Side Panel's (Palette.h), which have no shortcut of their own.
+	static const struct { const char* action; const char* id; } kSidePanel[] = {
+		{ "win.palette-sort-default", "paletteSortDefault" }, { "win.palette-sort-name", "paletteSortName" },
+		{ "win.palette-sort-inputs", "paletteSortInputs" },   { "win.palette-category-up", "paletteCategoryUp" },
+		{ "win.palette-category-down", "paletteCategoryDown" }, { "win.palette-category-reset", "paletteCategoryReset" },
+		{ "win.panel-left", "panelLeft" },                     { "win.panel-right", "panelRight" },
+	};
+	for (const auto& s : kSidePanel) if (action == s.action) return s.id;
 	for (const shortcuts::Action& s : shortcuts::all())
 		if (s.gaction && action == s.gaction) return s.id;
 	return "";
@@ -597,6 +605,18 @@ void matchingChecks(CircuitWindow* w) {
 		g_object_unref(help);
 	}
 	check(first == "Search _Commands\u2026 win.search-commands", "Help's first item is Search Commands\u2026 (" + first + ")");
+	// View > Side Panel (Palette.h): real menu-bar items, found by their words and their other words.
+	const Entry* sortName = entryFor(all, "win.palette-sort-name");
+	check(sortName && sortName->title == "Sort by Name" && sortName->path == "View \u25B8 Side Panel" && sortName->id == "paletteSortName",
+	      "View \u25B8 Side Panel \u25B8 Sort by Name is in the list, with its id (" + (sortName ? sortName->path : std::string("none")) + ")");
+	check(firstFound(all, "sort name") == "win.palette-sort-name", "\"sort name\" finds Sort by Name first (" + firstFound(all, "sort name") + ")");
+	check(firstFound(all, "panel right") == "win.panel-right", "\"panel right\" finds Panel on the Right first (" + firstFound(all, "panel right") + ")");
+	check(finds(all, "move category", "win.palette-category-up") && finds(all, "move category", "win.palette-category-down"),
+	      "\"move category\" finds Move Category Up and Down");
+	check(finds(all, "alphabetical", "win.palette-sort-name"), "\"alphabetical\" finds Sort by Name (its other words)");
+	const Entry* left = entryFor(all, "win.panel-left");
+	check(left && left->checked == !prefs().panelRight && sortName && sortName->checked == (prefs().paletteSort == CL_PALETTE_SORT_NAME),
+	      "ticked as in their menu (Panel on the Left, Sort by Name)");
 }
 
 gboolean tick(gpointer) {

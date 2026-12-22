@@ -136,6 +136,8 @@ void Prefs::load() {
 			return true;
 		};
 		list("actionsOrder", actionsOrder);
+		paletteCategoryOrder.clear();
+		list("paletteCategoryOrder", paletteCategoryOrder);
 		if (!list("actionsShown", actionsShown)) actionsShown = actions::defaults();
 		actionsHoverOpen = !existed || readBool(k, "actionsHoverOpen", true);
 	}
@@ -169,6 +171,9 @@ void Prefs::load() {
 		showGateNames = readBool(k, "showGateNames", showGateNames);
 		showCategoryKeys = readBool(k, "showCategoryKeys", showCategoryKeys);
 		gateSize = readInt(k, "gateSize", gateSize, 36, 96);
+		paletteSort = readInt(k, "paletteSort", 0, 0, 1000);
+		if (paletteSort > CL_PALETTE_SORT_INPUTS) paletteSort = CL_PALETTE_SORT_DEFAULT;   // one this version doesn't know
+		panelRight = readBool(k, "panelRight", panelRight);
 		toolbarStyle = readInt(k, "toolbarStyle", toolbarStyle, 0, 3);
 		if (toolbarStyle == 1) toolbarStyle = 0;
 		toolbarHidden = readInt(k, "toolbarHidden", toolbarHidden, 0, 1 << 12);
@@ -303,6 +308,13 @@ void Prefs::save() const {
 	g_key_file_set_integer(k, kGroup, "prefsVersion", 2);
 	g_key_file_set_boolean(k, kGroup, "showCategoryKeys", showCategoryKeys);
 	g_key_file_set_integer(k, kGroup, "gateSize", gateSize);
+	g_key_file_set_integer(k, kGroup, "paletteSort", paletteSort);
+	g_key_file_set_boolean(k, kGroup, "panelRight", panelRight);
+	if (!paletteCategoryOrder.empty()) {
+		std::vector<const char*> titles;
+		for (const std::string& t : paletteCategoryOrder) titles.push_back(t.c_str());
+		g_key_file_set_string_list(k, kGroup, "paletteCategoryOrder", titles.data(), titles.size());
+	}
 	g_key_file_set_integer(k, kGroup, "toolbarStyle", toolbarStyle);
 	g_key_file_set_integer(k, kGroup, "toolbarHidden", toolbarHidden);
 	g_key_file_set_boolean(k, kGroup, "showTitle", showTitle);
