@@ -312,6 +312,14 @@ struct Box {
 				b->fit();
 			}), this);
 			sh.initialFocus = entry;
+			// The caret after anything already typed (GTK selects it all on focus).
+			g_signal_connect(entry, "grab-focus", CL_CALLBACK(+[](GtkWidget* e, gpointer) {
+				g_idle_add([](gpointer w) -> gboolean {
+					gtk_editable_select_region(GTK_EDITABLE(w), -1, -1);
+					g_object_unref(w);
+					return G_SOURCE_REMOVE;
+				}, g_object_ref(e));
+			}), nullptr);
 			fit();
 			// Under the window's menu row, in the middle (where the desktop lets a window say where it goes).
 			int ox = 0, oy = 0, ow = 0, oh = 0;

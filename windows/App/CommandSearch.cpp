@@ -140,13 +140,15 @@ public:
 		edit = CreateWindowExW(0, L"EDIT", W(query).c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 10, 10, hwnd, nullptr, appInstance(), nullptr);
 		SendMessageW(edit, EM_SETCUEBANNER, TRUE, (LPARAM)L"Search commands");
 		SendMessageW(edit, WM_SETFONT, (WPARAM)fieldFont(dpiOf(hwnd)), TRUE);
-		SendMessageW(edit, EM_SETSEL, (WPARAM)-1, -1);
 		SetWindowSubclass(edit, editProc, 1, (DWORD_PTR)this);
 		refilter();
 		place();
 		ShowWindow(hwnd, SW_SHOW);
 		SetForegroundWindow(hwnd);
 		SetFocus(edit);
+		// The caret after anything already typed.
+		const int len = GetWindowTextLengthW(edit);
+		SendMessageW(edit, EM_SETSEL, (WPARAM)len, len);
 		g_box = this;
 		MSG m = {};
 		while (!done && GetMessageW(&m, nullptr, 0, 0) > 0) {
