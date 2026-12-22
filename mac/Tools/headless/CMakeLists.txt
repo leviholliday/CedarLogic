@@ -128,5 +128,8 @@ add_test(NAME thread_check COMMAND thread_check ${GATEDEFS} ${ROOT}/tests/check-
 # workflow runs longer ones as a step of its own.
 add_test(NAME fuzz_edit_short COMMAND fuzz_edit ${GATEDEFS} 1 6 200)
 add_test(NAME fuzz_load_short COMMAND fuzz_load ${GATEDEFS} 1 2 300 ${FIXTURES})
+# Each file a fuzzer once broke (tests/fixtures), opened and checked as it is.
+file(GLOB CORPUS ${ROOT}/tests/fixtures/*.cdl ${ROOT}/tests/fixtures/core/*.cdl)
+add_test(NAME fuzz_load_corpus COMMAND fuzz_load ${GATEDEFS} 0 0 0 ${CORPUS})
 set_tests_properties(fuzz_edit_short PROPERTIES
 	ENVIRONMENT "CL_FUZZ_BOTH=1;CL_FUZZ_REACH=1;CL_FUZZ_INVARIANT=1;CL_FUZZ_DUP=1;CL_FUZZ_TREE=1")

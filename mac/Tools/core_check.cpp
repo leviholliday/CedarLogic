@@ -1287,6 +1287,67 @@ static void unknownGateCases() {
 	}
 }
 
+// libFuzzer on the loader (Core hardening): a damaged wire between a flip-flop's
+// output and an LED's input, which sit on one spot, was redrawn from its pins
+// on opening, and the redrawn wire reached neither pin. A fresh route of two
+// pins on one spot is a single segment of no length, numbered 0;
+// removeZeroLengthSegments then looked the wire's head segment up by the id
+// its previous shape had (1), which made a default segment at (0, 0) and gave
+// it both pins.
+static void touchingPinsCases() {
+	printf("a wire between two pins on one spot reaches them when redrawn\n");
+	const std::string text =
+		"<circuit>\n<CurrentPage>0</CurrentPage>\n<page 0>\n<PageViewport>-60,30,0,-10</PageViewport>\n"
+		"<gate>\n<ID>49</ID>\n<type>AE_DFF_LOW</type>\n<position>-33.5,5.5</position>\n"
+		"<output>\n<ID>OUT_0</ID>7 </output>\n<gparam>angle 0.0</gparam></gate>\n"
+		"<gate>\n<ID>64</ID>\n<type>GA_LED</type>\n<position>-29.5,7.5</position>\n"
+		"<input>\n<ID>N_in0</ID>7 </input>\n<gparam>angle 0.0</gparam></gate>\n"
+		"<wire>\n<ID>7</ID>\n<shape>\n<hsegment>\n<ID>0</ID>\n<points>-30.5,7.5,-30.5,7.5</points>\n"
+		"<connection>\n<GID>64</GID>\n<name>N_in0</name></connection>\n"
+		"<connection>\n<GID>49</GID>\n<name>OUT_0</name></connection></hsegment></shape></wire></page 0></circuit>\n";
+	CLDocument* doc = openText(text);
+	guiWire* w = doc ? doc->circuit.getWire(7) : nullptr;
+	CHECK(w != nullptr && w->numConnections() == 2 && consistent(doc, "on opening"),
+	      "a flip-flop's output wired to an LED's input on the same spot opens");
+	if (w == nullptr) { if (doc) cl_document_close(doc); return; }
+	float px = 0, py = 0, qx = 0, qy = 0;
+	doc->circuit.getGate(49)->getHotspotCoords("OUT_0", px, py);
+	doc->circuit.getGate(64)->getHotspotCoords("N_in0", qx, qy);
+	CHECK(px == qx && py == qy, "... the two pins are on one spot");
+
+	// A shape numbered from 1 (as a damaged file leaves it): a run to the pins
+	// and a branch off it, so it keeps its length and its numbering.
+	wireSegment run(GLPoint2f(px - 4, py), GLPoint2f(px, py), false, 1);
+	run.connections = w->getConnections();
+	run.intersects[px - 4].push_back(2);
+	run.calcBBox();
+	wireSegment branch(GLPoint2f(px - 4, py), GLPoint2f(px - 4, py + 4), true, 2);
+	branch.intersects[py].push_back(1);
+	branch.calcBBox();
+	std::map<long, wireSegment> shape;
+	shape[1] = run;
+	shape[2] = branch;
+	w->setSegmentMap(shape);
+	w->straightenRoute();
+	bool reaches = !w->getSegmentMap().empty();
+	for (auto& s : w->getSegmentMap())
+		for (const wireConnection& c : s.second.connections) {
+			float x = 0, y = 0;
+			doc->circuit.getGate(c.gid)->getHotspotCoords(c.connection, x, y);
+			reaches = reaches && std::fabs(s.second.begin.x - x) < 0.05f && std::fabs(s.second.begin.y - y) < 0.05f;
+		}
+	CHECK(reaches && consistent(doc, "after straightening"), "straightened, the wire is at its pins, not at (0, 0)");
+	CHECK(saveIsStable(doc), "... and saves stably");
+	cl_document_close(doc);
+
+	// The fuzzer's own file, cut down: it opens consistent (or is refused).
+	if (!fixtures.empty()) {
+		CLDocument* fz = openText(readFile(fixtures + "/../../../tests/fixtures/fuzz-touching-pins.cdl"));
+		CHECK(fz == nullptr || consistent(fz, "on opening"), "fuzz-touching-pins.cdl opens consistent");
+		if (fz) cl_document_close(fz);
+	}
+}
+
 int main(int argc, char** argv) {
 	if (argc < 2 || !cl_library_load(argv[1])) { fprintf(stderr, "usage: core_check gatedefs [fixtures-dir]\n"); return 2; }
 	if (argc > 2) fixtures = argv[2];
@@ -1307,6 +1368,7 @@ int main(int argc, char** argv) {
 	keypadCases();
 	multiWireCases();
 	unknownGateCases();
+	touchingPinsCases();
 
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails ? 1 : 0;
