@@ -479,7 +479,13 @@ std::vector<std::string> GatePalette::menuTitles() const {
 GtkWidget* GatePalette::tilesWidget() const { return tiles ? tiles->widget() : nullptr; }
 GtkWidget* GatePalette::pickerWidget() const { return picker ? picker->widget() : nullptr; }
 bool GatePalette::tileCentre(int i, double& x, double& y) const { return tiles && tiles->centreOf(i, x, y); }
-void GatePalette::setSearch(const std::string& text) { gtk_entry_set_text(GTK_ENTRY(search), text.c_str()); }
+// Now, rather than after the search box's pause.
+void GatePalette::setSearch(const std::string& text) {
+	g_signal_handlers_block_by_func(search, (gpointer)searchChangedCb, this);
+	gtk_entry_set_text(GTK_ENTRY(search), text.c_str());
+	g_signal_handlers_unblock_by_func(search, (gpointer)searchChangedCb, this);
+	fill();
+}
 
 bool GatePalette::showingParts() const {
 	return gtk_entry_get_text_length(GTK_ENTRY(search)) == 0 && category == (int)categories.size() - 1;
