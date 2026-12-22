@@ -127,7 +127,14 @@ it compiles without a Windows machine:
   in the Mac's pages -- General, Appearance, Canvas, Toolbar, Actions, Shortcuts, Sync (`Settings`, on `Form`); every command's keys,
   changeable in Settings > Shortcuts (`Shortcuts`; Ctrl+Alt ones too, such as
   split view's, which a text box leaves to AltGr), and the searchable list
-  of them (`ShortcutsSheet`); the toolbar's three styles, Seamless, Classic
+  of them (`ShortcutsSheet`); Help > Search Commands… (Ctrl+Shift+P,
+  `CommandSearch`, its matching in `CommandMatch.h`, the same file as the
+  Linux app's): a box over the window that finds any menu bar command by
+  typing part of its name, its menus or its shortcut (and a few other words
+  for it: "screenshot" finds Export as Image), listing each with its menus
+  and keys, greyed as its menu item is; Up and Down choose, Enter or a
+  click runs it (posted as its menu item's WM_COMMAND, so `run` counts it
+  for usage stats by its id as usual), Escape or another window closes it; the toolbar's three styles, Seamless, Classic
   and Minimal (`Toolbar`); and settings and helpers (`Util`; settings live in
   `%APPDATA%\CedarLogic\native.ini`). `Drawn` is the base of the custom-drawn
   parts: Direct2D, in points.
@@ -266,6 +273,12 @@ Direct2D here. And:
   puts a note in the status bar, and `--wire-tag` rests the pointer on a wire
   to show its value. `--toolbar-style seamless|classic|minimal` shows the
   toolbar in that style for the run (with the click test too).
+- `CedarLogic.exe --command-search-check [circuit.cdl]` -- Search Commands'
+  checks: the matching (names, menus, shortcuts, other words, any case,
+  greying), then the box over a real window driven by posted keys and a
+  click, each command it runs checked, PASS or FAIL for each (CI runs it).
+  `--dialog command-search --page N` pictures the box (0 nothing typed, 1
+  "tidy", 2 "truth table", 3 nothing found, 4 "split").
 - `CedarLogic.exe --lab-report circuit.cdl out.pdf [bw]` -- the circuit run for a
   while, then its lab report (File > Export Lab Report) written without a
   window; `bw` for black and white (CI runs it and keeps the PDFs).
