@@ -370,14 +370,28 @@ enum GateLibrary {
         }
     }
 
-    /// A category's gates in the side panel's order (CL_PALETTE_SORT_).
-    static func gates(in category: Category, sort: Int) -> [Gate] {
+    /// A category's gates in the side panel's order (CL_PALETTE_SORT_),
+    /// less those the panel's Parts hides (CL_PALETTE_PARTS_).
+    static func gates(in category: Category, sort: Int, parts: Int = 0) -> [Gate] {
         let all = gates(in: category)
-        guard sort != 0 else { return all }
+        guard sort != 0 || parts != 0 else { return all }
         var order = [Int32](repeating: 0, count: all.count)
-        let n = Int(cl_library_gate_order(Int32(category.index), Int32(sort), &order, Int32(order.count)))
-        guard n == all.count else { return all }
-        return order.map { all[Int($0)] }
+        let n = Int(cl_library_palette_gates(Int32(category.index), Int32(sort), Int32(parts), &order, Int32(order.count)))
+        guard n <= all.count else { return all }
+        return order.prefix(n).map { all[Int($0)] }
+    }
+
+    /// Whether the panel offers a library gate under Parts (NAND only...).
+    static func offered(_ name: String, parts: Int) -> Bool {
+        parts == 0 || cl_library_gate_offered(name, Int32(parts))
+    }
+
+    /// The categories the panel lists: in your order, without those Parts
+    /// leaves empty (NAND only shows three).
+    static func categories(order saved: String, parts: Int) -> [Category] {
+        let list = categories(order: saved)
+        guard parts != 0 else { return list }
+        return list.filter { cl_library_palette_gates(Int32($0.index), 0, Int32(parts), nil, 0) > 0 }
     }
 
     /// The categories in the order the side panel lists them: `saved` is

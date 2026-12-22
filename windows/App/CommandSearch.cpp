@@ -559,6 +559,15 @@ void matchingChecks(CircuitWindow* w) {
 	      "\"move category\" finds Move Category Up and Down");
 	check(finds(all, "sort inputs", CMD_SORT_INPUTS) && finds(all, "reset category", CMD_CATEGORY_RESET),
 	      "\"sort inputs\" and \"reset category\" find theirs");
+	// Its parts: NAND Only, NOR Only, All Parts.
+	const Entry* nandOnly = entryFor(all, CMD_PARTS_NAND);
+	check(nandOnly && nandOnly->path == "View \u25B8 Side Panel" && nandOnly->title == "NAND Only",
+	      "View > Side Panel's NAND Only is listed (" + (nandOnly ? nandOnly->title + " in " + nandOnly->path : std::string("no NAND Only")) + ")");
+	check(firstFound(all, "nand") == CMD_PARTS_NAND && firstFound(all, "nor only") == CMD_PARTS_NOR && firstFound(all, "all parts") == CMD_PARTS_ALL,
+	      "\"nand\", \"nor only\" and \"all parts\" find theirs first");
+	check(finds(all, "hardcore", CMD_PARTS_NAND) && finds(all, "hardcore", CMD_PARTS_NOR) && finds(all, "universal gate", CMD_PARTS_NAND) &&
+	          finds(all, "only nand", CMD_PARTS_NAND),
+	      "\"hardcore\", \"universal gate\" and \"only nand\" find NAND Only (and NOR Only)");
 	// Opening it: Ctrl+Shift+P, Help's first item; counted as searchCommands.
 	shortcuts::Key k;
 	k.vk = 'P';

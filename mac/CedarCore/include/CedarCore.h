@@ -361,6 +361,20 @@ int cl_library_gate_order(int category, int sort, int *out, int capacity);
 // NULL or "" is the library's order. Fills `out` with category indices, up
 // to `capacity`; returns how many there are.
 int cl_library_category_order(const char *saved, int *out, int capacity);
+// Which parts the side panel offers, a preference of each app (never in a
+// circuit; a circuit with other gates opens and runs as usual). NAND only
+// and NOR only are the "build everything from one gate" exercise: the 2-, 3-
+// and 4-input NAND (or NOR), and what you need to test a build: the toggle
+// switch, clock, single pulse, LED and text label. Your own parts (My Parts)
+// are always offered; they're how you build the rest.
+enum { CL_PALETTE_PARTS_ALL = 0, CL_PALETTE_PARTS_NAND = 1, CL_PALETTE_PARTS_NOR = 2 };
+// Whether a library gate is offered under `parts` (an unknown `parts` is All).
+bool cl_library_gate_offered(const char *libGateName, int parts);
+// A category's gates as the panel shows them: sorted by `sort`
+// (cl_library_gate_order), less those `parts` hides. Fills `out` with their
+// indices (for cl_library_gate), up to `capacity`; returns how many there
+// are (0: the panel hides the category).
+int cl_library_palette_gates(int category, int sort, int parts, int *out, int capacity);
 // Natural order of two captions, as Name sorts them: < 0, 0 or > 0.
 int cl_library_compare_names(const char *a, const char *b);
 // Draw one gate type fitted into a rectangle of `width` x `height` points

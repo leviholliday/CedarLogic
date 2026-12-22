@@ -22,6 +22,15 @@ class CircuitWindow;
 namespace sidepanelcheck {
 // The checks, on the window given; 0 when they all pass.
 int run(CircuitWindow* w, std::function<void(const std::string&)> out);
+// `--nand-only-check`: View > Side Panel's parts (NAND Only, NOR Only, All
+// Parts): every part by default and nothing changed; NAND only listing Basic
+// Gates, Input and Output and Text (then My Parts) and its eight gates, a
+// hidden category giving way to the first shown, Shift+2, the search and
+// Add a Gate's list filtered, the note over the panel, Move Category greyed,
+// the setting kept in native.ini and read back (an unknown value read as
+// every part), Show All Parts clicked on the note, and NOR only. 0 when they
+// all pass.
+int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out);
 }  // namespace sidepanelcheck
 
 #endif  // CL_WINDOWS_SIDEPANELCHECK_H

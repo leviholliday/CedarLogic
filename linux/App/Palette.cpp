@@ -366,6 +366,108 @@ void TileGrid::drop(float x, float y) {
 	}
 }
 
+// ---- The Parts note ------------------------------------------------------------------
+
+// Over the panel while NAND only (or NOR only) is on, as the Mac's PartsNote:
+// what it means in a soft accent box, and Show All Parts to turn it off.
+class PartsNote : public Drawn {
+public:
+	explicit PartsNote(GatePalette* p) : palette(p) {
+		create();
+		gtk_widget_set_no_show_all(area, TRUE);
+		update();
+	}
+	~PartsNote() override { if (sizeIdle) g_source_remove(sizeIdle); }
+	// Shown or hidden, and sized, for the setting now.
+	void update() {
+		const bool on = prefs().paletteParts != CL_PALETTE_PARTS_ALL;
+		if (on) relayout(width() > 1 ? width() : estimatedWidth());
+		gtk_widget_set_visible(area, on);
+		redraw();
+	}
+	bool shown() const { return gtk_widget_get_visible(area); }
+	bool linkCentre(double& x, double& y) const {
+		if (!shown()) return false;
+		const RectF r = linkRect(width());
+		x = (r.left + r.right) / 2;
+		y = (r.top + r.bottom) / 2;
+		return true;
+	}
+
+protected:
+	void paint(cairo_t* cr, float w, float h) override {
+		const Chrome c = chrome();
+		fillRect(cr, rectF(0, 0, w, h), c.canvas());
+		// The accent, faint over the panel's own colour (opaque, so the link's contrast can be measured on it).
+		const Color box = mixColor(c.canvas(), withAlpha(c.accent(), 1), c.dark ? 0.16f : 0.09f);
+		fillRound(cr, rectF(0, 0, w, h), 8, box);
+		const Color ink = readableOn(c.barInk(), box, 7);
+		const Color dim = readableOn(withAlpha(mixColor(c.barInk(), box, 0.25f), 1), box, 4.5);
+		const Color link = readableOn(c.accent(), box, 4.5);
+		const float textW = w - 2 * kPadX;
+		float y = kPadY;
+		y += drawWrapped(cr, title(), rectF(kPadX, y, kPadX + textW, h), kTitle, ink, true) + 3;
+		drawWrapped(cr, body(), rectF(kPadX, y, kPadX + textW, h), kBody, dim);
+		const RectF lr = linkRect(w);
+		drawText(cr, kLink, lr, kLinkSize, link);
+		if (hot) drawLine(cr, pointF(lr.left, lr.bottom - 1), pointF(lr.right, lr.bottom - 1), link, 1);
+	}
+	void sizeChanged() override {
+		// After this allocation, not during it.
+		if (sizeIdle == 0 && shown()) sizeIdle = g_idle_add([](gpointer self) -> gboolean {
+			PartsNote* n = static_cast<PartsNote*>(self);
+			n->sizeIdle = 0;
+			n->relayout(n->width());
+			return G_SOURCE_REMOVE;
+		}, this);
+	}
+	void mouseMove(float x, float y) override {
+		const bool now = inRect(linkRect(width()), x, y);
+		if (now != hot) { hot = now; setCursorName(hot ? "pointer" : nullptr); redraw(); }
+	}
+	void mouseLeave() override {
+		if (hot) { hot = false; setCursorName(nullptr); redraw(); }
+	}
+	void mouseDown(int button, float x, float y, bool, GdkEventButton*) override {
+		if (button == 1 && inRect(linkRect(width()), x, y)) {
+			hot = false;
+			setCursorName(nullptr);
+			sidepanel::setParts(CL_PALETTE_PARTS_ALL);
+		}
+	}
+
+private:
+	static constexpr float kPadX = 10, kPadY = 8, kTitle = 11.5f, kBody = 10.5f, kLinkSize = 11;
+	static constexpr const char* kLink = "Show All Parts";
+	GatePalette* palette;
+	bool hot = false;
+	guint sizeIdle = 0;
+	float laidFor = -1;
+
+	std::string gate() const { return prefs().paletteParts == CL_PALETTE_PARTS_NOR ? "NOR" : "NAND"; }
+	std::string title() const { return gate() + " only is on"; }
+	std::string body() const { return "Build other gates from " + gate() + " gates. Save each as a part to use it again."; }
+	// Before it has a size: the panel's width (CircuitWindow::paletteWidth) less its margins.
+	float estimatedWidth() const { return (float)std::max(176, std::min(prefs().gateSize * 3 + 30, 340)) - 16; }
+	// Where the link goes, under the words, for a width.
+	RectF linkRect(float w) const {
+		const float textW = std::max(20.0f, w - 2 * kPadX);
+		float y = kPadY + drawWrapped(nullptr, title(), rectF(0, 0, textW, 1000), kTitle, Color{}, true) + 3;
+		y += drawWrapped(nullptr, body(), rectF(0, 0, textW, 1000), kBody, Color{}) + 5;
+		const float lh = drawWrapped(nullptr, kLink, rectF(0, 0, 1000, 1000), kLinkSize, Color{});
+		return rectF(kPadX, y, kPadX + std::min(textW, textWidth(kLink, kLinkSize)), y + lh);
+	}
+	void relayout(float w) {
+		if (w <= 1) return;
+		const int h = (int)std::ceil(linkRect(w).bottom + kPadY);
+		int asked = -1;
+		gtk_widget_get_size_request(area, nullptr, &asked);
+		if (std::fabs(w - laidFor) < 0.5f && asked == h) return;
+		laidFor = w;
+		gtk_widget_set_size_request(area, -1, h);
+	}
+};
+
 // ---- The panel ------------------------------------------------------------------------
 
 GatePalette::GatePalette(CircuitWindow* window) : win(window) {
@@ -375,6 +477,8 @@ GatePalette::GatePalette(CircuitWindow* window) : win(window) {
 	picker = new CategoryButton(this);
 	GtkWidget* top = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
 	gtk_container_set_border_width(GTK_CONTAINER(top), 8);
+	note = new PartsNote(this);
+	gtk_box_pack_start(GTK_BOX(top), note->widget(), FALSE, FALSE, 0);
 	gtk_box_pack_start(GTK_BOX(top), picker->widget(), FALSE, FALSE, 0);
 	search = gtk_search_entry_new();
 	gtk_entry_set_placeholder_text(GTK_ENTRY(search), "Find a gate");
@@ -392,6 +496,7 @@ GatePalette::~GatePalette() {
 	g_signal_handlers_disconnect_by_data(search, this);
 	delete picker;
 	delete tiles;
+	delete note;
 }
 
 namespace {
@@ -426,19 +531,22 @@ void GatePalette::loadCategories() {
 	categories.clear();
 	everyGate.clear();
 	const int sort = prefs().paletteSort;
+	// NAND only (or NOR only) leaves some gates out, and categories with none leave the menu.
+	const int offer = prefs().paletteParts;
 	for (int c : libraryOrder(prefs().paletteCategoryOrder)) {
 		Category cat;
 		cat.title = cl_library_category_title(c);
 		const int n = cl_library_gate_count(c);
 		std::vector<int> order((size_t)std::max(0, n), -1);
-		const int got = n > 0 ? cl_library_gate_order(c, sort, order.data(), n) : 0;
+		const int got = n > 0 ? cl_library_palette_gates(c, sort, offer, order.data(), n) : 0;
 		for (int i = 0; i < got && i < n; i++)
 			if (order[i] >= 0 && order[i] < n) cat.gates.push_back(libraryGate(c, order[i]));
 		if (!cat.gates.empty()) categories.push_back(cat);
 	}
 	// A search lists what it finds as it always has: the library's order.
 	for (int c = 0; c < cl_library_category_count(); c++)
-		for (int i = 0; i < cl_library_gate_count(c); i++) everyGate.push_back(libraryGate(c, i));
+		for (int i = 0; i < cl_library_gate_count(c); i++)
+			if (cl_library_gate_offered(cl_library_gate(c, i), offer)) everyGate.push_back(libraryGate(c, i));
 	// Your own parts, last (Save as Part), always offered, in the order you saved them.
 	Category mine;
 	mine.title = "My Parts";
@@ -452,15 +560,21 @@ void GatePalette::reload() {
 	const std::string was = category >= 0 && category < (int)categories.size() ? categories[category].title : std::string();
 	loadCategories();
 	category = (int)categories.size() - 1;
-	if (!wasParts)
-		for (int i = 0; i + 1 < (int)categories.size(); i++)
-			if (categories[i].title == was) { category = i; break; }
-	if (!wasParts && category == (int)categories.size() - 1) category = 0;
+	if (!wasParts) {
+		// The category you last chose, if it's listed (NAND only may have hidden
+		// it, and every part brings it back); else the one shown; else the first.
+		int at = -1;
+		for (const std::string& want : { picked, was })
+			for (int i = 0; at < 0 && !want.empty() && i + 1 < (int)categories.size(); i++)
+				if (categories[i].title == want) at = i;
+		category = at >= 0 ? at : 0;
+	}
 	fill();
 }
 
 bool GatePalette::canMoveCategory(int delta) const {
 	if (gtk_entry_get_text_length(GTK_ENTRY(search)) > 0 || showingParts()) return false;
+	if (prefs().paletteParts != CL_PALETTE_PARTS_ALL) return false;   // most categories are hidden
 	const int to = category + delta;
 	return category >= 0 && to >= 0 && to < (int)categories.size() - 1;   // never past My Parts
 }
@@ -479,6 +593,9 @@ std::vector<std::string> GatePalette::menuTitles() const {
 GtkWidget* GatePalette::tilesWidget() const { return tiles ? tiles->widget() : nullptr; }
 GtkWidget* GatePalette::pickerWidget() const { return picker ? picker->widget() : nullptr; }
 bool GatePalette::tileCentre(int i, double& x, double& y) const { return tiles && tiles->centreOf(i, x, y); }
+bool GatePalette::noteShown() const { return note && note->shown(); }
+GtkWidget* GatePalette::noteWidget() const { return note ? note->widget() : nullptr; }
+bool GatePalette::noteLinkCentre(double& x, double& y) const { return note && note->linkCentre(x, y); }
 // Now, rather than after the search box's pause.
 void GatePalette::setSearch(const std::string& text) {
 	g_signal_handlers_block_by_func(search, (gpointer)searchChangedCb, this);
@@ -508,6 +625,7 @@ void GatePalette::fill() {
 	}
 	if (tiles) tiles->reset();
 	if (picker) picker->redraw();
+	if (note) note->update();
 	if (win) win->updateSidePanelActions();
 }
 
@@ -552,6 +670,7 @@ void GatePalette::chooseCategory(GtkWidget* from, GdkEvent* e) {
 void GatePalette::showCategory(int index) {
 	if (index < 0 || index >= (int)categories.size()) return;
 	category = index;
+	if (index + 1 < (int)categories.size()) picked = categories[index].title;
 	g_signal_handlers_block_by_func(search, (gpointer)searchChangedCb, this);
 	gtk_entry_set_text(GTK_ENTRY(search), "");
 	g_signal_handlers_unblock_by_func(search, (gpointer)searchChangedCb, this);
@@ -564,6 +683,7 @@ void GatePalette::themeChanged() {
 	forgetTiles();
 	if (tiles) tiles->redraw();
 	if (picker) picker->redraw();
+	if (note) note->redraw();
 }
 
 void GatePalette::partsChanged() {
@@ -616,7 +736,19 @@ void setRight(bool right) {
 	changed();
 }
 
+void setParts(int parts) {
+	if (parts < CL_PALETTE_PARTS_ALL || parts > CL_PALETTE_PARTS_NOR) parts = CL_PALETTE_PARTS_ALL;
+	if (prefs().paletteParts == parts) return;
+	prefs().paletteParts = parts;
+	changed();
+}
+
+bool offered(const std::string& gate) {
+	return parts::isPart(gate) || cl_library_gate_offered(gate.c_str(), prefs().paletteParts);
+}
+
 bool moveCategory(const std::string& title, int delta) {
+	if (prefs().paletteParts != CL_PALETTE_PARTS_ALL) return false;   // most categories are hidden
 	std::vector<std::string> t = titles();
 	const auto at = std::find(t.begin(), t.end(), title);
 	if (at == t.end()) return false;
@@ -648,6 +780,13 @@ void fillMenu(GMenu* menu) {
 	item(sorts, "Sort by Number of _Inputs", "win.palette-sort-inputs");
 	g_menu_append_section(menu, nullptr, G_MENU_MODEL(sorts));
 	g_object_unref(sorts);
+	// Every part, or one gate to build the rest from.
+	GMenu* offer = g_menu_new();
+	item(offer, "_All Parts", "win.palette-parts-all");
+	item(offer, "NAN_D Only", "win.palette-parts-nand");
+	item(offer, "NOR Onl_y", "win.palette-parts-nor");
+	g_menu_append_section(menu, nullptr, G_MENU_MODEL(offer));
+	g_object_unref(offer);
 	GMenu* order = g_menu_new();
 	item(order, "Move Category _Up", "win.palette-category-up");
 	item(order, "Move Category Do_wn", "win.palette-category-down");

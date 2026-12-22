@@ -15,6 +15,7 @@ class CircuitWindow;
 class MiniMap;
 
 class CategoryButton;
+class PartsNote;
 
 class GatePalette {
 public:
@@ -44,6 +45,11 @@ public:
 	int shownCategory() const { return category; }
 	std::vector<std::string> shownGates() const;
 	void setSearch(const std::string& text);
+	// NAND only's note over the panel: shown, and the middle of its Show
+	// All Parts link (in the note's window) for a click.
+	bool noteShown() const;
+	bool showAllPartsPoint(POINT& at) const;
+	HWND noteWidget() const;
 
 	// For the category button.
 	std::string categoryTitle() const;
@@ -59,6 +65,8 @@ private:
 	CircuitWindow* win;
 	HWND host = nullptr, search = nullptr, tiles = nullptr;
 	CategoryButton* picker = nullptr;
+	PartsNote* note = nullptr;    // NAND only (or NOR only) is on
+	int noteSpace = 0;            // pixels it takes at the top (with the gap under it)
 	MiniMap* map = nullptr;
 	WindowSurface surface;
 	HBRUSH fieldBrush = nullptr;
@@ -125,7 +133,8 @@ private:
 void registerPaletteClasses();
 
 // The side panel's options (View > Side Panel, Settings > Appearance), kept
-// in the settings (Prefs' paletteSort, paletteCategories, paletteRight) and
+// in the settings (Prefs' paletteSort, paletteCategories, paletteRight,
+// paletteParts) and
 // applied to every window at once.
 namespace sidepanel {
 // The library's categories (cl_library_category's indices), in the order
@@ -140,6 +149,11 @@ bool canMove(const std::string& title, int by);
 void move(const std::string& title, int by);
 void resetOrder();
 void setSort(int sort);       // CL_PALETTE_SORT_*
+// Which parts the panel offers (CL_PALETTE_PARTS_*: every one, NAND only,
+// NOR only), and whether a library gate is offered now (Add a Gate follows
+// it). Your own parts are always offered.
+void setParts(int parts);
+bool offered(const std::string& libGateName);
 void setRight(bool right);
 // Every window's panel made again (after any of the above).
 void changed();

@@ -389,8 +389,9 @@ void CircuitWindow::buildMenus() {
 	// The Actions rail (Rail.h): named as it is now (Hide while it's open).
 	item(view, CMD_TOGGLE_ACTIONS, "Show A&ctions\tCtrl+B");
 	item(view, CMD_PALETTE, "Gate &Palette");
-	// How the side panel sorts and lists its gates, and which side it's on
-	// (the panel's right-click menus have the same).
+	// How the side panel sorts and lists its gates, which parts it offers
+	// (NAND only...), and which side it's on (the panel's right-click menus
+	// have the same).
 	sidepanel::addItems(submenu(view, "Side Pa&nel"));
 	item(view, CMD_STATUS_BAR, "&Status Bar");
 	item(view, CMD_SHOW_GRID, "Show &Grid");
@@ -1450,6 +1451,7 @@ int CircuitWindow::commandChecked(int command) const {
 	case CMD_SORT_DEFAULT: case CMD_SORT_NAME: case CMD_SORT_INPUTS: return prefs().paletteSort == command - CMD_SORT_DEFAULT;
 	case CMD_PANEL_LEFT: return !prefs().paletteRight;
 	case CMD_PANEL_RIGHT: return prefs().paletteRight;
+	case CMD_PARTS_ALL: case CMD_PARTS_NAND: case CMD_PARTS_NOR: return prefs().paletteParts == command - CMD_PARTS_ALL;
 	case CMD_FOCUS_MODE: return focusOn;
 	case CMD_SPLIT_VIEW: return splitOpen();
 	case CMD_STATUS_BAR: return prefs().showStatus;
@@ -2247,6 +2249,7 @@ void CircuitWindow::run(int command) {
 		break;
 	case CMD_CATEGORY_RESET: sidepanel::resetOrder(); break;
 	case CMD_PANEL_LEFT: case CMD_PANEL_RIGHT: sidepanel::setRight(command == CMD_PANEL_RIGHT); break;
+	case CMD_PARTS_ALL: case CMD_PARTS_NAND: case CMD_PARTS_NOR: sidepanel::setParts(command - CMD_PARTS_ALL); break;
 	case CMD_STATUS_BAR:
 		prefs().showStatus = !prefs().showStatus;
 		prefs().save();

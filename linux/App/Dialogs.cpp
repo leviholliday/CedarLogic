@@ -5,6 +5,7 @@
 #include "Anim.h"
 #include "Collections.h"
 #include "Formula.h"
+#include "Palette.h"
 #include "PartColors.h"
 #include "Picker.h"
 #include "Window.h"
@@ -502,6 +503,7 @@ void showQuickAdd(CircuitWindow* w) {
 		if (dash != std::string::npos) cat = cat.substr(dash + 3);
 		for (int i = 0; i < cl_library_gate_count(c); i++) {
 			const std::string name = cl_library_gate(c, i);
+			if (!sidepanel::offered(name)) continue;   // NAND only (View > Side Panel) leaves it out
 			const std::string caption = cl_library_gate_caption(name.c_str());
 			all.push_back({ name, caption.empty() ? name : caption, cat });
 		}

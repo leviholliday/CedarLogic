@@ -2,6 +2,7 @@
 
 #include "SidePanelCheck.h"
 #include "Canvas.h"
+#include "Collections.h"
 #include "Commands.h"
 #include "Palette.h"
 #include "Rail.h"
@@ -136,6 +137,60 @@ void dragGate(CircuitWindow* w, const std::string& where) {
 	}
 }
 
+// The settings as a new install has them, in every window.
+void fromDefaults(CircuitWindow* w) {
+	prefs().paletteSort = 0;
+	prefs().paletteCategories.clear();
+	prefs().paletteRight = false;
+	prefs().paletteParts = 0;
+	prefs().showPalette = true;
+	prefs().save();
+	sidepanel::changed();
+	w->prefsChanged();
+	pump(0.3);
+}
+
+// The menu bar's View > Side Panel.
+HMENU sideSubmenu(CircuitWindow* w) {
+	const HMENU bar = w->menuBarMenus();
+	HMENU view = nullptr, side = nullptr;
+	for (int i = 0; bar && i < GetMenuItemCount(bar); i++)
+		if (menuText(bar, i) == "View") view = GetSubMenu(bar, i);
+	for (int i = 0; view && i < GetMenuItemCount(view); i++)
+		if (menuText(view, i) == "Side Panel") side = GetSubMenu(view, i);
+	return side;
+}
+
+// The categories the panel lists, without My Parts.
+std::vector<std::string> libraryShown(GatePalette* pal) {
+	std::vector<std::string> t = pal->categoryTitles();
+	if (!t.empty() && t.back() == "My Parts") t.pop_back();
+	return t;
+}
+
+// Every library gate the panel lists, category by category (each shown in turn).
+std::vector<std::string> everyGateShown(GatePalette* pal) {
+	std::vector<std::string> out;
+	const std::vector<std::string> t = libraryShown(pal);
+	for (int k = 0; k < (int)t.size(); k++) {
+		pal->showCategory(k);
+		for (const std::string& g : pal->shownGates()) out.push_back(g);
+	}
+	return out;
+}
+
+bool has(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
+
+std::string settingsLine(const std::string& key) {
+	std::ifstream in(W(settingsDir() + "\\native.ini").c_str(), std::ios::binary);
+	std::string line, found;
+	while (std::getline(in, line)) {
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		if (line.rfind(key + "=", 0) == 0) found = line;
+	}
+	return found;
+}
+
 }  // namespace
 
 int run(CircuitWindow* w, std::function<void(const std::string&)> out) {
@@ -146,24 +201,11 @@ int run(CircuitWindow* w, std::function<void(const std::string&)> out) {
 		gOut("FAIL no window with a side panel\n");
 		return 1;
 	}
-	// From the defaults.
-	prefs().paletteSort = 0;
-	prefs().paletteCategories.clear();
-	prefs().paletteRight = false;
-	prefs().showPalette = true;
-	prefs().save();
-	sidepanel::changed();
-	w->prefsChanged();
-	pump(0.3);
+	fromDefaults(w);
 
 	// ---- The menu bar's View > Side Panel.
 	{
-		const HMENU bar = w->menuBarMenus();
-		HMENU view = nullptr, side = nullptr;
-		for (int i = 0; bar && i < GetMenuItemCount(bar); i++)
-			if (menuText(bar, i) == "View") view = GetSubMenu(bar, i);
-		for (int i = 0; view && i < GetMenuItemCount(view); i++)
-			if (menuText(view, i) == "Side Panel") side = GetSubMenu(view, i);
+		const HMENU side = sideSubmenu(w);
 		std::vector<std::string> items;
 		std::vector<UINT> ids;
 		for (int i = 0; side && i < GetMenuItemCount(side); i++) {
@@ -172,11 +214,12 @@ int run(CircuitWindow* w, std::function<void(const std::string&)> out) {
 			ids.push_back(id);
 		}
 		const std::vector<std::string> want = { "Sort by Default Order", "Sort by Name", "Sort by Number of Inputs", "---",
+		                                        "All Parts", "NAND Only", "NOR Only", "---",
 		                                        "Move Category Up", "Move Category Down", "Reset Category Order", "---",
 		                                        "Panel on the Left", "Panel on the Right" };
 		check(items == want, "View > Side Panel has its items, in order " + join(items));
-		const std::vector<UINT> wantIds = { CMD_SORT_DEFAULT, CMD_SORT_NAME, CMD_SORT_INPUTS, 0, CMD_CATEGORY_UP, CMD_CATEGORY_DOWN,
-		                                    CMD_CATEGORY_RESET, 0, CMD_PANEL_LEFT, CMD_PANEL_RIGHT };
+		const std::vector<UINT> wantIds = { CMD_SORT_DEFAULT, CMD_SORT_NAME, CMD_SORT_INPUTS, 0, CMD_PARTS_ALL, CMD_PARTS_NAND, CMD_PARTS_NOR, 0,
+		                                    CMD_CATEGORY_UP, CMD_CATEGORY_DOWN, CMD_CATEGORY_RESET, 0, CMD_PANEL_LEFT, CMD_PANEL_RIGHT };
 		check(ids == wantIds, "and each runs its command");
 		if (side) w->refreshMenu(side);
 		const bool ticks = side && (GetMenuState(side, CMD_SORT_DEFAULT, MF_BYCOMMAND) & MF_CHECKED) &&
@@ -378,6 +421,171 @@ int run(CircuitWindow* w, std::function<void(const std::string&)> out) {
 
 	gOut(gFailed ? strf("side panel check: %d of %d failed\n", gFailed, gPassed + gFailed)
 	             : strf("side panel check: all passed (%d)\n", gPassed));
+	return gFailed ? 1 : 0;
+}
+
+// ---- NAND only (--nand-only-check) ------------------------------------------------
+
+int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out) {
+	gOut = std::move(out);
+	gFailed = gPassed = 0;
+	GatePalette* pal = w ? w->paletteWidget() : nullptr;
+	if (pal == nullptr) {
+		gOut("FAIL no window with a side panel\n");
+		return 1;
+	}
+	fromDefaults(w);
+	const std::vector<LibCat> lib = libraryCategories();
+	std::vector<std::string> libTitles;
+	for (const LibCat& c : lib) libTitles.push_back(c.title);
+	std::vector<std::string> defaultGates;
+	for (const LibCat& c : lib)
+		for (int i = 0; i < cl_library_gate_count(c.index); i++) defaultGates.push_back(cl_library_gate(c.index, i));
+
+	// ---- The default: every part, as before.
+	check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && !pal->noteShown(), "by default: all parts, and no note over the panel");
+	check(libraryShown(pal) == libTitles, "  every category listed " + join(libraryShown(pal)));
+	check(everyGateShown(pal) == defaultGates, strf("  every gate, in the library's order (%d)", (int)defaultGates.size()));
+	check(w->commandChecked(CMD_PARTS_ALL) == 1 && w->commandChecked(CMD_PARTS_NAND) == 0 && w->commandChecked(CMD_PARTS_NOR) == 0,
+	      "  All Parts ticked in the menu");
+	{
+		const HMENU side = sideSubmenu(w);
+		bool radio = side != nullptr;
+		for (UINT id : { (UINT)CMD_PARTS_ALL, (UINT)CMD_PARTS_NAND, (UINT)CMD_PARTS_NOR }) {
+			MENUITEMINFOW mi = {};
+			mi.cbSize = sizeof mi;
+			mi.fMask = MIIM_FTYPE;
+			radio = radio && GetMenuItemInfoW(side, id, FALSE, &mi) && (mi.fType & MFT_RADIOCHECK);
+		}
+		check(radio, "  View > Side Panel's All Parts, NAND Only and NOR Only are a choice of one (ticked with a dot)");
+	}
+	check(!settingsLine("sidePanelParts").empty() && settingsLine("sidePanelParts") == "sidePanelParts=0",
+	      "  saved as " + settingsLine("sidePanelParts"));
+
+	// ---- NAND only, while a category it hides is shown.
+	int hiddenAt = -1;
+	for (int k = 0; k < (int)lib.size() && hiddenAt < 0; k++)
+		if (cl_library_palette_gates(lib[(size_t)k].index, 0, CL_PALETTE_PARTS_NAND, nullptr, 0) == 0) hiddenAt = k;
+	check(hiddenAt >= 0, "a category NAND only hides: " + (hiddenAt >= 0 ? lib[(size_t)hiddenAt].title : std::string("none")));
+	if (hiddenAt >= 0) pal->showCategory(hiddenAt);
+	w->run(CMD_PARTS_NAND);
+	pump(0.2);
+	const std::vector<std::string> nandTitles = { "Basic Gates", "Input and Output", "Text" };
+	check(prefs().paletteParts == CL_PALETTE_PARTS_NAND && w->commandChecked(CMD_PARTS_NAND) == 1 && w->commandChecked(CMD_PARTS_ALL) == 0,
+	      "View > Side Panel > NAND Only: on, and ticked");
+	check(libraryShown(pal) == nandTitles, "  it lists " + join(libraryShown(pal)));
+	{
+		const std::vector<std::string> t = pal->categoryTitles();
+		const bool mine = parts::all().empty() ? !has(t, "My Parts") : (!t.empty() && t.back() == "My Parts");
+		check(mine, strf("  then My Parts, whole, when there are any (%d saved)", (int)parts::all().size()));
+	}
+	check(pal->shownCategory() == 0 && pal->shownLibraryCategory() == nandTitles[0],
+	      "  the category it was showing is hidden: the first listed is shown (" + pal->shownLibraryCategory() + ")");
+	std::vector<std::string> gates = everyGateShown(pal);
+	std::vector<std::string> sorted = gates;
+	std::sort(sorted.begin(), sorted.end());
+	const std::vector<std::string> nandGates = { "AA_LABEL", "AA_TOGGLE", "BA_NAND2", "BA_NAND3", "BA_NAND4", "BB_CLOCK", "CC_PULSE", "GA_LED" };
+	check(sorted == nandGates, "  it offers " + join(gates));
+	w->showPaletteCategory(1);
+	check(pal->shownLibraryCategory() == nandTitles[1], "  Shift+2 follows the list shown: " + pal->shownLibraryCategory());
+	w->showPaletteCategory(0);
+	pal->setSearch("nand");
+	pump(0.05);
+	const std::vector<std::string> foundNand = pal->shownGates();
+	pal->setSearch("and");
+	pump(0.05);
+	const std::vector<std::string> foundAnd = pal->shownGates();
+	check(has(foundNand, "BA_NAND2") && !has(foundAnd, "AA_AND2") && !has(foundAnd, "AA_AND3"),
+	      "  the search finds NAND " + join(foundNand) + " but not AND (\"and\": " + join(foundAnd) + ")");
+	pal->setSearch("");
+	pump(0.05);
+	check(!sidepanel::offered("AA_AND2") && sidepanel::offered("BA_NAND2") && sidepanel::offered("GA_LED") && !sidepanel::offered("BE_NOR2"),
+	      "  Add a Gate's list the same: NAND, not AND or NOR");
+	// The note: over the panel, above the category button and the gates.
+	{
+		const bool shown = pal->noteShown();
+		const RECT nr = rectOf(pal->noteWidget()), tr = rectOf(pal->tilesWidget());
+		check(shown && nr.bottom <= tr.top && nr.bottom > nr.top,
+		      strf("  the note shows at the top of the panel (%ld..%ld), above the gates (from %ld)", nr.top, nr.bottom, tr.top));
+	}
+	{
+		std::string movable;
+		for (int k = 0; k < (int)nandTitles.size(); k++) {
+			pal->showCategory(k);
+			if (w->commandEnabled(CMD_CATEGORY_UP) || w->commandEnabled(CMD_CATEGORY_DOWN)) movable += " " + pal->shownLibraryCategory();
+		}
+		check(movable.empty(), "  Move Category Up and Down greyed for each category" + (movable.empty() ? std::string() : " (not for" + movable + ")"));
+	}
+	{
+		const size_t before = prefs().paletteCategories.size();
+		pal->showCategory(1);
+		w->run(CMD_CATEGORY_UP);
+		check(prefs().paletteCategories.size() == before && libraryShown(pal) == nandTitles, "  and running Move Category Up changes nothing");
+	}
+	// Kept in the settings file, and read back.
+	{
+		Prefs back;
+		back.loadFrom(settingsDir() + "\\native.ini");
+		check(settingsLine("sidePanelParts") == "sidePanelParts=1" && back.paletteParts == CL_PALETTE_PARTS_NAND,
+		      "  kept in the settings file (" + settingsLine("sidePanelParts") + ") and read back");
+		const std::string odd = settingsDir() + "\\nand-only-check.ini";
+		std::string read;
+		bool allParts = true;
+		for (const char* v : { "7", "-1", "x", "2" }) {
+			{
+				std::ofstream o(W(odd).c_str(), std::ios::binary);
+				o << "sidePanelParts=" << v << "\n";
+			}
+			Prefs p;
+			p.loadFrom(odd);
+			read += std::string(read.empty() ? "" : ", ") + v + " as " + std::to_string(p.paletteParts);
+			if (p.paletteParts != (std::string(v) == "2" ? 2 : 0)) allParts = false;
+		}
+		DeleteFileW(W(odd).c_str());
+		check(allParts, "  a value this copy doesn't know reads as all parts (" + read + ")");
+	}
+
+	// ---- Show All Parts, on the note.
+	{
+		POINT at{};
+		const bool link = pal->showAllPartsPoint(at);
+		const HWND n = pal->noteWidget();
+		if (link) {
+			SendMessageW(n, WM_MOUSEMOVE, 0, MAKELPARAM(at.x, at.y));
+			SendMessageW(n, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(at.x, at.y));
+			SendMessageW(n, WM_LBUTTONUP, 0, MAKELPARAM(at.x, at.y));
+		}
+		pump(0.2);
+		check(link && prefs().paletteParts == CL_PALETTE_PARTS_ALL && !pal->noteShown() && libraryShown(pal) == libTitles &&
+		          settingsLine("sidePanelParts") == "sidePanelParts=0",
+		      "Show All Parts (clicked on the note): every category back, the note gone, saved");
+		check(everyGateShown(pal) == defaultGates && w->commandEnabled(CMD_CATEGORY_DOWN) == (pal->shownCategory() + 1 < (int)lib.size()),
+		      "  every gate as before, and the categories can move again");
+	}
+
+	// ---- NOR only.
+	{
+		w->run(CMD_PARTS_NOR);
+		pump(0.2);
+		const std::vector<std::string> g = everyGateShown(pal);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NOR && pal->noteShown() && w->commandChecked(CMD_PARTS_NOR) == 1,
+		      "View > Side Panel > NOR Only: on, ticked, the note shown");
+		check(g.size() == 8 && has(g, "BE_NOR2") && has(g, "BE_NOR4") && !has(g, "BA_NAND2") && has(g, "AA_TOGGLE"),
+		      "  it offers NOR, not NAND " + join(g));
+		check(libraryShown(pal) == nandTitles, "  the same three categories " + join(libraryShown(pal)));
+		pal->setSearch("nand");
+		pump(0.05);
+		const std::vector<std::string> found = pal->shownGates();
+		pal->setSearch("");
+		check(!has(found, "BA_NAND2"), "  the search doesn't find NAND " + join(found));
+		w->run(CMD_PARTS_ALL);
+		pump(0.2);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && !pal->noteShown() && everyGateShown(pal) == defaultGates,
+		      "View > Side Panel > All Parts: every gate back, no note");
+	}
+
+	gOut(gFailed ? strf("nand only check: %d of %d failed\n", gFailed, gPassed + gFailed)
+	             : strf("nand only check: all passed (%d)\n", gPassed));
 	return gFailed ? 1 : 0;
 }
 

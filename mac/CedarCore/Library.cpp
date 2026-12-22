@@ -173,6 +173,36 @@ int cl_library_category_order(const char* saved, int* out, int capacity) {
 	return n;
 }
 
+bool cl_library_gate_offered(const char* name, int parts) {
+	if (parts != CL_PALETTE_PARTS_NAND && parts != CL_PALETTE_PARTS_NOR) return true;
+	if (name == nullptr) return false;
+	// The one gate to build from, with 2, 3 or 4 inputs (the textbook's
+	// NAND-NAND and NOR-NOR forms need the wider ones)...
+	static const char* const nand[] = { "BA_NAND2", "BA_NAND3", "BA_NAND4" };
+	static const char* const nor[] = { "BE_NOR2", "BE_NOR3", "BE_NOR4" };
+	// ...and what you test a build with.
+	static const char* const tools[] = { "AA_TOGGLE", "BB_CLOCK", "CC_PULSE", "GA_LED", "AA_LABEL" };
+	const std::string n = name;
+	for (const char* g : (parts == CL_PALETTE_PARTS_NAND ? nand : nor))
+		if (n == g) return true;
+	for (const char* g : tools)
+		if (n == g) return true;
+	return false;
+}
+
+int cl_library_palette_gates(int index, int sort, int parts, int* out, int capacity) {
+	const int all = cl_library_gate_order(index, sort, nullptr, 0);
+	std::vector<int> order(all);
+	if (all > 0) cl_library_gate_order(index, sort, order.data(), all);
+	int n = 0;
+	for (int g : order) {
+		if (!cl_library_gate_offered(cl_library_gate(index, g), parts)) continue;
+		if (out != nullptr && n < capacity) out[n] = g;
+		n++;
+	}
+	return n;
+}
+
 void cl_library_draw_gate(const char* name, CLContext ctx, double width, double height,
                           double backingScale, bool dark) {
 	if (name == nullptr || ctx == nullptr || width <= 0 || height <= 0) return;

@@ -828,6 +828,10 @@ void showPreferencesDialog(HWND parent) {
 	const int sortField = f.add(choice("Sort gates:", { "Default order", "By name", "By number of inputs" }, p.paletteSort,
 	                "The order of the gates in each category. My Parts keeps the order you saved them in."));
 	on[sortField] = [](Form& form, int i) { sidepanel::setSort(form.choice(i)); };
+	// Which parts the panel offers: NAND only (or NOR only) to build the rest from.
+	const int partsField = f.add(choice("Parts:", { "All parts", "NAND only", "NOR only" }, p.paletteParts,
+	                "NAND only or NOR only: the side panel offers just that gate, switches, lights and your own parts, so you build "
+	                "the rest yourself. Circuits aren't changed."));
 	// The categories in the category menu's order: click one, then move it.
 	const int categoryCount = (int)sidepanel::titles().size();
 	int categoryAt = 0;
@@ -840,8 +844,10 @@ void showPreferencesDialog(HWND parent) {
 	auto showCategories = [&, categoryList, categoryUp, categoryDown, categoryReset](Form& form) {
 		const int n = (int)sidepanel::titles().size();
 		categoryAt = std::max(0, std::min(categoryAt, n - 1));
-		form.enable(categoryUp, categoryAt > 0);
-		form.enable(categoryDown, categoryAt < n - 1);
+		// They're moved with every part shown (NAND only hides most of them).
+		const bool all = prefs().paletteParts == CL_PALETTE_PARTS_ALL;
+		form.enable(categoryUp, all && categoryAt > 0);
+		form.enable(categoryDown, all && categoryAt < n - 1);
 		form.enable(categoryReset, !sidepanel::isDefaultOrder());
 		form.refresh(categoryList);
 	};
@@ -855,6 +861,7 @@ void showPreferencesDialog(HWND parent) {
 	on[categoryUp] = [moveCategory](Form& form, int) { moveCategory(form, -1); };
 	on[categoryDown] = [moveCategory](Form& form, int) { moveCategory(form, 1); };
 	on[categoryReset] = [showCategories](Form& form, int) { sidepanel::resetOrder(); showCategories(form); };
+	on[partsField] = [showCategories](Form& form, int i) { sidepanel::setParts(form.choice(i)); showCategories(form); };
 	on[f.add(choice("Panel side:", { "Left", "Right" }, p.paletteRight ? 1 : 0,
 	                "Which side of the canvas the side panel is on. The Notes and the Actions panel stay at the window's right edge."))] =
 		[](Form& form, int i) { sidepanel::setRight(form.choice(i) == 1); };

@@ -9,6 +9,7 @@
 #include "Collections.h"
 #include "Formula.h"
 #include "Fade.h"
+#include "Palette.h"
 
 #include <uxtheme.h>
 #include <commdlg.h>
@@ -2131,6 +2132,7 @@ void showQuickAdd(CircuitWindow* w) {
 		const std::string cat = categoryTitle(cl_library_category(c) ? cl_library_category(c) : "");
 		for (int i = 0; i < cl_library_gate_count(c); i++) {
 			const std::string name = cl_library_gate(c, i);
+			if (!sidepanel::offered(name)) continue;   // what the side panel offers (NAND only hides the rest)
 			bool seen = false;
 			for (const Entry& e : all) seen = seen || e.name == name;
 			if (seen) continue;

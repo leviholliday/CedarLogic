@@ -742,6 +742,33 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "side panel check: all passed" side-panel-check.log
 
+      # NAND only (View > Side Panel > NAND Only / NOR Only, a preference,
+      # never in a circuit): pictures into renders/nand-only -- the panel in
+      # NAND only with its note (it was showing Flip Flops, which it hides),
+      # NOR only, View > Side Panel's items in the panel's right-click menu,
+      # Settings > Appearance's Parts -- light and dark; then
+      # --nand-only-check: the default unchanged, the three categories and
+      # eight gates, a hidden category giving way, the search and Add a Gate
+      # filtered, the note and Show All Parts, Move Category greyed, the
+      # setting kept in native.ini and read back, and NOR only.
+      - name: NAND only
+        if: matrix.run
+        shell: bash
+        run: |
+          mkdir -p renders/nand-only
+          A=package/CedarLogic/CedarLogic.exe
+          for t in light dark; do
+            timeout 90 "$A" --$t --palette-parts nand --palette-category "Flip Flops" --screenshot "$PWD/renders/nand-only/nand-$t.png" res/samples/practice.cdl || true
+            timeout 90 "$A" --$t --palette-parts nand --side-menu --screenshot "$PWD/renders/nand-only/menu-$t.png" res/samples/practice.cdl || true
+            timeout 90 "$A" --$t --palette-parts nand --dialog preferences --page 1 --settings-side-panel --screenshot "$PWD/renders/nand-only/settings-$t.png" res/samples/practice.cdl || true
+          done
+          timeout 90 "$A" --light --palette-parts nor --panel right --palette-category "Input and Output" --screenshot "$PWD/renders/nand-only/nor-right-light.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --light --screenshot "$PWD/renders/nand-only/default-light.png" res/samples/practice.cdl || true
+          ls renders/nand-only
+          timeout 180 "$A" --nand-only-check res/samples/practice.cdl | tee nand-only-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "nand only check: all passed" nand-only-check.log
+
       # Send Feedback's recording: through the form, a screenshot, three
       # seconds recorded while the window zooms (the recording bar's picture
       # taken), the MP4 read back (its length, its first frame as a PNG), a

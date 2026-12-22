@@ -123,7 +123,10 @@ bool gRailCheck = false;   // --rail-check (RailCheck.h)
 bool gSearchCheck = false; // --command-search-check (CommandSearch.h)
 int gSearchExit = 1;
 bool gSidePanelCheck = false; // --side-panel-check (SidePanelCheck.h)
+bool gNandOnlyCheck = false;  // --nand-only-check (the same file)
 int gSidePanelExit = 1;
+// --palette-parts 0|1|2 (or all|nand|nor): the side panel's parts, for CI's pictures, not kept.
+int gPaletteParts = -1;
 // For CI's pictures, not kept: --palette-sort default|name|inputs, --panel
 // left|right, --palette-category <title> (the one the panel shows), and
 // --side-menu (the panel's right-click menu open).
@@ -281,7 +284,8 @@ void CALLBACK sideMenuShotStart(HWND, UINT, UINT_PTR id, DWORD) {
 void CALLBACK sidePanelCheckTimer(HWND, UINT, UINT_PTR id, DWORD) {
 	KillTimer(nullptr, id);
 	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
-	gSidePanelExit = sidepanelcheck::run(w, [](const std::string& s) { writeOut(s); });
+	auto say = [](const std::string& s) { writeOut(s); };
+	gSidePanelExit = gNandOnlyCheck ? sidepanelcheck::runNandOnly(w, say) : sidepanelcheck::run(w, say);
 	for (CircuitWindow* c : std::vector<CircuitWindow*>(circuitWindows())) c->destroy();
 	PostQuitMessage(gSidePanelExit);
 }
@@ -293,6 +297,7 @@ void restoreRunPrefs() {
 	if (gClassicTabs) prefs().classicTabs = gPrefsBefore.classicTabs;
 	if (gPaletteSort >= 0) prefs().paletteSort = gPrefsBefore.paletteSort;
 	if (gPanelSide >= 0) prefs().paletteRight = gPrefsBefore.paletteRight;
+	if (gPaletteParts >= 0) prefs().paletteParts = gPrefsBefore.paletteParts;
 	if (!gRail.empty()) {
 		prefs().actionsOn = gPrefsBefore.actionsOn;
 		prefs().actionsCollapsed = gPrefsBefore.actionsCollapsed;
@@ -1282,6 +1287,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		if (a == "--rail-check") { gRailCheck = true; continue; }
 		if (a == "--command-search-check") { gSearchCheck = true; continue; }
 		if (a == "--side-panel-check") { gSidePanelCheck = true; continue; }
+		if (a == "--nand-only-check") { gSidePanelCheck = gNandOnlyCheck = true; continue; }
+		if (a == "--palette-parts" && i + 1 < argc) {
+			const std::string v = U(argv[++i]);
+			gPaletteParts = v == "1" || v == "nand" ? CL_PALETTE_PARTS_NAND : v == "2" || v == "nor" ? CL_PALETTE_PARTS_NOR : CL_PALETTE_PARTS_ALL;
+			continue;
+		}
 		if (a == "--side-menu") { gSideMenu = true; continue; }
 		if (a == "--settings-side-panel") { setPreferencesSidePanel(); continue; }
 		if (a == "--palette-sort" && i + 1 < argc) {
@@ -1454,6 +1465,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	if (gToolbarStyle >= 0) prefs().toolbarStyle = gToolbarStyle;
 	if (gPaletteSort >= 0) prefs().paletteSort = gPaletteSort;
 	if (gPanelSide >= 0) prefs().paletteRight = gPanelSide == 1;
+	if (gPaletteParts >= 0) prefs().paletteParts = gPaletteParts;
 	// The click test wants every tool on the bar (the dark mode switch too),
 	// and New in a window of its own.
 	// The session check opens new windows too (as the Mac's does for its run).

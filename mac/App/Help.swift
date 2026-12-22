@@ -90,6 +90,7 @@ enum HelpBook {
                     .p("**Quick Add ({addGate})**: type part of a gate's name, press Return, and move onto the canvas. The gate appears at the pointer; click to put it down. Escape changes your mind."),
                     .p("The menu at the top of the palette picks a family. **Shift+1** to **Shift+0** jump straight to the first ten."),
                     .p("**View > Side Panel** sorts each family's gates by name or by number of inputs, moves the family you're looking at up or down the menu (**Reset Category Order** puts them back), and puts the panel on the right of the window. Right-click the panel for the same choices; Settings > Appearance has them too. They're yours, not the circuit's."),
+                    .p("**NAND only**: View > Side Panel > NAND Only leaves just the NAND gate (2, 3 or 4 inputs), switches, the clock, the pulse, lights, labels and My Parts in the palette and in Quick Add. Build NOT, AND, OR and the rest from NAND gates, then save each as a part (Edit > Save as Part…) to use it again. NOR Only does the same with NOR. A note at the top of the palette shows it's on; **Show All Parts** turns it off. It's a setting of yours: circuits aren't changed, and one with other gates opens and runs as usual."),
                     .tip("Settings > Appearance sets how big the palette's gates are, and whether their names show."),
                  ]),
         HelpPage(id: "wiring", title: "Wiring", icon: "point.3.connected.trianglepath.dotted",
