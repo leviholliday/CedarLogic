@@ -363,9 +363,10 @@ gboolean tick(gpointer) {
 		if (dock && gtk_widget_get_mapped(dock) && placeOf(w, dock, rl, rr)) check(pr <= rl, format("and left of the Actions rail (%d-%d)", rl, rr));
 		reread();
 		// A right-click: the category button's and the tiles' background.
-		const std::vector<std::string> want = { "Sort by Default Order", "Sort by Name", "Sort by Number of Inputs", "Move Category Up",
-		                                        "Move Category Down", "Reset Category Order", "Panel on the Left", "Panel on the Right" };
-		check(menuOn(p->pickerWidget(), 20, 10) == want, "right-clicking the category button: the eight items");
+		const std::vector<std::string> want = { "Sort by Default Order", "Sort by Name", "Sort by Number of Inputs", "All Parts", "NAND Only",
+		                                        "NOR Only", "Move Category Up", "Move Category Down", "Reset Category Order", "Panel on the Left",
+		                                        "Panel on the Right" };
+		check(menuOn(p->pickerWidget(), 20, 10) == want, "right-clicking the category button: the eleven items");
 		GtkWidget* t = p->tilesWidget();
 		check(menuOn(t, 4, gtk_widget_get_allocated_height(t) - 4) == want, "right-clicking the tiles' background: the same");
 		double x = 0, y = 0;

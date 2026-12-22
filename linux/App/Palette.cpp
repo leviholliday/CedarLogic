@@ -460,7 +460,9 @@ private:
 	void relayout(float w) {
 		if (w <= 1) return;
 		const int h = (int)std::ceil(linkRect(w).bottom + kPadY);
-		if (std::fabs(w - laidFor) < 0.5f && gtk_widget_get_allocated_height(area) == h) return;
+		int asked = -1;
+		gtk_widget_get_size_request(area, nullptr, &asked);
+		if (std::fabs(w - laidFor) < 0.5f && asked == h) return;
 		laidFor = w;
 		gtk_widget_set_size_request(area, -1, h);
 	}
