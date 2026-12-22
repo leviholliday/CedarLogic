@@ -145,6 +145,12 @@ public:
 	// every one; after a move, delete or rotate, say why locked ones stayed.
 	void lockSelection(bool lock);
 	void unlockAllParts();
+	// A part's own colour (Circuit > Colour, the right-click menu's): the
+	// selected parts get Default, a ready-made colour, or Custom...; Apply to
+	// All gives every part of the one selected part's type on the page its
+	// colour. fillColorMenu builds the Colour menu for the selection now.
+	void colorParts(int command);
+	void fillColorMenu(HMENU m);
 	void noteLockedHeld();
 	int selectedLockedCount(bool locked) const;
 	// Edit's one item: Unlock Part(s) when every selected part is locked.
@@ -448,7 +454,7 @@ private:
 	int lastPageCount = 1;
 	uint64_t tidyKey = 0;             // the page Tidy Up's preview is on
 	std::map<uint64_t, bool> seenPages;
-	HMENU menus = nullptr, recentMenu = nullptr, windowMenu = nullptr;
+	HMENU menus = nullptr, recentMenu = nullptr, windowMenu = nullptr, circuitMenu = nullptr, colorMenu = nullptr;
 	std::vector<std::string> recentPaths;   // Open Recent's circuits, as the menu shows them
 
 	void build();

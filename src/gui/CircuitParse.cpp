@@ -852,7 +852,7 @@ string CircuitParse::textV3(vector< GUICanvas* > glc, bool withNotes, bool withI
 }
 
 bool CircuitParse::saveCircuit(string filename, vector< GUICanvas* > glc, unsigned int currPage) {
-	ostringstream* ossCircuit = new ostringstream();
+	const std::unique_ptr<ostringstream> ossCircuit(new ostringstream());
 
 	// This is a sentinal circuit definition that is ignored by Cedar Logic 2.0 and newer.
 	// Older versions of Cedar Logic will read this instead of the actual Circuit data.
@@ -884,7 +884,7 @@ bool CircuitParse::saveCircuit(string filename, vector< GUICanvas* > glc, unsign
 
 	)===";
 
-	mParse = new XMLParser(ossCircuit);
+	mParse = new XMLParser(ossCircuit.get());
 
 	// The tag records the format's lineage, not which binary wrote the file, and
 	// readers compare only its major component. Writing our own version here

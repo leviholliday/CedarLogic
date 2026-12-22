@@ -110,6 +110,9 @@ inline std::vector<std::string> words(const std::string& s) {
 		if ((u >= 'a' && u <= 'z') || (u >= '0' && u <= '9') || u >= 0x80) w += c;
 		else if (!w.empty()) { out.push_back(w); w.clear(); }
 	}
+	// One spelling for the menus' Colour and a typed "color" ("colo" finds either).
+	for (std::string& x : out)
+		if (x.compare(0, 6, "colour") == 0) x = "color" + x.substr(6);
 	return out;
 }
 

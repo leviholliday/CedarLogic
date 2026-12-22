@@ -535,6 +535,19 @@ void matchingChecks(CircuitWindow* w) {
 	      "worded as its menu is now (" + (actionsItem ? actionsItem->title : std::string("none")) + ")");
 	const Entry* dark = entryFor(all, CMD_DARK);
 	check(dark && dark->checked == prefs().dark, "ticked as in its menu (Dark Mode)");
+	// Circuit > Colour (a part's own colour): each colour, Default and Custom… are commands of their own.
+	const Entry* teal = entryFor(all, CMD_PART_COLOR + 4);
+	const Entry* custom = entryFor(all, CMD_PART_COLOR_CUSTOM);
+	check(teal && teal->title == cl_part_color(4, nullptr, nullptr, nullptr) && teal->path.find("Colour") != std::string::npos &&
+	          entryFor(all, CMD_PART_COLOR_DEFAULT) && custom,
+	      "Circuit > Colour's items are listed (" + (teal ? teal->title + " in " + teal->path : std::string("no Teal")) + ")");
+	int colours = 0;
+	for (int i : search(all, "color"))
+		if (all[i].command == CMD_PART_COLOR_DEFAULT || all[i].command == CMD_PART_COLOR_CUSTOM ||
+		    (all[i].command >= CMD_PART_COLOR && all[i].command <= CMD_PART_COLOR_LAST)) colours++;
+	check(firstFound(all, "teal") == CMD_PART_COLOR + 4 && firstFound(all, "colour custom") == CMD_PART_COLOR_CUSTOM &&
+	          colours >= cl_part_color_count() + 2,
+	      strf("found by name and menu (\"teal\", \"colour custom\"; \"color\" finds %d of them)", colours));
 	// Opening it: Ctrl+Shift+P, Help's first item; counted as searchCommands.
 	shortcuts::Key k;
 	k.vk = 'P';

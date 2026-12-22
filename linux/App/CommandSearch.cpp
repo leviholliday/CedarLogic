@@ -19,6 +19,17 @@ namespace cmdsearch {
 
 namespace {
 
+// As its menu item does: the action, with the item's value if it has one.
+void activate(CircuitWindow* w, const std::string& action, const std::string& target) {
+	if (target.empty()) { w->runAction(action.c_str()); return; }
+	const size_t dot = action.find('.');
+	const std::string bare = dot == std::string::npos ? action : action.substr(dot + 1);
+	GActionGroup* g = action.compare(0, 4, "app.") == 0 ? G_ACTION_GROUP(w->application()) : G_ACTION_GROUP(w->window());
+	GVariant* v = g_variant_parse(nullptr, target.c_str(), nullptr, nullptr, nullptr);
+	if (g && v && g_action_group_has_action(g, bare.c_str())) g_action_group_activate_action(g, bare.c_str(), v);
+	else if (v) g_variant_unref(g_variant_ref_sink(v));
+}
+
 const char* const kArrow = " \u25B8 ";
 
 // "Save _As" -> "Save As" ("__" is a real _).
@@ -42,14 +53,20 @@ std::string stringAttribute(GMenuModel* m, int i, const char* name) {
 	return out;
 }
 
-bool stateOn(CircuitWindow* w, const std::string& action) {
+bool stateOn(CircuitWindow* w, const std::string& action, const std::string& target) {
 	const bool onApp = action.compare(0, 4, "app.") == 0;
 	const size_t dot = action.find('.');
 	const std::string bare = dot == std::string::npos ? action : action.substr(dot + 1);
 	GActionGroup* g = onApp ? G_ACTION_GROUP(w->application()) : G_ACTION_GROUP(w->window());
 	if (!g || !g_action_group_has_action(g, bare.c_str())) return false;
 	GVariant* s = g_action_group_get_action_state(g, bare.c_str());
-	const bool on = s && g_variant_is_of_type(s, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(s);
+	bool on = false;
+	if (s && target.empty()) on = g_variant_is_of_type(s, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(s);
+	else if (s) {   // a radio item: ticked when the action's state is its value
+		gchar* now = g_variant_print(s, FALSE);
+		on = target == now;
+		g_free(now);
+	}
 	if (s) g_variant_unref(s);
 	return on;
 }
@@ -82,22 +99,28 @@ void walk(CircuitWindow* w, GMenuModel* m, const std::string& path, std::vector<
 			g_object_unref(section);
 		}
 		const std::string action = stringAttribute(m, i, G_MENU_ATTRIBUTE_ACTION);
-		if (action.empty() || action == "win.search-commands" || seen.count(action)) continue;
-		// Commands only: an item with a target is a recent circuit or an open window.
-		if (GVariant* target = g_menu_model_get_item_attribute_value(m, i, G_MENU_ATTRIBUTE_TARGET, nullptr)) {
-			g_variant_unref(target);
-			continue;
+		// Commands only: not the recent circuits or the open windows (lists, not commands).
+		if (action.empty() || action == "win.search-commands" || action == "app.open-recent" || action == "app.show-window") continue;
+		// An item with a value (Circuit > Colour's colours: win.part-color with "3") is a command of its own.
+		std::string target;
+		if (GVariant* v = g_menu_model_get_item_attribute_value(m, i, G_MENU_ATTRIBUTE_TARGET, nullptr)) {
+			gchar* printed = g_variant_print(v, FALSE);
+			target = printed;
+			g_free(printed);
+			g_variant_unref(v);
 		}
-		seen.insert(action);
+		if (seen.count(action + " " + target)) continue;
+		seen.insert(action + " " + target);
 		Entry e;
 		e.action = action;
+		e.target = target;
 		e.id = idFor(action);
 		e.title = label;
 		e.path = path;
-		e.accel = accelFor(m, i, action);
+		e.accel = target.empty() ? accelFor(m, i, action) : stringAttribute(m, i, "accel");
 		e.caps = e.accel.empty() ? std::vector<std::string>() : shortcuts::caps(e.accel);
 		e.enabled = w->actionEnabled(action.c_str());
-		e.checked = stateOn(w, action);
+		e.checked = stateOn(w, action, target);
 		out.push_back(e);
 	}
 }
@@ -142,7 +165,7 @@ struct Box {
 	std::vector<int> shown;
 	std::string query;
 	int selected = 0, top = 0;
-	std::string chosen;
+	std::string chosen, chosenTarget;
 	float margin = 0;   // room for the shadow, where the desktop composites
 	float width = kWidth;
 
@@ -180,6 +203,7 @@ struct Box {
 		const Entry& e = all[shown[k]];
 		if (!e.enabled) { gtk_widget_error_bell(sheet.window); return; }   // greyed, as in its menu
 		chosen = e.action;
+		chosenTarget = e.target;
 		sheet.close();
 	}
 	RectF rowRect(int k) const {
@@ -334,14 +358,14 @@ struct Box {
 		entry = nullptr;
 		// As its menu item would, once the box has gone (and only if the window's still there).
 		if (!chosen.empty()) {
-			struct Later { CircuitWindow* w; std::string action; };
+			struct Later { CircuitWindow* w; std::string action, target; };
 			g_idle_add([](gpointer data) -> gboolean {
 				Later* l = static_cast<Later*>(data);
 				const std::vector<CircuitWindow*>& open = circuitWindows();
-				if (std::find(open.begin(), open.end(), l->w) != open.end()) guarded("a command", [&] { l->w->runAction(l->action.c_str()); });
+				if (std::find(open.begin(), open.end(), l->w) != open.end()) guarded("a command", [&] { activate(l->w, l->action, l->target); });
 				delete l;
 				return G_SOURCE_REMOVE;
-			}, new Later{ w, chosen });
+			}, new Later{ w, chosen, chosenTarget });
 		}
 	}
 
@@ -540,6 +564,23 @@ void matchingChecks(CircuitWindow* w) {
 	check(split && !split->enabled && newTab && newTab->enabled, "greyed as its action is (Close Split View with no split; New Tab isn't)");
 	const Entry* dark = entryFor(all, "win.dark");
 	check(dark && dark->checked == prefs().dark, "ticked as in its menu (Dark Mode)");
+	// Circuit > Colour (a part's own colour): one action with a value per item, each a command of its own.
+	const Entry* teal = nullptr;
+	int colours = 0;
+	for (const Entry& e : all)
+		if (e.action == "win.part-color") {
+			colours++;
+			if (e.target == "'4'") teal = &e;
+		}
+	check(teal && teal->title == cl_part_color(4, nullptr, nullptr, nullptr) && teal->path.find("Colour") != std::string::npos &&
+	          colours >= cl_part_color_count() + 2,
+	      format("Circuit > Colour's items are listed (%d; %s)", colours, teal ? (teal->title + " in " + teal->path).c_str() : "no Teal"));
+	const std::vector<int> tealFound = search(all, "teal"), customFound = search(all, "colour custom"), colorFound = search(all, "color");
+	int colorHits = 0;
+	for (int i : colorFound) colorHits += all[i].action == "win.part-color";
+	check(!tealFound.empty() && all[tealFound[0]].target == "'4'" && !customFound.empty() && all[customFound[0]].target == "'custom'" &&
+	          colorHits == colours,
+	      format("found by name and menu (\"teal\", \"colour custom\"; \"color\" finds %d of %d)", colorHits, colours));
 	// Ctrl+Shift+P, counted by its id.
 	const shortcuts::Action* a = shortcuts::find("searchCommands");
 	check(a && a->gaction && std::string(a->gaction) == "win.search-commands" && shortcuts::keys(*a) == "<Primary><Shift>p",
@@ -637,6 +678,26 @@ gboolean tick(gpointer) {
 		check(prefs().dark != g_dark, "Enter switches dark mode");
 		w->runAction("win.dark");
 		break;
+	case 16:
+		w->runAction("win.select-all");
+		later([w] { w->runAction("win.search-commands"); });
+		break;
+	case 17:
+		type("teal");
+		break;
+	case 18:
+		check(selectedAction() == "win.part-color" && selectedEnabled(), "\"teal\" with parts selected: Circuit > Colour > Teal, ready");
+		press(GDK_KEY_Return);
+		break;
+	case 19: {
+		double r = 0, g = 0, b = 0, tr = 0, tg = 0, tb = 0;
+		const int state = cl_edit_selection_color(doc, w->currentPage(), &r, &g, &b);
+		cl_part_color(4, &tr, &tg, &tb);
+		check(!window() && state == CL_COLOR_OWN && std::fabs(r - tr) < 0.01 && std::fabs(g - tg) < 0.01 && std::fabs(b - tb) < 0.01,
+		      "Enter colours them Teal, as the menu item would");
+		w->runAction("win.undo");
+		break;
+	}
 	default:
 		if (g_failures) printf("command search check: %d of %d failed\n", g_failures, g_passes + g_failures);
 		else printf("command search check: all passed (%d)\n", g_passes);

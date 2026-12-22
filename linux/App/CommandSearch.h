@@ -26,6 +26,7 @@ namespace cmdsearch {
 
 struct Entry {
 	std::string action;   // "win.save", "app.new"
+	std::string target;   // its menu item's value, printed ("'3'" for Circuit > Colour's fourth colour), or ""
 	std::string id;       // its action's id (actions::, else shortcuts::), or ""
 	std::string title;    // as its menu says it, without the _
 	std::string path;     // "File ▸ Export for Older CedarLogic"

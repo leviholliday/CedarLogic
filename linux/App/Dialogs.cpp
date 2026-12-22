@@ -5,6 +5,7 @@
 #include "Anim.h"
 #include "Collections.h"
 #include "Formula.h"
+#include "PartColors.h"
 #include "Picker.h"
 #include "Window.h"
 
@@ -115,6 +116,174 @@ void chooseFileCb(GtkButton* b, gpointer data) {
 		}
 	}
 	g_object_unref(c);
+}
+
+// The sheet's Colour: Default, the ten ready-made colours and Custom…, the
+// one the part has marked; under it Apply to All when there are others of
+// its kind. Each applies at once (one undo step), like the settings above.
+struct ColorPicker {
+	CircuitWindow* w;
+	long gate;
+	GtkWidget* dialog = nullptr;
+	GtkWidget* name = nullptr;
+	GtkWidget* all = nullptr;
+	std::vector<GtkWidget*> swatches;   // Default (-1), 0..9, Custom (10)
+
+	static constexpr int kCustom = 10;
+
+	// Which swatch the part's colour is: -1 Default, 0..9, or kCustom.
+	int current(double& r, double& g, double& b) const {
+		if (!cl_gate_color(w->document(), gate, &r, &g, &b)) return -1;
+		const std::string c = partcolors::choiceOf(true, r, g, b);
+		return c == "custom" ? kCustom : atoi(c.c_str());
+	}
+
+	void refresh() {
+		double r, g, b;
+		const int at = current(r, g, b);
+		double pr, pg, pb;
+		gtk_label_set_text(GTK_LABEL(name), at < 0 ? "Default" : at == kCustom ? "Custom" : cl_part_color(at, &pr, &pg, &pb));
+		for (GtkWidget* s : swatches) gtk_widget_queue_draw(s);
+	}
+
+	void choose(int index) {
+		double r = 0, g = 0, b = 0;
+		const int at = current(r, g, b);
+		if (index < 0) {
+			w->colorSelection(false, 0, 0, 0);
+		} else if (index == kCustom) {
+			if (at < 0) r = g = b = 0.5;
+			if (!partcolors::chooseCustom(GTK_WINDOW(dialog), r, g, b)) return;
+			w->colorSelection(true, r, g, b);
+		} else {
+			cl_part_color(index, &r, &g, &b);
+			w->colorSelection(true, r, g, b);
+		}
+		refresh();
+	}
+
+	void paint(GtkWidget* a, cairo_t* cr, int index) const {
+		const Chrome c = chrome();
+		const float W = gtk_widget_get_allocated_width(a), H = gtk_widget_get_allocated_height(a);
+		const PointF mid = pointF(W / 2, H / 2);
+		double r = 0, g = 0, b = 0;
+		const int at = current(r, g, b);
+		if (at == index) strokeCircle(cr, mid, 11.5f, c.accent(), 2);
+		const float rad = 8;
+		if (index < 0) {
+			// Default: an empty ring with a slash, as "none" reads anywhere.
+			strokeCircle(cr, mid, rad, c.ink(0.7f), 1.5f);
+			cairo_set_source_rgba(cr, c.ink(0.7f).r, c.ink(0.7f).g, c.ink(0.7f).b, c.ink(0.7f).a);
+			cairo_set_line_width(cr, 1.5);
+			cairo_move_to(cr, mid.x - rad * 0.7, mid.y + rad * 0.7);
+			cairo_line_to(cr, mid.x + rad * 0.7, mid.y - rad * 0.7);
+			cairo_stroke(cr);
+		} else if (index == kCustom && at != kCustom) {
+			// Custom…: a wheel of hues.
+			for (int i = 0; i < 12; i++) {
+				const double h = i / 12.0, a0 = h * 2 * M_PI - M_PI / 2, a1 = a0 + 2 * M_PI / 12 + 0.02;
+				const double k = h * 6, x = 1 - std::fabs(std::fmod(k, 2) - 1);
+				double cr_ = 0, cg = 0, cb = 0;
+				switch ((int)k) {
+				case 0: cr_ = 1; cg = x; break;
+				case 1: cr_ = x; cg = 1; break;
+				case 2: cg = 1; cb = x; break;
+				case 3: cg = x; cb = 1; break;
+				case 4: cr_ = x; cb = 1; break;
+				default: cr_ = 1; cb = x; break;
+				}
+				cairo_move_to(cr, mid.x, mid.y);
+				cairo_arc(cr, mid.x, mid.y, rad, a0, a1);
+				cairo_close_path(cr);
+				cairo_set_source_rgb(cr, cr_ * 0.85 + 0.1, cg * 0.85 + 0.1, cb * 0.85 + 0.1);
+				cairo_fill(cr);
+			}
+			strokeCircle(cr, mid, rad, c.ink(0.25f), 1);
+		} else {
+			double sr = r, sg = g, sb = b;
+			if (index != kCustom) cl_part_color(index, &sr, &sg, &sb);
+			fillCircle(cr, mid, rad, colorF((float)sr, (float)sg, (float)sb));
+			strokeCircle(cr, mid, rad, c.ink(0.2f), 1);
+		}
+	}
+};
+
+GtkWidget* colorCard(CircuitWindow* w, long gate, GtkWidget* dialog) {
+	ColorPicker* cp = new ColorPicker{ w, gate };
+	cp->dialog = dialog;
+	GtkWidget* card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+	gtk_widget_set_name(card, "settings-card");
+	gtk_widget_set_margin_start(card, 20);
+	gtk_widget_set_margin_end(card, 20);
+	gtk_widget_set_margin_top(card, 12);
+	g_signal_connect(card, "destroy", CL_CALLBACK(+[](GtkWidget*, gpointer p) { delete static_cast<ColorPicker*>(p); }), cp);
+	GtkWidget* inner = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+	gtk_container_set_border_width(GTK_CONTAINER(inner), 10);
+	gtk_widget_set_margin_start(inner, 4);
+	gtk_widget_set_margin_end(inner, 4);
+	GtkWidget* line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+	GtkWidget* label = gtk_label_new("Colour");
+	gtk_label_set_xalign(GTK_LABEL(label), 0);
+	gtk_box_pack_start(GTK_BOX(line), label, TRUE, TRUE, 0);
+	cp->name = gtk_label_new("");
+	gtk_style_context_add_class(gtk_widget_get_style_context(cp->name), "hint");
+	gtk_box_pack_end(GTK_BOX(line), cp->name, FALSE, FALSE, 0);
+	gtk_box_pack_start(GTK_BOX(inner), line, FALSE, FALSE, 0);
+
+	static GtkCssProvider* flat = nullptr;
+	if (!flat) {
+		flat = gtk_css_provider_new();
+		gtk_css_provider_load_from_data(flat,
+			"button.cl-swatch { padding: 0; min-width: 0; min-height: 0; border: none; background: none; box-shadow: none; }", -1, nullptr);
+	}
+	GtkWidget* strip = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+	for (int i = -1; i <= ColorPicker::kCustom; i++) {
+		GtkWidget* b = gtk_button_new();
+		GtkStyleContext* sc = gtk_widget_get_style_context(b);
+		gtk_style_context_add_class(sc, "cl-swatch");
+		gtk_style_context_add_provider(sc, GTK_STYLE_PROVIDER(flat), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+		gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
+		double r, g, bl;
+		const std::string tip = i < 0 ? "Default" : i == ColorPicker::kCustom ? "Custom…" : cl_part_color(i, &r, &g, &bl);
+		gtk_widget_set_tooltip_text(b, tip.c_str());
+		if (AtkObject* a = gtk_widget_get_accessible(b)) atk_object_set_name(a, tip.c_str());
+		GtkWidget* area = gtk_drawing_area_new();
+		gtk_widget_set_size_request(area, 26, 26);
+		g_object_set_data(G_OBJECT(area), "index", GINT_TO_POINTER(i));
+		g_signal_connect(area, "draw", CL_CALLBACK(+[](GtkWidget* a, cairo_t* cr, gpointer p) -> gboolean {
+			static_cast<ColorPicker*>(p)->paint(a, cr, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(a), "index")));
+			return TRUE;
+		}), cp);
+		gtk_container_add(GTK_CONTAINER(b), area);
+		g_object_set_data(G_OBJECT(b), "index", GINT_TO_POINTER(i));
+		g_signal_connect(b, "clicked", CL_CALLBACK(+[](GtkButton* btn, gpointer p) {
+			ColorPicker* cp = static_cast<ColorPicker*>(p);
+			const int i = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(btn), "index"));
+			guarded("colouring a part", [&] { cp->choose(i); });
+		}), cp);
+		gtk_box_pack_start(GTK_BOX(strip), b, FALSE, FALSE, 0);
+		cp->swatches.push_back(area);
+	}
+	gtk_box_pack_start(GTK_BOX(inner), strip, FALSE, FALSE, 0);
+
+	CLDocument* doc = w->document();
+	const int same = cl_document_count_same_type(doc, w->currentPage(), gate);
+	if (same > 1) {
+		const char* caption = cl_gate_caption(doc, gate);
+		cp->all = gtk_button_new_with_label(format("Apply to all %d %s parts", same, caption ? caption : "").c_str());
+		gtk_widget_set_tooltip_text(cp->all, "Gives every part of this kind on the page this part's colour (or Default).");
+		gtk_widget_set_halign(cp->all, GTK_ALIGN_START);
+		if (GtkWidget* l = gtk_bin_get_child(GTK_BIN(cp->all)))
+			if (GTK_IS_LABEL(l)) gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+		g_signal_connect(cp->all, "clicked", CL_CALLBACK(+[](GtkButton*, gpointer p) {
+			ColorPicker* cp = static_cast<ColorPicker*>(p);
+			guarded("colouring parts", [&] { cp->w->colorAllOfType(cp->gate); cp->refresh(); });
+		}), cp);
+		gtk_box_pack_start(GTK_BOX(inner), cp->all, FALSE, FALSE, 0);
+	}
+	gtk_box_pack_start(GTK_BOX(card), inner, FALSE, FALSE, 0);
+	cp->refresh();
+	return card;
 }
 
 }  // namespace
@@ -247,19 +416,17 @@ void showGateSettings(CircuitWindow* w, long gate) {
 		gtk_box_pack_start(GTK_BOX(cardBox), rowBox, FALSE, FALSE, 0);
 		rows.push_back(std::move(r));
 	}
-	if (rows.empty()) {
-		GtkWidget* l = gtk_label_new("This part has no settings.");
-		gtk_style_context_add_class(gtk_widget_get_style_context(l), "hint");
-		gtk_label_set_xalign(GTK_LABEL(l), 0);
-		gtk_container_set_border_width(GTK_CONTAINER(cardBox), 12);
-		gtk_box_pack_start(GTK_BOX(cardBox), l, FALSE, FALSE, 0);
-	}
+	// A part with no settings of its own has only its Colour (below).
 	GtkWidget* scroll = gtk_scrolled_window_new(nullptr, nullptr);
 	gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
 	gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
 	gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(scroll), 320);
 	gtk_container_add(GTK_CONTAINER(scroll), cardBox);
-	gtk_box_pack_start(GTK_BOX(box), scroll, FALSE, FALSE, 0);
+	if (!rows.empty()) gtk_box_pack_start(GTK_BOX(box), scroll, FALSE, FALSE, 0);
+	else gtk_widget_destroy(scroll);
+	GtkWidget* colors = colorCard(w, gate, d);
+	if (rows.empty()) gtk_widget_set_margin_top(colors, 0);
+	gtk_box_pack_start(GTK_BOX(box), colors, FALSE, FALSE, 0);
 
 	// Rotate and Delete; Done.
 	GtkWidget* foot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);

@@ -349,7 +349,8 @@ void applyStyle() {
 		// A menu's tick or dot: just the mark (not the dialogs' filled box), in the row's ink.
 		m += "menu menuitem check, menu menuitem radio { margin-right: 6px; background-color: transparent; background-image: none; "
 		     "border-color: transparent; box-shadow: none; color: " + css(ink) + "; }\n";
-		m += "menu menuitem:hover check, menu menuitem:hover radio { color: " + css(on) + "; }\n";
+		// (The lit row's own, not an open submenu's inside it.)
+		m += "menu menuitem:hover > check, menu menuitem:hover > radio { color: " + css(on) + "; }\n";
 		m += "menu separator { margin: 4px 8px; min-height: 1px; background-color: " + css(line) + "; }\n";
 		m += "menu arrow { min-width: 14px; min-height: 14px; color: " + css(dimInk) + "; }\n";
 		// Popovers (a model's menu drawn as a popover): the same rows.
