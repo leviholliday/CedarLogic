@@ -69,6 +69,11 @@ enum Command {
 	// Help > Learn Logic Online…: the website's lessons, with live circuits,
 	// in the browser (kLearnOnlineUrl, App.h).
 	CMD_LEARN_ONLINE,
+	// A part's own colour (Circuit > Colour, and the right-click menu's):
+	// Default, the ready-made colours (cl_part_color, by place), Custom...,
+	// and Apply to All (every part of that type on the page).
+	CMD_PART_COLOR_DEFAULT, CMD_PART_COLOR, CMD_PART_COLOR_LAST = CMD_PART_COLOR + 15,
+	CMD_PART_COLOR_CUSTOM, CMD_PART_COLOR_SAME_TYPE,
 	CMD_RECENT = 1900,
 	CMD_RECENT_LAST = 1909,
 	// Window > the open circuits (CMD_WINDOW_LIST + i).
