@@ -47,6 +47,13 @@ protected:
 	void mouseMove(float, float) override { if (!hot) { hot = true; redraw(); } }
 	void mouseLeave() override { hot = false; redraw(); }
 	void mouseDown(int button, float, float, bool) override {
+		if (button == 3) {
+			// View > Side Panel's items.
+			POINT p;
+			GetCursorPos(&p);
+			palette->sideMenu(p);
+			return;
+		}
 		if (button != 1) return;
 		if (GetCapture() == hwnd) ReleaseCapture();
 		RECT rc;
@@ -116,33 +123,67 @@ void GatePalette::dpiChanged() {
 
 void GatePalette::loadCategories() {
 	categories.clear();
-	for (int c = 0; c < cl_library_category_count(); c++) {
+	// The library's categories in the order chosen (View > Side Panel), each
+	// one's gates sorted as chosen.
+	for (int c : sidepanel::order()) {
 		Category cat;
-		std::string name = cl_library_category(c);
-		const size_t dash = name.find(" - ");
-		cat.title = dash == std::string::npos ? name : name.substr(dash + 3);
-		for (int i = 0; i < cl_library_gate_count(c); i++) {
+		cat.title = cl_library_category_title(c);
+		const int count = cl_library_gate_count(c);
+		std::vector<int> at((size_t)std::max(1, count));
+		const int n = std::min(count, cl_library_gate_order(c, prefs().paletteSort, at.data(), count));
+		for (int k = 0; k < n; k++) {
 			Gate g;
-			g.name = cl_library_gate(c, i);
+			g.name = cl_library_gate(c, at[k]);
 			g.caption = cl_library_gate_caption(g.name.c_str());
 			if (g.caption.empty()) g.caption = g.name;
 			cat.gates.push_back(g);
 		}
 		if (!cat.gates.empty()) categories.push_back(cat);
 	}
-	// Your own parts, last (Edit > Save as Part).
+	// Your own parts, last (Edit > Save as Part), in the order you saved them.
 	Category mine;
 	mine.title = "My Parts";
+	mine.library = false;
 	for (const parts::Part& p : parts::all()) mine.gates.push_back({ p.gate(), p.name });
 	if (!mine.gates.empty()) categories.push_back(mine);
 }
 
-void GatePalette::partsChanged() {
+void GatePalette::partsChanged() { reload(); }
+
+void GatePalette::reload() {
 	const std::string was = category >= 0 && category < (int)categories.size() ? categories[category].title : std::string();
 	loadCategories();
 	category = 0;
 	for (int i = 0; i < (int)categories.size(); i++) if (categories[i].title == was) category = i;
 	fill();
+}
+
+std::string GatePalette::shownLibraryCategory() const {
+	if (GetWindowTextLengthW(search) > 0 || category < 0 || category >= (int)categories.size() || !categories[category].library) return "";
+	return categories[category].title;
+}
+
+std::vector<std::string> GatePalette::categoryTitles() const {
+	std::vector<std::string> out;
+	for (const Category& c : categories) out.push_back(c.title);
+	return out;
+}
+
+std::vector<std::string> GatePalette::shownGates() const {
+	std::vector<std::string> out;
+	for (const Gate& g : shown) out.push_back(g.name);
+	return out;
+}
+
+void GatePalette::setSearch(const std::string& text) { SetWindowTextW(search, W(text).c_str()); }   // fills
+
+void GatePalette::sideMenu(POINT screen) {
+	HMENU m = CreatePopupMenu();
+	sidepanel::addItems(m);
+	win->refreshMenu(m);   // ticked and greyed as View's are
+	const int r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN, screen.x, screen.y, 0, host, nullptr);
+	DestroyMenu(m);
+	if (r > 0) win->run(r);
 }
 
 std::string GatePalette::categoryTitle() const {
@@ -402,14 +443,16 @@ void GatePalette::dragTo() {
 	GetCursorPos(&p);
 	const HWND under = WindowFromPoint(p);
 	int side = -1, nearest = -1;
-	LONG nearestLeft = 0;
+	LONG nearestEdge = 0;
+	const bool onRight = prefs().paletteRight;   // the panel's on the canvas's right: the side nearest it is the rightmost
 	for (int pane = 0; pane < 2; pane++) {
 		Canvas* pc = win->paneCanvas(pane);
 		if (pc == nullptr) continue;
 		if (pc->widget() == under) side = pane;
 		RECT r;
 		GetWindowRect(pc->widget(), &r);
-		if (nearest < 0 || r.left < nearestLeft) { nearest = pane; nearestLeft = r.left; }
+		const LONG edge = onRight ? -r.right : r.left;
+		if (nearest < 0 || edge < nearestEdge) { nearest = pane; nearestEdge = edge; }
 	}
 	if (side < 0 && !placed) side = nearest;
 	Canvas* to = side >= 0 ? win->paneCanvas(side) : nullptr;
@@ -607,13 +650,13 @@ LRESULT GatePalette::tilesMessage(UINT msg, WPARAM wp, LPARAM lp) {
 		return 0;
 	}
 	case WM_RBUTTONUP: {
-		// A part of yours: rename or delete it.
+		// A part of yours: rename or delete it. Anywhere else (a gate of the
+		// library's, or between them): View > Side Panel's items.
 		const int i = tileAt(x, y);
-		if (i >= 0 && parts::isPart(shown[i].name)) {
-			POINT p;
-			GetCursorPos(&p);
-			parts::tileMenu(tiles, shown[i].name, p);
-		}
+		POINT p;
+		GetCursorPos(&p);
+		if (i >= 0 && parts::isPart(shown[i].name)) parts::tileMenu(tiles, shown[i].name, p);
+		else sideMenu(p);
 		return 0;
 	}
 	case WM_LBUTTONUP:
@@ -814,3 +857,115 @@ LRESULT MiniMap::handle(UINT msg, WPARAM wp, LPARAM lp) {
 	}
 	return DefWindowProcW(hwnd, msg, wp, lp);
 }
+
+// ---- The side panel's options ----------------------------------------------------------
+
+namespace sidepanel {
+
+namespace {
+
+std::vector<std::string> defaultTitles() {
+	std::vector<std::string> out;
+	for (int c = 0; c < cl_library_category_count(); c++)
+		if (cl_library_gate_count(c) > 0) out.push_back(cl_library_category_title(c));
+	return out;
+}
+
+}  // namespace
+
+std::vector<int> order() {
+	const int n = cl_library_category_count();
+	std::vector<int> out((size_t)std::max(1, n));
+	const int got = std::min(n, cl_library_category_order(prefs().paletteCategories.c_str(), out.data(), n));
+	out.resize((size_t)std::max(0, got));
+	return out;
+}
+
+std::vector<std::string> titles() {
+	std::vector<std::string> out;
+	for (int c : order())
+		if (cl_library_gate_count(c) > 0) out.push_back(cl_library_category_title(c));
+	return out;
+}
+
+bool isDefaultOrder() { return titles() == defaultTitles(); }
+
+bool canMove(const std::string& title, int by) {
+	if (title.empty()) return false;
+	const std::vector<std::string> t = titles();
+	const auto it = std::find(t.begin(), t.end(), title);
+	if (it == t.end()) return false;
+	const int to = (int)(it - t.begin()) + by;
+	return to >= 0 && to < (int)t.size();
+}
+
+void move(const std::string& title, int by) {
+	if (!canMove(title, by)) return;
+	std::vector<std::string> t = titles();
+	const int from = (int)(std::find(t.begin(), t.end(), title) - t.begin());
+	std::swap(t[(size_t)from], t[(size_t)(from + by)]);
+	std::string saved;
+	// Back to the library's order: nothing to keep.
+	if (t != defaultTitles())
+		for (const std::string& s : t) saved += (saved.empty() ? "" : "\n") + s;
+	prefs().paletteCategories = saved;
+	prefs().save();
+	changed();
+}
+
+void resetOrder() {
+	prefs().paletteCategories.clear();
+	prefs().save();
+	changed();
+}
+
+void setSort(int sort) {
+	if (sort < CL_PALETTE_SORT_DEFAULT || sort > CL_PALETTE_SORT_INPUTS) sort = CL_PALETTE_SORT_DEFAULT;
+	if (sort == prefs().paletteSort) return;
+	prefs().paletteSort = sort;
+	prefs().save();
+	changed();
+}
+
+void setRight(bool right) {
+	if (right == prefs().paletteRight) return;
+	prefs().paletteRight = right;
+	prefs().save();
+	// It moves with a short fade, as the panel comes and goes.
+	for (CircuitWindow* w : circuitWindows()) {
+		fade::crossfade(w->window(), nullptr, 170);
+		w->prefsChanged();
+	}
+}
+
+void changed() {
+	for (CircuitWindow* w : circuitWindows())
+		if (GatePalette* p = w->paletteWidget()) p->reload();
+}
+
+void addItems(HMENU m) {
+	auto item = [m](int command, const wchar_t* label) { AppendMenuW(m, MF_STRING, command, label); };
+	item(CMD_SORT_DEFAULT, L"Sort by &Default Order");
+	item(CMD_SORT_NAME, L"Sort by &Name");
+	item(CMD_SORT_INPUTS, L"Sort by Number of &Inputs");
+	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+	item(CMD_CATEGORY_UP, L"Move Category &Up");
+	item(CMD_CATEGORY_DOWN, L"Move Category Do&wn");
+	item(CMD_CATEGORY_RESET, L"&Reset Category Order");
+	AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+	item(CMD_PANEL_LEFT, L"Panel on the &Left");
+	item(CMD_PANEL_RIGHT, L"Panel on the &Right");
+	// Ticked with a dot, as a choice of one.
+	for (int i = 0; i < GetMenuItemCount(m); i++) {
+		const UINT id = GetMenuItemID(m, i);
+		if ((id >= CMD_SORT_DEFAULT && id <= CMD_SORT_INPUTS) || id == CMD_PANEL_LEFT || id == CMD_PANEL_RIGHT) {
+			MENUITEMINFOW mi = {};
+			mi.cbSize = sizeof mi;
+			mi.fMask = MIIM_FTYPE;
+			mi.fType = MFT_STRING | MFT_RADIOCHECK;
+			SetMenuItemInfoW(m, (UINT)i, TRUE, &mi);
+		}
+	}
+}
+
+}  // namespace sidepanel
