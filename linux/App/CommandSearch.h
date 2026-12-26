@@ -52,6 +52,15 @@ std::string selectedAction();
 bool selectedEnabled();
 // A row's middle, in the box's drawing (for a click).
 void rowPoint(int index, double& x, double& y);
+// Where the box opens: on X11, under the window's menu row, in the middle
+// (gtk_window_move). Wayland lets no window say where it goes (a move is
+// ignored, and a window's own position always reads 0, 0), so there it's
+// left to the desktop as the Sheet asks: centred over the window it belongs
+// to (transient for it, modal).
+bool placedUnderMenuRow(GdkDisplay* display);
+// Where it asks to be, on X11: the top left of the box's window, for an
+// owner at (ox, oy) of width ow (for the check).
+void underMenuRow(int ox, int oy, int ow, int& x, int& y);
 
 // --command-search-check: the matching, then the box in the window with its
 // keys and a click, through the window's own events. Exits with the result.

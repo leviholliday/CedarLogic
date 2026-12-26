@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <set>
@@ -357,12 +358,17 @@ struct Box {
 				}, g_object_ref(e));
 			}), nullptr);
 			fit();
-			// Under the window's menu row, in the middle (where the desktop lets a window say where it goes).
-			int ox = 0, oy = 0, ow = 0, oh = 0;
-			gtk_window_get_position(owner->window(), &ox, &oy);
-			gtk_window_get_size(owner->window(), &ow, &oh);
-			gtk_window_set_position(GTK_WINDOW(sh.window), GTK_WIN_POS_NONE);
-			gtk_window_move(GTK_WINDOW(sh.window), ox + (ow - (int)(width + 2 * margin)) / 2, oy + (int)(kBelowTop - margin));
+			// Under the window's menu row, in the middle, where the desktop lets a window say
+			// where it goes (X11). On Wayland the Sheet's own placement stands: centred over
+			// the window, which it's transient for.
+			if (placedUnderMenuRow(gtk_widget_get_display(sh.window))) {
+				int ox = 0, oy = 0, ow = 0, oh = 0, x = 0, y = 0;
+				gtk_window_get_position(owner->window(), &ox, &oy);
+				gtk_window_get_size(owner->window(), &ow, &oh);
+				underMenuRow(ox, oy, ow, x, y);
+				gtk_window_set_position(GTK_WINDOW(sh.window), GTK_WIN_POS_NONE);
+				gtk_window_move(GTK_WINDOW(sh.window), x, y);
+			}
 		};
 		g_current = this;
 		sheet.run(w->window());
@@ -409,6 +415,18 @@ void show(CircuitWindow* w, const std::string& query) {
 }
 
 GtkWidget* window() { return Box::g_current ? Box::g_current->sheet.window : nullptr; }
+
+bool placedUnderMenuRow(GdkDisplay* display) {
+	// By the display's type, so this builds with or without GTK's Wayland backend.
+	return display == nullptr || std::strcmp(G_OBJECT_TYPE_NAME(display), "GdkWaylandDisplay") != 0;
+}
+
+void underMenuRow(int ox, int oy, int ow, int& x, int& y) {
+	const Box* b = Box::g_current;
+	const float width = b ? b->width : kWidth, margin = b ? b->margin : 0;
+	x = ox + (ow - (int)(width + 2 * margin)) / 2;
+	y = oy + (int)(kBelowTop - margin);
+}
 std::string typed() { return Box::g_current ? Box::g_current->query : std::string(); }
 int resultCount() { return Box::g_current ? (int)Box::g_current->shown.size() : 0; }
 int selectedIndex() { return Box::g_current && !Box::g_current->shown.empty() ? Box::g_current->selected : -1; }
@@ -661,6 +679,21 @@ gboolean tick(gpointer) {
 	case 1:
 		check(window() && gtk_widget_get_visible(window()) && typed().empty() && resultCount() == 0,
 		      "Ctrl+Shift+P opens the box, empty, saying what to type");
+		if (window()) {
+			// Where it opened: on X11 under the menu row, in the middle, as before; on Wayland
+			// (not run in CI) the desktop's choice, over the window it's transient for.
+			GtkWindow* box = GTK_WINDOW(window());
+			const bool x11 = placedUnderMenuRow(gtk_widget_get_display(window()));
+			int ox = 0, oy = 0, ow = 0, oh = 0, wantX = 0, wantY = 0, x = 0, y = 0;
+			gtk_window_get_position(w->window(), &ox, &oy);
+			gtk_window_get_size(w->window(), &ow, &oh);
+			underMenuRow(ox, oy, ow, wantX, wantY);
+			gtk_window_get_position(box, &x, &y);
+			check(gtk_window_get_transient_for(box) == w->window() && gtk_window_get_modal(box) &&
+			          (!x11 || (std::abs(x - wantX) <= 2 && std::abs(y - wantY) <= 2)),
+			      x11 ? format("it opens under the menu row, in the middle (%d, %d; asked %d, %d), transient for the window", x, y, wantX, wantY)
+			          : std::string("on Wayland it's transient for the window and modal, placed by the desktop"));
+		}
 		type("new tab");
 		break;
 	case 2:
