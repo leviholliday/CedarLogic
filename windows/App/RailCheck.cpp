@@ -11,6 +11,7 @@
 #include "Shortcuts.h"
 #include "ShowMeAround.h"
 #include "Toolbar.h"
+#include "UsageStats.h"
 #include "Welcome.h"
 #include "Window.h"
 
@@ -513,6 +514,10 @@ void introRules() {
 	          has(ids("learn"), "learnOnline") && has(ids("online"), "learnOnline"),
 	      "learn online: Learn Logic Online\u2026 is among the actions, in Help (so it can go on the panel), and found by its name");
 	check(std::string(kLearnOnlineUrl) == "https://cedarlogic.netlify.app/learn/", std::string("learn online: it opens ") + kLearnOnlineUrl);
+	const actions::Def* notes = actions::find("releaseNotes");
+	check(notes && notes->command == CMD_RELEASE_NOTES && std::string(notes->menu) == "Help" && std::string(notes->title) == "Release Notes" &&
+	          has(ids("release"), "releaseNotes"),
+	      "release notes: Release Notes is among the actions, in Help (so it can go on the panel), and found by its name");
 	prefs() = before;
 }
 
@@ -579,9 +584,87 @@ void introReplay() {
 	if (helpMenu && learnAt >= 0) GetMenuStringW(helpMenu, (UINT)learnAt, label, 127, MF_BYPOSITION);
 	check(learnAt >= 0 && learnAt == tourAt + 1 && U(label) == "Learn Logic &Online\u2026" && w->commandEnabled(CMD_LEARN_ONLINE),
 	      "learn online: Help > Learn Logic Online\u2026 is in the menu bar, right under Learn Logic: Guided Tour (" + U(label) + ")");
+	check(menuHas(helpMenu, CMD_RELEASE_NOTES) && w->commandEnabled(CMD_RELEASE_NOTES), "release notes: Help > Release Notes is in the menu bar");
 	prefs() = before;
 }
 
+
+// Usage stats count a command chosen in the Keyboard Shortcuts sheet, as the
+// menu and Search Commands count it: by its id, once, with Keyboard Shortcuts
+// itself counted too. The sheet is modal (Help > Keyboard Shortcuts' run is
+// still going while it's up), so a timer types into its search field and
+// presses Enter, as the keyboard would.
+std::wstring g_sheetQuery;
+bool g_sheetTyped = false;
+
+void CALLBACK sheetTyper(HWND, UINT, UINT_PTR id, DWORD) {
+	const HWND sheet = FindWindowW(L"CedarLogicShortcuts", nullptr);
+	if (sheet == nullptr || !IsWindowVisible(sheet)) return;   // not up yet
+	KillTimer(nullptr, id);
+	const HWND edit = FindWindowExW(sheet, nullptr, L"EDIT", nullptr);
+	if (edit == nullptr) { PostMessageW(sheet, WM_CLOSE, 0, 0); return; }
+	SetWindowTextW(edit, g_sheetQuery.c_str());   // EN_CHANGE: the list filtered
+	SendMessageW(edit, WM_KEYDOWN, VK_RETURN, 0);
+	PostMessageW(sheet, WM_NULL, 0, 0);           // the sheet's loop sees it's done
+	g_sheetTyped = true;
+}
+
+void shortcutsSheetCounts() {
+	CircuitWindow* w = newCircuitWindow();
+	if (!w) { check(false, "usage: a circuit window"); return; }
+	w->present();
+	SetWindowPos(w->window(), nullptr, 20, 20, 1000, 700, SWP_NOZORDER | SWP_NOACTIVATE);
+	pump(0.3);
+	usage::Engine& e = usagestats::engine();
+	const bool wasOn = e.switchedOn();
+	e.set(false);
+	e.set(true);   // counts from nothing, in this check's own settings folder (a test run sends nowhere)
+	auto n = [&e](const std::string& id) {
+		const std::map<std::string, int> a = e.counters().actions;
+		const auto it = a.find(id);
+		return it == a.end() ? 0 : it->second;
+	};
+	const actions::Def* newTab = actions::forCommand(CMD_NEW_TAB);
+	const std::string newTabId = newTab ? newTab->id : "newTab";
+	auto choose = [&](const wchar_t* query) {
+		g_sheetQuery = query;
+		g_sheetTyped = false;
+		SetTimer(nullptr, 0, 300, sheetTyper);
+		w->run(CMD_SHORTCUTS);   // back once the sheet has gone and its command has run
+		pump(0.3);
+	};
+
+	// From the menu, for comparison: counted once, by its id.
+	int tabs0 = n(newTabId);
+	const int pages0 = cl_document_page_count(w->document());
+	w->run(CMD_NEW_TAB);
+	check(n(newTabId) == tabs0 + 1 && cl_document_page_count(w->document()) == pages0 + 1,
+	      strf("usage: New Tab from the menu is counted once as %s", newTabId.c_str()));
+
+	// From the Keyboard Shortcuts sheet: "new tab", Enter.
+	const int sheets0 = n("shortcuts");
+	tabs0 = n(newTabId);
+	const int pages1 = cl_document_page_count(w->document());
+	choose(L"new tab");
+	check(g_sheetTyped && cl_document_page_count(w->document()) == pages1 + 1, "usage: New Tab chosen in the Keyboard Shortcuts sheet runs");
+	check(n(newTabId) == tabs0 + 1 && n("shortcuts") == sheets0 + 1,
+	      strf("usage: a command chosen in the Keyboard Shortcuts sheet is counted, as the menu counts it (%s %d -> %d, shortcuts %d -> %d)",
+	           newTabId.c_str(), tabs0, n(newTabId), sheets0, n("shortcuts")));
+
+	// Tidy Up (the canvas's way, as the sheet runs it): counted as tidy.
+	const int tidy0 = n("tidy");
+	choose(L"tidy up (preview");
+	check(g_sheetTyped && n("tidy") == tidy0 + 1, strf("usage: Tidy Up chosen in the Keyboard Shortcuts sheet is counted as tidy (%d -> %d)", tidy0, n("tidy")));
+
+	// Only the commands' ids were counted (the switch turned on above started
+	// the counts afresh): nothing typed into the sheet.
+	std::string counted;
+	for (const auto& kv : e.counters().actions) counted += (counted.empty() ? "" : " ") + kv.first + "=" + std::to_string(kv.second);
+	check(counted == strf("%s=2 shortcuts=2 tidy=1", newTabId.c_str()), "usage: only the commands' ids are counted, never what was typed (" + counted + ")");
+	e.set(wasOn);
+	w->destroy();
+	pump(0.2);
+}
 
 // Show Me Around (ShowMeAround.h), the Windows twin of the Mac
 // launch-selftest's: its stops in a real window, the keys, the panel's stop,
@@ -1235,6 +1318,7 @@ int run(const std::function<void(const std::string&)>& out) {
 		aboutAndWheel();
 		introRules();
 		introReplay();
+		shortcutsSheetCounts();
 		edgeDrags();
 		accentContrast();
 		settingsFit();

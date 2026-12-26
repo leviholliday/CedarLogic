@@ -166,8 +166,8 @@ void shutdown() {
 	if (g_started || on()) engine().save();
 }
 
-Counting::Counting(int command) {
-	if (g_depth++ != 0) return;
+Counting::Counting(int command, bool chosen) {
+	if (g_depth++ != 0 && !chosen) return;
 	usage::Engine& e = engine();
 	if (!e.enabled()) return;
 	std::string id;

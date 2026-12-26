@@ -456,6 +456,7 @@ void CircuitWindow::buildMenus() {
 	item(help, CMD_LEARN_ONLINE, "Learn Logic &Online\u2026");
 	item(help, CMD_WELCOME, "&Welcome to CedarLogic\u2026");
 	item(help, CMD_WHATS_NEW, "What's &New in CedarLogic");
+	item(help, CMD_RELEASE_NOTES, "&Release Notes");
 	item(help, CMD_PLAY_INTRO, "&Play the Intro");
 	separator(help);
 	item(help, CMD_FEEDBACK, "Send &Feedback\u2026");
@@ -2305,6 +2306,7 @@ void CircuitWindow::run(int command) {
 	case CMD_TOUR: welcome::startTourOn(this); break;
 	case CMD_SHOW_ME_AROUND: showme::start(this); break;
 	case CMD_LEARN_ONLINE: openExternally(hwnd, kLearnOnlineUrl); break;
+	case CMD_RELEASE_NOTES: openExternally(hwnd, releaseNotesUrl()); break;
 	case CMD_WHATS_NEW: whatsnew::show(this); break;
 	case CMD_PLAY_INTRO: splash::playIntroNow(this); break;
 	case CMD_FEEDBACK: feedback::show(this); break;

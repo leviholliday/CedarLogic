@@ -7,6 +7,7 @@
 #include "Library.h"
 #include "Settings.h"
 #include "Window.h"
+#include "ReleaseNotes.h"
 
 #include <cmath>
 #include <cstdarg>
@@ -619,6 +620,8 @@ void reportException(const char* where, const char* what) {
 	for (CircuitWindow* w : circuitWindows())
 		w->note(format("Something went wrong (%s). CedarLogic kept going; saving a copy is a good idea.", where));
 }
+
+std::string releaseNotesUrl() { return clnotes::versionNotesLink(CL_VERSION); }
 
 void openExternally(GtkWindow* parent, const std::string& uri) {
 	GError* e = nullptr;

@@ -568,6 +568,16 @@ void matchingChecks(CircuitWindow* w) {
 	check(finds(all, "hardcore", CMD_PARTS_NAND) && finds(all, "hardcore", CMD_PARTS_NOR) && finds(all, "universal gate", CMD_PARTS_NAND) &&
 	          finds(all, "only nand", CMD_PARTS_NAND),
 	      "\"hardcore\", \"universal gate\" and \"only nand\" find NAND Only (and NOR Only)");
+	// Help > Release Notes: this version's notes on the website.
+	const Entry* notes = entryFor(all, CMD_RELEASE_NOTES);
+	check(notes && notes->path == "Help" && notes->title == "Release Notes" && notes->id == "releaseNotes" && notes->enabled,
+	      "Help > Release Notes is listed (" + (notes ? notes->title + " in " + notes->path + ", " + notes->id : std::string("none")) + ")");
+	check(firstFound(all, "release notes") == CMD_RELEASE_NOTES && finds(all, "changelog", CMD_RELEASE_NOTES) && finds(all, "notes", CMD_RELEASE_NOTES),
+	      "\"release notes\" finds it first; \"changelog\" and \"notes\" find it");
+	const std::string version = CL_VERSION, link = releaseNotesUrl();
+	const bool dotZero = version.size() > 2 && version.compare(version.size() - 2, 2, ".0") == 0;
+	check(link.rfind("https://cedarlogic.netlify.app/whats-new/", 0) == 0 && (dotZero || link.find("#v" + version) == link.size() - version.size() - 2),
+	      "release notes: it opens this version's notes (" + link + " for " + version + ")");
 	// Opening it: Ctrl+Shift+P, Help's first item; counted as searchCommands.
 	shortcuts::Key k;
 	k.vk = 'P';

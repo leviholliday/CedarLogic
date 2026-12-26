@@ -4,6 +4,7 @@
 #include "AppMessage.h"   // kSite
 #include "SyncJson.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 
@@ -197,6 +198,13 @@ std::string notesLink(const std::string& tag) {
 	return isVersionTag(tag) ? page + "#" + tag : page;
 }
 
+std::string versionNotesLink(const std::string& version) {
+	std::string v = version;
+	// A last ".0" isn't shown or tagged: 4.1.0 is v4.1 (the apps' shownVersion).
+	if (std::count(v.begin(), v.end(), '.') == 2 && v.size() > 2 && v.compare(v.size() - 2, 2, ".0") == 0) v.resize(v.size() - 2);
+	return notesLink("v" + v);
+}
+
 std::string promptText(const Highlights& h) {
 	if (h.lines.empty()) return {};
 	std::string out = "What's new:\n";
@@ -207,3 +215,8 @@ std::string promptText(const Highlights& h) {
 }
 
 }  // namespace clnotes
+
+// For the Mac app (CedarCore.h): versionNotesLink, malloc'd.
+extern "C" char* cl_release_notes_link(const char* version) {
+	return strdup(clnotes::versionNotesLink(version ? version : "").c_str());
+}

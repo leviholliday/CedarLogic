@@ -1082,6 +1082,7 @@ GMenuModel* buildMenubar() {
 	add(s, "Learn Logic _Online…", "app.learn-online");
 	s = section(help);
 	add(s, "_What's New in CedarLogic", "win.whats-new");
+	add(s, "_Release Notes", "app.release-notes");
 	add(s, "Play the _Intro", "app.play-intro");
 	add(s, "W_elcome to CedarLogic", "win.welcome");
 	s = section(help);
@@ -1395,6 +1396,11 @@ void startupCb(GApplication* gapp, gpointer) {
 		{ "learn-online", [](GSimpleAction*, GVariant*, gpointer app) {
 			CircuitWindow* w = activeWindow(GTK_APPLICATION(app));
 			openExternally(w ? w->window() : nullptr, kLearnOnlineUrl);
+		  }, nullptr, nullptr, nullptr, { 0 } },
+		// Help > Release Notes: this version's notes on the website, in the browser.
+		{ "release-notes", [](GSimpleAction*, GVariant*, gpointer app) {
+			CircuitWindow* w = activeWindow(GTK_APPLICATION(app));
+			openExternally(w ? w->window() : nullptr, releaseNotesUrl());
 		  }, nullptr, nullptr, nullptr, { 0 } },
 		// Help > Play the Intro: the first launch's, sound and all, over the front circuit window (Splash.h).
 		{ "play-intro", [](GSimpleAction*, GVariant*, gpointer app) {

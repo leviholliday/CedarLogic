@@ -41,9 +41,13 @@ void set(bool on);
 void start();
 void shutdown();
 
-// A command, counted once even when one run calls another.
+// A command, counted once even when one run calls another. `chosen`: one
+// picked from a list another command opened and is still running (the
+// Keyboard Shortcuts sheet, inside Help > Keyboard Shortcuts' run), counted
+// as its own command all the same, as the menu or Search Commands counts it;
+// the run it then goes through doesn't count it again.
 struct Counting {
-	explicit Counting(int command);
+	explicit Counting(int command, bool chosen = false);
 	~Counting();
 };
 

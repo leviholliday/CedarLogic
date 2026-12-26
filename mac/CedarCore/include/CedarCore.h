@@ -856,6 +856,12 @@ typedef struct {
 } CLTourStatus;
 void cl_tour_status(CLDocument *doc, int page, CLTourStatus *out);
 
+// ---- Help > Release Notes -----------------------------------------------------------
+// The running version's notes on the site's What's New page ("4.1.1" ->
+// https://cedarlogic.netlify.app/whats-new/#v4.1.1; "4.1.0" -> #v4.1; the page alone for
+// anything else). ReleaseNotes.h's versionNotesLink. malloc'd: free() it.
+char *cl_release_notes_link(const char *version);
+
 // ---- Self-check -------------------------------------------------------------------
 // True when the document's gates and wires agree with each other (each pin a wire
 // holds is the gate's record too, and is recorded on the segment that reaches

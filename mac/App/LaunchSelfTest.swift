@@ -875,6 +875,12 @@ enum LaunchSelfTest {
               "Learn Logic Online\u{2026} is among the actions, in Help, opening cedarlogic.netlify.app/learn/")
         check(HelpBook.started.first?.text.contains("https://cedarlogic.netlify.app/learn/") == true,
               "Help's first page links the website's lessons")
+        let notes = ActionID.releaseNotes.action
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        check(notes.menu == "Help" && notes.title == "Release Notes" && notes.available()
+              && AppActions.releaseNotesURL.absoluteString.hasPrefix("https://cedarlogic.netlify.app/whats-new/")
+              && (version.hasSuffix(".0") || AppActions.releaseNotesURL.absoluteString.hasSuffix("#v" + version)),
+              "Release Notes is among the actions, in Help, opening this version's notes (\(AppActions.releaseNotesURL.absoluteString))")
         let play = ActionID.playIntro.action
         check(play.menu == "Help" && play.title == "Play the Intro", "Play the Intro is among the actions, in Help")
 
@@ -1217,6 +1223,7 @@ enum LaunchFocusCheck {
         await inFront("after launch")
         check(state, menuItem("Play the Intro") != nil, "Help > Play the Intro is in the menu bar")
         check(state, menuItem("Learn Logic Online\u{2026}") != nil, "Help > Learn Logic Online\u{2026} is in the menu bar")
+        check(state, menuItem("Release Notes") != nil, "Help > Release Notes is in the menu bar")
         await showMeAround(state, w)
         // Another window in front for a moment, then gone: the circuit's
         // window comes back in front with nothing else changing.

@@ -50,6 +50,11 @@ public:
 	bool noteShown() const;
 	bool showAllPartsPoint(POINT& at) const;
 	HWND noteWidget() const;
+	// The keyboard in the panel: Tab and Shift+Tab go between the search
+	// box and Show All Parts (while the note's there); Escape from Show All
+	// Parts goes back to the canvas.
+	void focusNext(bool fromSearch);
+	void focusCanvas();
 
 	// For the category button.
 	std::string categoryTitle() const;
@@ -97,6 +102,7 @@ private:
 	void dragTo();
 	void drop();
 
+	static LRESULT CALLBACK searchProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 	LRESULT hostMessage(UINT msg, WPARAM wp, LPARAM lp);
 	LRESULT tilesMessage(UINT msg, WPARAM wp, LPARAM lp);
 	static LRESULT CALLBACK hostProc(HWND, UINT, WPARAM, LPARAM);
