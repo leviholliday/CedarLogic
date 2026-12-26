@@ -563,6 +563,55 @@ int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out) {
 		      "  every gate as before, and the categories can move again");
 	}
 
+	// ---- Show All Parts, from the keyboard: Tab from the search box reaches it
+	// (keys posted, so they go through the app's own loop as typed ones do),
+	// Tab goes back, Escape leaves it for the canvas, Enter and Space follow it.
+	{
+		auto post = [](HWND h, UINT vk) {
+			PostMessageW(h, WM_KEYDOWN, vk, 1);
+			PostMessageW(h, WM_CHAR, vk == VK_RETURN ? '\r' : vk == VK_SPACE ? ' ' : vk == VK_TAB ? '\t' : 27, 1);
+			PostMessageW(h, WM_KEYUP, vk, 0xC0000001);
+		};
+		auto searchBox = [&] { return FindWindowExW(pal->widget(), nullptr, L"EDIT", nullptr); };
+		SetForegroundWindow(w->window());
+		for (UINT vk : { (UINT)VK_RETURN, (UINT)VK_SPACE }) {
+			const char* name = vk == VK_RETURN ? "Enter" : "Space";
+			w->run(CMD_PARTS_NAND);
+			pump(0.2);
+			const HWND n = pal->noteWidget();
+			const LONG style = n ? GetWindowLongW(n, GWL_STYLE) : 0;
+			pal->focusSearch();
+			pump(0.05);
+			post(searchBox(), VK_TAB);
+			pump(0.15);
+			const bool reached = n && GetFocus() == n;
+			check(pal->noteShown() && (style & WS_TABSTOP) && reached,
+			      strf("Show All Parts (%s): Tab from the panel's search box reaches it", name));
+			if (vk == VK_RETURN) {
+				post(n, VK_TAB);
+				pump(0.15);
+				const bool back = GetFocus() == searchBox();
+				post(searchBox(), VK_TAB);
+				pump(0.15);
+				const bool again = GetFocus() == n;
+				post(n, VK_ESCAPE);
+				pump(0.15);
+				const Canvas* c = w->currentCanvas();
+				check(back && again && c && GetFocus() == c->widget() && prefs().paletteParts == CL_PALETTE_PARTS_NAND,
+				      "  Tab goes back to the search box and to it again; Escape leaves it for the canvas, changing nothing");
+				pal->focusSearch();
+				pump(0.05);
+				post(searchBox(), VK_TAB);
+				pump(0.15);
+			}
+			post(n, vk);
+			pump(0.3);
+			check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && !pal->noteShown() && libraryShown(pal) == libTitles &&
+			          settingsLine("sidePanelParts") == "sidePanelParts=0" && GetFocus() == searchBox(),
+			      strf("  %s follows it: every category back, the note gone, saved, the keyboard in the search box", name));
+		}
+	}
+
 	// ---- NOR only.
 	{
 		w->run(CMD_PARTS_NOR);

@@ -72,10 +72,22 @@ private:
 
 // Over the panel while NAND only (or NOR only) is on, as the Mac's PartsNote:
 // what it means, and Show All Parts, a link back to every part. A soft
-// accent-tinted box in the panel's own style, light and dark.
+// accent-tinted box in the panel's own style, light and dark. The link takes
+// the keyboard too: Tab from the panel's search box reaches it (a focus ring
+// round it), Enter or Space follows it, Tab goes back to the search box and
+// Escape to the canvas.
 class PartsNote : public Drawn {
 public:
-	explicit PartsNote(HWND parent) { create(parent, WS_CHILD); }
+	PartsNote(GatePalette* palette, HWND parent) : palette(palette) { create(parent, WS_CHILD | WS_TABSTOP); }
+
+	bool focused() const { return GetFocus() == hwnd; }
+	// Show All Parts: every part back, the keyboard left in the search box.
+	void follow() {
+		const bool hadKeys = focused();
+		hot = false;
+		if (hadKeys) palette->focusSearch();   // before the note hides
+		sidepanel::setParts(CL_PALETTE_PARTS_ALL);
+	}
 
 	static std::string gate() { return prefs().paletteParts == CL_PALETTE_PARTS_NOR ? "NOR" : "NAND"; }
 	static std::string title() { return gate() + " only is on"; }
@@ -109,6 +121,8 @@ protected:
 		const D2D1_RECT_F l = linkBox();
 		const D2D1_COLOR_F link = c.accentText(Chrome::over(tint, c.panel()));
 		drawText(rt, kLink, D2D1::RectF(kSide, l.top, w - kSide, l.bottom), kLinkSize, link, TextAlign::Leading, true);
+		// The keyboard's here: a ring round the link, as round a focused button.
+		if (focused()) strokeRound(rt, D2D1::RectF(l.left - 3, l.top - 1, l.right + 3, l.bottom + 1), 5, withAlpha(c.accent(), 0.9f), 2);
 		if (hot) {
 			ID2D1SolidColorBrush* b = nullptr;
 			if (SUCCEEDED(rt->CreateSolidColorBrush(link, &b))) {
@@ -127,12 +141,22 @@ protected:
 	void mouseUp(int button, float x, float y) override {
 		const bool go = button == 1 && pressedLink && inLink(x, y);
 		pressedLink = false;
-		if (go) {
-			hot = false;
-			sidepanel::setParts(CL_PALETTE_PARTS_ALL);
-		}
+		if (go) follow();
 	}
-	LRESULT message(UINT msg, WPARAM, LPARAM, bool& handled) override {
+	LRESULT message(UINT msg, WPARAM wp, LPARAM, bool& handled) override {
+		switch (msg) {
+		case WM_SETFOCUS: case WM_KILLFOCUS: redraw(); break;
+		case WM_GETDLGCODE: handled = true; return DLGC_WANTALLKEYS;
+		case WM_KEYDOWN:
+			handled = true;
+			if (wp == VK_RETURN || wp == VK_SPACE) follow();
+			else if (wp == VK_TAB) palette->focusNext(false);
+			else if (wp == VK_ESCAPE) palette->focusCanvas();
+			return 0;
+		case WM_CHAR:
+			handled = true;   // no beep for Enter, Space or Tab
+			return 0;
+		}
 		// A hand over the link, as over a link anywhere.
 		if (msg == WM_SETCURSOR && hot) {
 			SetCursor(LoadCursor(nullptr, IDC_HAND));
@@ -145,6 +169,7 @@ protected:
 
 private:
 	static constexpr float kInset = 8, kSide = 10, kTitleH = 17, kLineH = 15, kLinkH = 18, kBodySize = 11, kLinkSize = 11.5f;
+	GatePalette* palette;
 	bool hot = false, pressedLink = false;
 
 	bool inLink(float x, float y) const {
@@ -198,7 +223,8 @@ GatePalette::GatePalette(CircuitWindow* window, HWND parent) : win(window) {
 	search = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10, 10,
 	                         host, (HMENU)(INT_PTR)kSearchId, appInstance(), nullptr);
 	SendMessageW(search, EM_SETCUEBANNER, TRUE, (LPARAM)L"Find a gate");
-	note = new PartsNote(host);
+	SetWindowSubclass(search, searchProc, 1, (DWORD_PTR)this);
+	note = new PartsNote(this, host);
 	picker = new CategoryButton(this, host);
 	tiles = CreateWindowExW(0, kTilesClass, L"", WS_CHILD | WS_VISIBLE, 0, 0, 10, 10, host, nullptr, appInstance(), this);
 	map = new MiniMap(window, host);
@@ -338,6 +364,26 @@ void GatePalette::showCategory(int index) {
 }
 
 void GatePalette::focusSearch() { SetFocus(search); }
+
+void GatePalette::focusNext(bool fromSearch) {
+	// Two stops for now: the search box and, while it's there, Show All Parts.
+	if (fromSearch && noteShown()) SetFocus(note->widget());
+	else if (!fromSearch) SetFocus(search);
+}
+
+void GatePalette::focusCanvas() {
+	if (Canvas* c = win->currentCanvas()) c->focus();
+}
+
+LRESULT CALLBACK GatePalette::searchProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data) {
+	GatePalette* self = reinterpret_cast<GatePalette*>(data);
+	// Tab (or Shift+Tab) to Show All Parts, while NAND only's note is there.
+	if (self && self->noteShown() && (GetKeyState(VK_CONTROL) & 0x8000) == 0) {
+		if (msg == WM_KEYDOWN && wp == VK_TAB) { self->focusNext(true); return 0; }
+		if (msg == WM_CHAR && wp == '\t') return 0;   // no beep
+	}
+	return DefSubclassProc(h, msg, wp, lp);
+}
 
 void GatePalette::themeChanged() {
 	if (fieldBrush) { DeleteObject(fieldBrush); fieldBrush = nullptr; }

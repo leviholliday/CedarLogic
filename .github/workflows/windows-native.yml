@@ -768,6 +768,8 @@ jobs:
           for t in light dark; do
             timeout 90 "$A" --$t --palette-parts nand --palette-category "Flip Flops" --screenshot "$PWD/renders/nand-only/nand-$t.png" res/samples/practice.cdl || true
             timeout 90 "$A" --$t --palette-parts nand --side-menu --screenshot "$PWD/renders/nand-only/menu-$t.png" res/samples/practice.cdl || true
+            # Show All Parts with the keyboard on it (Tab from the search box): its focus ring.
+            timeout 90 "$A" --$t --palette-parts nand --parts-note-focus --screenshot "$PWD/renders/nand-only/show-all-focus-$t.png" res/samples/practice.cdl || true
             timeout 90 "$A" --$t --palette-parts nand --dialog preferences --page 1 --settings-side-panel --screenshot "$PWD/renders/nand-only/settings-$t.png" res/samples/practice.cdl || true
           done
           timeout 90 "$A" --light --palette-parts nor --panel right --palette-category "Input and Output" --screenshot "$PWD/renders/nand-only/nor-right-light.png" res/samples/practice.cdl || true
@@ -776,6 +778,11 @@ jobs:
           timeout 180 "$A" --nand-only-check res/samples/practice.cdl | tee nand-only-check.log
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "nand only check: all passed" nand-only-check.log
+          # Show All Parts from the keyboard: Tab reaches it, Tab back, Escape, Enter and Space.
+          for want in "Show All Parts (Enter): Tab from the panel's search box reaches it" "Show All Parts (Space): Tab from the panel's search box reaches it" \
+                      "Tab goes back to the search box and to it again" "Enter follows it: every category back" "Space follows it: every category back"; do
+            grep -F "PASS " nand-only-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
+          done
 
       # Send Feedback's recording: through the form, a screenshot, three
       # seconds recorded while the window zooms (the recording bar's picture

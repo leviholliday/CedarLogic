@@ -133,6 +133,7 @@ int gPaletteParts = -1;
 int gPaletteSort = -1, gPanelSide = -1;
 std::string gPaletteCategory;
 bool gSideMenu = false;
+bool gNoteFocus = false;   // --parts-note-focus: the keyboard on NAND only's Show All Parts (its focus ring), for the picture
 const char* const kSearchShots[] = { "", "tidy", "truth table", "xyzzy", "split" };   // --dialog command-search --page N
 int gRailExit = 0;
 bool gPrivacyCheck = false;   // --privacy-check (PrivacyCheck.h)
@@ -278,6 +279,16 @@ void CALLBACK sideMenuShotStart(HWND, UINT, UINT_PTR id, DWORD) {
 	SetForegroundWindow(w->window());
 	const int in = scaled(40, dpiOf(pal->widget()));
 	pal->sideMenu(POINT{ r.left + in, r.top + in });   // returns when the picture's taken
+}
+
+void CALLBACK noteFocusShotStart(HWND, UINT, UINT_PTR id, DWORD) {
+	KillTimer(nullptr, id);
+	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	GatePalette* pal = w ? w->paletteWidget() : nullptr;
+	if (!pal || !pal->noteShown()) return;
+	SetForegroundWindow(w->window());
+	pal->focusSearch();
+	pal->focusNext(true);   // as Tab from the search box does
 }
 
 // --side-panel-check: once the window is up, its checks, then quit.
@@ -961,6 +972,11 @@ bool handleShortcut(CircuitWindow* w, const MSG& msg) {
 	// In a text box (Find, the side panel's search, a tab renamed in place)
 	// it types or edits; Ctrl+Alt is AltGr there.
 	if (lstrcmpiW(cls, L"Edit") == 0 && isTypingKey(key)) return false;
+	// A drawn control with the keyboard (the side panel's Show All Parts):
+	// Enter, Space, Tab and Escape are its own.
+	if (lstrcmpiW(cls, L"CedarLogicDrawn") == 0 && !key.ctrl && !key.alt && !key.shift &&
+	    (key.vk == VK_RETURN || key.vk == VK_SPACE || key.vk == VK_TAB || key.vk == VK_ESCAPE))
+		return false;
 	// The docked oscilloscope's own keys: Ctrl+C copies its timing diagram,
 	// C clears it, H hides a signal, + and - stretch it, Home and End.
 	if (lstrcmpiW(cls, L"CedarLogicScope") == 0) {
@@ -1294,6 +1310,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 			continue;
 		}
 		if (a == "--side-menu") { gSideMenu = true; continue; }
+		if (a == "--parts-note-focus") { gNoteFocus = true; continue; }
 		if (a == "--settings-side-panel") { setPreferencesSidePanel(); continue; }
 		if (a == "--palette-sort" && i + 1 < argc) {
 			const std::string v = U(argv[++i]);
@@ -1660,6 +1677,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	if (gMenuShot >= 0 && !gScreenshot.empty()) SetTimer(nullptr, 0, 1200, menuShotStart);
 	if (gContextMenu && !gScreenshot.empty()) SetTimer(nullptr, 0, 1000, contextShotStart);
 	if (gSideMenu && !gScreenshot.empty()) SetTimer(nullptr, 0, 1000, sideMenuShotStart);
+	if (gNoteFocus && !gScreenshot.empty()) SetTimer(nullptr, 0, 1000, noteFocusShotStart);
 	if (!gScreenshot.empty()) SetTimer(nullptr, 0, 2000, screenshotTimer);
 	else if (!gRenderIntro.empty()) SetTimer(nullptr, 0, 2000, renderIntroTimer);
 	else if (gMenuTest) SetTimer(nullptr, 0, 500, menuTestTick);
