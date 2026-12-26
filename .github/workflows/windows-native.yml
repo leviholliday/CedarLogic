@@ -640,6 +640,9 @@ jobs:
           # canvas's presses (the Linux bug); text on the accent; Settings on small screens.
           for want in "learn online: Learn Logic Online" "learn online: Help > Learn Logic Online" \
                       "release notes: Release Notes is among the actions" "release notes: Help > Release Notes is in the menu bar" \
+                      "usage: New Tab from the menu is counted once" "usage: New Tab chosen in the Keyboard Shortcuts sheet runs" \
+                      "usage: a command chosen in the Keyboard Shortcuts sheet is counted" \
+                      "usage: Tidy Up chosen in the Keyboard Shortcuts sheet is counted as tidy" "usage: only the commands' ids are counted" \
                       "right edge: folded, a drag started under the peeking tab" "right edge: folded, a drag started 11 points in" \
                       "right edge: open, a drag started 3 points in" "right edge: folded, in focus mode, a drag started under the peeking tab" \
                       "right edge: open, in focus mode, a drag started" "right edge: folded, the wheel in the strip" \

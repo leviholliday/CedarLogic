@@ -6,6 +6,7 @@
 #include "Dialogs.h"
 #include "Chrome.h"
 #include "Shortcuts.h"
+#include "UsageStats.h"
 #include "Window.h"
 
 #include <algorithm>
@@ -416,8 +417,11 @@ void showShortcutsWindow(HWND parent) {
 		return;
 	}
 	if (sheet.chosen == nullptr || owner == nullptr) return;
-	// Done once the list has gone, as the canvas or the menu would do it.
+	// Done once the list has gone, as the canvas or the menu would do it, and
+	// counted for usage stats as the menu counts it (by the command's id
+	// only), though Keyboard Shortcuts' own run is still going.
 	const shortcuts::Action* a = sheet.chosen->action;
+	usagestats::Counting counted(a->command, true);
 	if (std::strcmp(a->id, "tidy") == 0) {
 		if (owner->canEdit()) owner->tidy();
 		else owner->lockNudge();

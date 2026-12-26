@@ -18,6 +18,10 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 
 - **Windows and Linux: the update question says what the update does.** It lists the first few points of that version's release notes, and Release Notes opens them on the website. (Windows, Linux)
 
+### Fixed
+
+- Usage stats (when they're on) count a command run from the Keyboard Shortcuts list, as they count it from the menu or Search Commands. Only the command is recorded. (Windows)
+
 ## [4.1.1] - 2026-12-01
 
 Neater Tidy Up and Straighten, and two wire fixes, for Mac, Windows and Linux.
