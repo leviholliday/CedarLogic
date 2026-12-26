@@ -39,6 +39,10 @@ Highlights highlights(const std::string& body, const std::string& platform, size
 // (the page alone when `tag` isn't "v" and a version).
 std::string notesLink(const std::string& tag);
 
+// Help > Release Notes: the running version's notes on that page. `version` is the app's own
+// ("4.1.1", or "4.1.0", shown and tagged as 4.1); the page alone for anything that isn't a version.
+std::string versionNotesLink(const std::string& version);
+
 // The question's text: "What's new:\n• a\n• b\n…and 3 more.\n\n" (or "" with no points), for the
 // apps to put before their own words.
 std::string promptText(const Highlights& h);

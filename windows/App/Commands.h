@@ -85,6 +85,9 @@ enum Command {
 	// View > Side Panel's parts: every one, or NAND (or NOR) only
 	// (CMD_PARTS_ALL + CL_PALETTE_PARTS_*).
 	CMD_PARTS_ALL, CMD_PARTS_NAND, CMD_PARTS_NOR,
+	// Help > Release Notes: this version's notes on the website's What's New
+	// page, in the browser (releaseNotesUrl, App.h).
+	CMD_RELEASE_NOTES,
 	CMD_RECENT = 1900,
 	CMD_RECENT_LAST = 1909,
 	// Window > the open circuits (CMD_WINDOW_LIST + i).

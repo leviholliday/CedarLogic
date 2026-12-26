@@ -456,6 +456,15 @@ enum AppActions {
     /// Help > Learn Logic Online…: the website's lessons, in the browser.
     static let learnOnlineURL = URL(string: "https://cedarlogic.netlify.app/learn/")!
     static func openLearnOnline() { NSWorkspace.shared.open(learnOnlineURL) }
+    /// Help > Release Notes: this version's notes on the website's What's New page
+    /// (cedarlogic.netlify.app/whats-new/#v4.1.1), or the page itself (cl_release_notes_link).
+    static var releaseNotesURL: URL {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard let p = cl_release_notes_link(version) else { return URL(string: "https://cedarlogic.netlify.app/whats-new/")! }
+        defer { free(p) }
+        return URL(string: String(cString: p)) ?? URL(string: "https://cedarlogic.netlify.app/whats-new/")!
+    }
+    static func openReleaseNotes() { NSWorkspace.shared.open(releaseNotesURL) }
 }
 
 /// Which app opens a .cdl file double-clicked in Finder. The classic
@@ -913,6 +922,7 @@ struct HelpCommands: Commands {
             Button("Keyboard Shortcuts") { (canvas ?? CanvasController.front)?.showShortcuts = true }
             Divider()
             Button("What's New in CedarLogic…") { openWindow(id: "whatsnew") }
+            Button("Release Notes") { AppActions.openReleaseNotes() }
             Button("Play the Intro") { Splash.shared.playIntroNow() }
             Button("Welcome to CedarLogic…") { openWindow(id: "welcome") }
             Button("Set Up CedarLogic…") { ActionID.setUp.run(canvas) }

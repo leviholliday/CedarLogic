@@ -1730,6 +1730,15 @@ int check(GMenuModel* menubar) {
 	       format("Help > Learn Logic Online… is in the menu bar (\"%s\" in \"%s\")", onlineLabel.c_str(), onlineIn.c_str()));
 	expect(std::string(kLearnOnlineUrl) == "https://cedarlogic.netlify.app/learn/", std::string("it opens ") + kLearnOnlineUrl);
 
+	// ---- Help > Release Notes ----
+	const actions::Item* rn = actions::find("releaseNotes");
+	expect(rn && strcmp(rn->menu, "Help") == 0 && strcmp(rn->title, "Release Notes") == 0 && strcmp(rn->action, "app.release-notes") == 0,
+	       "release notes: Release Notes is among the actions, in Help");
+	std::string notesLabel, notesIn;
+	const bool notesThere = menuHas(menubar, "app.release-notes", notesLabel, notesIn);
+	expect(notesThere && notesLabel == "_Release Notes" && notesIn == "_Help",
+	       format("release notes: Help > Release Notes is in the menu bar (\"%s\" in \"%s\")", notesLabel.c_str(), notesIn.c_str()));
+
 	printf("%s\n", gFailed == 0 ? "intro-check: all passed" : format("intro-check: %d failed", gFailed).c_str());
 	return gFailed == 0 ? 0 : 1;
 }

@@ -26,7 +26,7 @@ enum ActionID: String, CaseIterable, Identifiable {
     // Simulation
     case pause, step, stepClock, predict, reveal, lock
     // Help and the app
-    case help, feedback, shortcuts, whatsNew, playIntro, welcome, setUp, tour, learnOnline, showMeAround, settings, checkForUpdates
+    case help, feedback, shortcuts, whatsNew, releaseNotes, playIntro, welcome, setUp, tour, learnOnline, showMeAround, settings, checkForUpdates
 
     var id: String { rawValue }
     @MainActor var action: AppAction { ActionRegistry.action(self) }
@@ -238,6 +238,9 @@ enum ActionRegistry {
                   enabled: { ($0 ?? CanvasController.front) != nil }, run: { c in (c ?? CanvasController.front)?.showShortcuts = true }),
         AppAction(id: .whatsNew, title: "What\u{2019}s New in CedarLogic\u{2026}", menu: "Help", symbol: "sparkles",
                   enabled: anyWindow, run: { _ in open("whatsnew") }),
+        // This version's notes on the website (in the browser).
+        AppAction(id: .releaseNotes, title: "Release Notes", menu: "Help", symbol: "doc.text",
+                  enabled: { _ in true }, run: { _ in AppActions.openReleaseNotes() }),
         AppAction(id: .playIntro, title: "Play the Intro", menu: "Help", symbol: "play.circle",
                   enabled: { _ in !Splash.shared.showing }, run: { _ in Splash.shared.playIntroNow() }),
         AppAction(id: .welcome, title: "Welcome to CedarLogic\u{2026}", menu: "Help", symbol: "hand.wave",

@@ -110,6 +110,8 @@ const std::vector<Item> kAll = {
 	// More lessons, with live circuits, on the website (in the browser).
 	{ "learnOnline", "Learn Logic Online…", "Help", "web-browser-symbolic", "app.learn-online", nullptr, 0 },
 	{ "whatsNew", "What's New in CedarLogic", "Help", "starred-symbolic", "win.whats-new", nullptr, 0 },
+	// This version's notes on the website (in the browser).
+	{ "releaseNotes", "Release Notes", "Help", "text-x-generic-symbolic", "app.release-notes", nullptr, 0 },
 	{ "playIntro", "Play the Intro", "Help", "media-playback-start-symbolic", "app.play-intro", nullptr, 0 },
 	{ "welcome", "Welcome to CedarLogic", "Help", "face-smile-symbolic", "win.welcome", nullptr, 0 },
 	{ "feedback", "Send Feedback…", "Help", "mail-message-new-symbolic", "win.feedback", "feedback", 0 },

@@ -636,9 +636,10 @@ jobs:
                       "the once-only keys are left" "the short intro plays"; do
             grep "^PASS intro: .*$want" rail-check.log > /dev/null || { echo "::error::intro check missing or failed: $want"; exit 1; }
           done
-          # Help > Learn Logic Online; the hot strip never takes the canvas's presses
-          # (the Linux bug); text on the accent; Settings on small screens.
+          # Help > Learn Logic Online and Release Notes; the hot strip never takes the
+          # canvas's presses (the Linux bug); text on the accent; Settings on small screens.
           for want in "learn online: Learn Logic Online" "learn online: Help > Learn Logic Online" \
+                      "release notes: Release Notes is among the actions" "release notes: Help > Release Notes is in the menu bar" \
                       "right edge: folded, a drag started under the peeking tab" "right edge: folded, a drag started 11 points in" \
                       "right edge: open, a drag started 3 points in" "right edge: folded, in focus mode, a drag started under the peeking tab" \
                       "right edge: open, in focus mode, a drag started" "right edge: folded, the wheel in the strip" \
@@ -713,6 +714,10 @@ jobs:
           timeout 120 "$A" --command-search-check res/samples/practice.cdl | tee command-search-check.log
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "command search check: all passed" command-search-check.log
+          # Help > Release Notes: listed, found by name, opening this version's notes.
+          for want in "Help > Release Notes is listed" "\"release notes\" finds it first" "release notes: it opens this version's notes"; do
+            grep -F "PASS " command-search-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
+          done
 
       # View > Side Panel (windows/App/Palette.h's sidepanel): pictures into
       # renders/side-panel -- the panel on the right, Basic Gates sorted by

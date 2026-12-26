@@ -92,6 +92,7 @@ inline const char* synonyms(const std::string& id) {
 		{ "showMeAround", "tour walkthrough" },
 		{ "tour", "lesson tutorial learn" },
 		{ "learnOnline", "lessons website tutorial" },
+		{ "releaseNotes", "changes changelog whats new version history website" },
 		{ "feedback", "bug problem contact suggestion report" },
 		{ "checkForUpdates", "upgrade version new" },
 		{ "checkUpdates", "upgrade version new" },

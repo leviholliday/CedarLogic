@@ -95,6 +95,17 @@ int main() {
 		                                         notesLink("v4.1\"x") == "https://cedarlogic.netlify.app/whats-new/" &&
 		                                         notesLink("v") == "https://cedarlogic.netlify.app/whats-new/" &&
 		                                         notesLink("v4.") == "https://cedarlogic.netlify.app/whats-new/");
+		// Help > Release Notes: the running version's.
+		expect("the running version's", versionNotesLink("4.1.1") == "https://cedarlogic.netlify.app/whats-new/#v4.1.1" &&
+		                                    versionNotesLink("0.3.17") == "https://cedarlogic.netlify.app/whats-new/#v0.3.17");
+		expect("a last .0 left off, as shown and tagged", versionNotesLink("4.1.0") == "https://cedarlogic.netlify.app/whats-new/#v4.1" &&
+		                                                     versionNotesLink("4.1") == "https://cedarlogic.netlify.app/whats-new/#v4.1" &&
+		                                                     versionNotesLink("4.10.0") == "https://cedarlogic.netlify.app/whats-new/#v4.10");
+		expect("the page for a version that isn't one",
+		                                                    versionNotesLink("") == "https://cedarlogic.netlify.app/whats-new/" &&
+		                                                    versionNotesLink("4.1.1+") == "https://cedarlogic.netlify.app/whats-new/" &&
+		                                                    versionNotesLink("dev") == "https://cedarlogic.netlify.app/whats-new/" &&
+		                                                    versionNotesLink("4.1-beta") == "https://cedarlogic.netlify.app/whats-new/");
 	}
 	printf(fails ? "notes_check: %d FAILED\n" : "notes_check: all passed\n", fails);
 	return fails ? 1 : 0;

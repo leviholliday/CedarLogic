@@ -631,6 +631,17 @@ void matchingChecks(CircuitWindow* w) {
 	check(finds(all, "universal gate", "win.palette-parts-nand"), "\"universal gate\" finds NAND Only");
 	check(finds(all, "parts", "win.palette-parts-all"), "\"parts\" finds All Parts");
 	check(nand && nand->checked == (prefs().paletteParts == CL_PALETTE_PARTS_NAND), "NAND Only ticked as in its menu");
+	// Help > Release Notes: this version's notes on the website.
+	const Entry* notes = entryFor(all, "app.release-notes");
+	check(notes && notes->title == "Release Notes" && notes->path == "Help" && notes->id == "releaseNotes" && notes->enabled,
+	      "Help > Release Notes is listed (" + (notes ? notes->title + " in " + notes->path + ", " + notes->id : std::string("none")) + ")");
+	check(firstFound(all, "release notes") == "app.release-notes" && finds(all, "changelog", "app.release-notes") &&
+	          finds(all, "notes", "app.release-notes"),
+	      "\"release notes\" finds it first; \"changelog\" and \"notes\" find it (" + firstFound(all, "release notes") + ")");
+	const std::string version = CL_VERSION, link = releaseNotesUrl();
+	const bool dotZero = version.size() > 2 && version.compare(version.size() - 2, 2, ".0") == 0;
+	check(link.rfind("https://cedarlogic.netlify.app/whats-new/", 0) == 0 && (dotZero || link.find("#v" + version) == link.size() - version.size() - 2),
+	      "release notes: it opens this version's notes (" + link + " for " + version + ")");
 }
 
 gboolean tick(gpointer) {

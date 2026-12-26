@@ -280,6 +280,10 @@ void readyForKeys(GtkWidget* revealer, GtkWidget* field);
 void openExternally(GtkWindow* parent, const std::string& uri);
 // Help > Learn Logic Online…: the website's lessons (the Mac's AppActions.learnOnlineURL).
 constexpr const char* kLearnOnlineUrl = "https://cedarlogic.netlify.app/learn/";
+// Help > Release Notes: this version's notes on the website's What's New page
+// (cedarlogic.netlify.app/whats-new/#v4.1.1; the page itself for a version that
+// isn't one): the shared clnotes::versionNotesLink (mac/CedarCore/ReleaseNotes.h).
+std::string releaseNotesUrl();
 
 // ---- Staying up ------------------------------------------------------------------
 // Every place GTK calls into the app runs through guarded(): if the engine

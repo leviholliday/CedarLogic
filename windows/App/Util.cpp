@@ -6,6 +6,7 @@
 #include "DragLog.h"
 #include "Intro.h"
 #include "SessionCheck.h"
+#include "ReleaseNotes.h"
 
 #include <commdlg.h>
 #include <dwmapi.h>
@@ -844,6 +845,8 @@ void openExternally(HWND parent, const std::string& target) {
 	const HINSTANCE r = ShellExecuteW(parent, L"open", W(target).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 	if ((INT_PTR)r <= 32) showMessage(parent, Tone::Warning, "Couldn't open it", target);
 }
+
+std::string releaseNotesUrl() { return clnotes::versionNotesLink(CL_VERSION); }
 
 // ---- Clipboard -----------------------------------------------------------------------
 

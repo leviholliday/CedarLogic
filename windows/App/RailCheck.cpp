@@ -513,6 +513,10 @@ void introRules() {
 	          has(ids("learn"), "learnOnline") && has(ids("online"), "learnOnline"),
 	      "learn online: Learn Logic Online\u2026 is among the actions, in Help (so it can go on the panel), and found by its name");
 	check(std::string(kLearnOnlineUrl) == "https://cedarlogic.netlify.app/learn/", std::string("learn online: it opens ") + kLearnOnlineUrl);
+	const actions::Def* notes = actions::find("releaseNotes");
+	check(notes && notes->command == CMD_RELEASE_NOTES && std::string(notes->menu) == "Help" && std::string(notes->title) == "Release Notes" &&
+	          has(ids("release"), "releaseNotes"),
+	      "release notes: Release Notes is among the actions, in Help (so it can go on the panel), and found by its name");
 	prefs() = before;
 }
 
@@ -579,6 +583,7 @@ void introReplay() {
 	if (helpMenu && learnAt >= 0) GetMenuStringW(helpMenu, (UINT)learnAt, label, 127, MF_BYPOSITION);
 	check(learnAt >= 0 && learnAt == tourAt + 1 && U(label) == "Learn Logic &Online\u2026" && w->commandEnabled(CMD_LEARN_ONLINE),
 	      "learn online: Help > Learn Logic Online\u2026 is in the menu bar, right under Learn Logic: Guided Tour (" + U(label) + ")");
+	check(menuHas(helpMenu, CMD_RELEASE_NOTES) && w->commandEnabled(CMD_RELEASE_NOTES), "release notes: Help > Release Notes is in the menu bar");
 	prefs() = before;
 }
 
