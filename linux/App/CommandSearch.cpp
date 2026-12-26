@@ -25,9 +25,11 @@ void activate(CircuitWindow* w, const std::string& action, const std::string& ta
 	const size_t dot = action.find('.');
 	const std::string bare = dot == std::string::npos ? action : action.substr(dot + 1);
 	GActionGroup* g = action.compare(0, 4, "app.") == 0 ? G_ACTION_GROUP(w->application()) : G_ACTION_GROUP(w->window());
+	// g_variant_parse gives a reference of our own (not a floating one), which
+	// activating doesn't take: let go of it however it went.
 	GVariant* v = g_variant_parse(nullptr, target.c_str(), nullptr, nullptr, nullptr);
 	if (g && v && g_action_group_has_action(g, bare.c_str())) g_action_group_activate_action(g, bare.c_str(), v);
-	else if (v) g_variant_unref(g_variant_ref_sink(v));
+	if (v) g_variant_unref(v);
 }
 
 const char* const kArrow = " \u25B8 ";
