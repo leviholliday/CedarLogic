@@ -29,6 +29,7 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 			break;
 		case WM_SETFOCUS:
 			if (L->hot < 0 && !L->rows.empty()) L->hot = 0;
+			L->describe(false);
 			L->refresh();
 			break;
 		case WM_KILLFOCUS:
@@ -50,12 +51,12 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 				break;
 			}
 			const int row = L->rowAt(x, y);
-			if (row != L->hot && row >= 0) { L->hot = row; L->refresh(); }
+			if (row != L->hot && row >= 0) { L->hot = row; L->describe(false); L->refresh(); }
 			took = true;
 			break;
 		}
 		case WM_MOUSELEAVE:
-			if (L->hot != -1 && GetFocus() != h && !L->dragging) { L->hot = -1; L->refresh(); }
+			if (L->hot != -1 && GetFocus() != h && !L->dragging) { L->hot = -1; L->describe(false); L->refresh(); }
 			took = true;
 			break;
 		case WM_LBUTTONDOWN:
@@ -77,6 +78,7 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 				L->dragY = y;
 				SetCapture(h);
 			}
+			L->describe(false);
 			L->refresh();
 			break;
 		}
@@ -88,6 +90,7 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 					actions::moveListed(L->pressRow, to);
 					L->hot = to;
 					L->after();
+					if (to != L->pressRow) L->sayMoved();
 				}
 				L->pressRow = -1;
 				L->dragging = false;
@@ -155,6 +158,7 @@ void ActionsList::toggle(int row) {
 	const std::string& id = rows[row].id;
 	actions::setShown(id, !actions::shown(id));
 	after();
+	describe(true);
 	refresh();
 }
 
@@ -165,6 +169,7 @@ void ActionsList::moveBy(int row, int delta) {
 	actions::moveListed(row, to);
 	after();
 	choose(to);
+	sayMoved();
 }
 
 void ActionsList::choose(int row) {
@@ -173,7 +178,32 @@ void ActionsList::choose(int row) {
 	const D2D1_RECT_F r = rows[hot].rect;
 	if (r.top < 4) scroll = std::max(0.0f, scroll - (4 - r.top));
 	else if (r.bottom > viewH - 4) scroll += r.bottom - viewH + 4;
+	describe(true);
 	refresh();
+}
+
+// For a screen reader: the row the keyboard (or pointer) is on as the list's
+// value, its name and whether it's ticked; `speak`: and said.
+void ActionsList::describe(bool speak) {
+	if (!form || list < 0) return;
+	const HWND h = form->fields[(size_t)list].hwnd;
+	const std::vector<std::string> ids = visible();
+	const int n = (int)ids.size();
+	std::string value = n == 0 ? "No actions match" : "";
+	if (hot >= 0 && hot < n)
+		if (const actions::Def* d = actions::find(ids[(size_t)hot]))
+			value = strf("%s, %s, %d of %d", d->title, actions::shown(d->id) ? "ticked" : "not ticked", hot + 1, n);
+	a11y::setValue(h, value);
+	a11y::changed(h);
+	if (speak && !value.empty()) a11y::announce(h, value);
+}
+
+void ActionsList::sayMoved() {
+	if (!form || list < 0) return;
+	const std::vector<std::string> ids = visible();
+	if (hot < 0 || hot >= (int)ids.size()) return;
+	if (const actions::Def* d = actions::find(ids[(size_t)hot]))
+		a11y::announce(form->fields[(size_t)list].hwnd, strf("%s moved to %d of %d", d->title, hot + 1, (int)ids.size()));
 }
 
 void ActionsList::after() {
@@ -184,6 +214,7 @@ void ActionsList::after() {
 		form->setText(footer, searching() ? strf("%d of %d match. Clear the search to drag them into order.", (int)visible().size(), all)
 		                                  : strf("%d shown. Drag to change the order, here or on the panel.", (int)actions::rail().size()));
 	if (reset >= 0) form->enable(reset, !actions::isDefault() && !disabled);
+	describe(false);
 }
 
 void ActionsList::refresh() {
