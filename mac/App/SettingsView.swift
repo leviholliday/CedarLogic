@@ -458,7 +458,7 @@ struct CLAppearanceSettings: View {
                 .labelsHidden().fixedSize()
             }
             Row("Parts", hint: "NAND only or NOR only: the side panel offers just that gate, switches, lights and your own parts, so you build the rest yourself. Circuits aren't changed.") {
-                Picker("", selection: $prefs.paletteParts) {
+                Picker("Parts", selection: $prefs.paletteParts) {
                     Text("All parts").tag(0)
                     Text("NAND only").tag(1)
                     Text("NOR only").tag(2)
