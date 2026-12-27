@@ -119,7 +119,9 @@ public:
 	std::vector<int> shown;
 	int selected = 0, hot = -1, top = 0;   // top: the first row in view
 	int chosen = 0;
+	int wheel = 0;   // a touchpad's part-notches, kept till they make a whole one
 	bool done = false, gone = false;
+	bool leftFor = false;   // closed by another window taking the keyboard (not its own)
 
 	void run(CircuitWindow* w, const std::string& query) {
 		owner = w;
@@ -173,8 +175,12 @@ public:
 		SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
 		DestroyWindow(hwnd);
 		hwnd = edit = nullptr;
-		SetForegroundWindow(o);
-		if (Canvas* c = owner->currentCanvas()) c->focus();
+		// Back to its window -- unless another (another circuit's, another
+		// app's) was chosen, which keeps it.
+		if (!leftFor) {
+			SetForegroundWindow(o);
+			if (Canvas* c = owner->currentCanvas()) c->focus();
+		}
 		// As its menu item would: through the window's run(), counted there.
 		if (chosen) PostMessageW(o, WM_COMMAND, (WPARAM)chosen, 0);
 	}
@@ -389,15 +395,19 @@ public:
 		case WM_DPICHANGED: SendMessageW(edit, WM_SETFONT, (WPARAM)fieldFont(dpiOf(hwnd)), TRUE); place(); return true;
 		case WM_ACTIVATE:
 			// Another window (another app, or the circuit clicked): it goes, as a menu would.
-			if (LOWORD(wp) == WA_INACTIVE) done = true;
+			if (LOWORD(wp) == WA_INACTIVE) {
+				done = true;
+				if ((HWND)lp != owner->window()) leftFor = true;
+			}
 			return false;
 		case WM_SETFOCUS: SetFocus(edit); return true;
 		case WM_CLOSE: done = true; return true;
 		case WM_DESTROY:
 			// Not by run() (which lets go of it first): its window is going
-			// (that circuit closed), and the box with it.
-			if (!done) gone = true;
-			done = true;
+			// (that circuit closed), and the box with it -- even when the box
+			// was already done (gone to another window first), as the window
+			// may be deleted by now.
+			gone = done = true;
 			chosen = 0;
 			hwnd = nullptr;
 			return false;
@@ -432,7 +442,10 @@ public:
 		}
 		case WM_MOUSEWHEEL: {
 			const int rows = visibleRows();
-			const int steps = -GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * 3;
+			wheel += GET_WHEEL_DELTA_WPARAM(wp);
+			const int notches = wheel / WHEEL_DELTA;
+			wheel -= notches * WHEEL_DELTA;
+			const int steps = -notches * 3;
 			top = std::max(0, std::min((int)shown.size() - rows, top + steps));
 			hot = -1;
 			redraw();
