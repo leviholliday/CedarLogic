@@ -251,6 +251,9 @@ gboolean tick(gpointer) {
 		check(p->categoryTitle() == "Input and Output", "Shift+2 shows Input and Output (" + p->categoryTitle() + ")");
 		key(GTK_WIDGET(w->window()), GDK_KEY_exclam, GDK_SHIFT_MASK);
 		check(p->categoryTitle() == "Basic Gates", "Shift+1 shows Basic Gates (" + p->categoryTitle() + ")");
+		w->showPaletteCategory(3);
+		w->showPaletteCategory(9);
+		check(p->categoryTitle() == "Basic Gates", "Shift+4 and Shift+0, past the three listed, do nothing (not My Parts: " + p->categoryTitle() + ")");
 		// The note, over the category button.
 		GtkWidget* note = p->noteWidget();
 		const int noteTop = topOf(w, note), pickTop = topOf(w, p->pickerWidget());

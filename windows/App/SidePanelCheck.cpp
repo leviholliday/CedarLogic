@@ -490,6 +490,10 @@ int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out) {
 	w->showPaletteCategory(1);
 	check(pal->shownLibraryCategory() == nandTitles[1], "  Shift+2 follows the list shown: " + pal->shownLibraryCategory());
 	w->showPaletteCategory(0);
+	w->showPaletteCategory(3);
+	w->showPaletteCategory(9);
+	check(pal->shownLibraryCategory() == nandTitles[0], "  Shift+4 and Shift+0, past the three listed, do nothing (not My Parts): " +
+	                                                        (pal->shownLibraryCategory().empty() ? std::string("My Parts") : pal->shownLibraryCategory()));
 	pal->setSearch("nand");
 	pump(0.05);
 	const std::vector<std::string> foundNand = pal->shownGates();

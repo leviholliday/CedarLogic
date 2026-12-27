@@ -42,6 +42,9 @@ public:
 	~GatePalette();
 	GtkWidget* widget() const { return root; }
 	void showCategory(int index);
+	// Whether the list has a library category at `index` (Shift+1...0 go to
+	// those, as on the Mac: never My Parts, nothing past the last).
+	bool hasLibraryCategory(int index) const { return index >= 0 && index < (int)categories.size() - 1; }
 	void focusSearch();
 	void themeChanged();
 	void partsChanged();   // My Parts changed
