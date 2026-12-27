@@ -414,9 +414,18 @@ bool mintermList(const Text& source, MintermList& out) {
 
 // A recursive-descent reader: OR, then XOR, then AND (written or side by
 // side), then NOT and the prime.
+//
+// Brackets and NOTs inside each other are held to kMaxNesting, and the tree
+// a formula makes to kMaxNesting levels: each ( and each NOT in front is a
+// call deeper, and each ' a level more in the tree, which eval, renumber, the
+// circuit planner and the tree's own destructor all walk by recursion. The
+// Windows and Linux apps read the formula on every key press, so a pasted
+// "((((((..." or "A''''''..." would otherwise overflow the stack and quit
+// the app. No formula a person writes comes near the limit.
 struct Parser {
 	Text text;
 	size_t i = 0;
+	int nesting = 0;   // ( and NOT calls in progress
 	std::vector<std::string> variables;
 	bool fixed = false;
 	std::string error;
@@ -461,60 +470,76 @@ struct Parser {
 	Kind peek() const { return scan().first.kind; }
 	Token take() { auto r = scan(); i = r.second; return r.first; }
 	bool fail(const std::string& message) { if (error.empty()) error = message; return false; }
+	bool tooDeep() {
+		return fail(fmt("That formula has too many brackets or NOTs inside each other. Up to %d is fine.", kMaxNesting));
+	}
+	// One level more of ( or NOT for as long as it lives.
+	struct Deeper {
+		int& n;
+		explicit Deeper(int& depth) : n(depth) { ++n; }
+		~Deeper() { --n; }
+	};
 
 	bool parseAll(Expr& out) {
-		if (!parseOr(out)) return false;
+		int height = 0;
+		if (!parseOr(out, height)) return false;
 		const Kind t = peek();
 		if (t != End) return fail(t == RParen ? "There's a ) without a (." : "Something's off near \"" + rest() + "\".");
 		return true;
 	}
-	bool parseOr(Expr& out) {
+	bool parseOr(Expr& out, int& height) {
 		std::vector<Expr> parts(1);
-		if (!parseXor(parts[0])) return false;
-		while (peek() == OrT) { take(); parts.emplace_back(); if (!parseXor(parts.back())) return false; }
+		if (!parseXor(parts[0], height)) return false;
+		while (peek() == OrT) { take(); parts.emplace_back(); int h = 0; if (!parseXor(parts.back(), h)) return false; height = std::max(height, h); }
 		if (parts.size() == 1) out = parts[0];
-		else { out = Expr(); out.kind = Expr::Or; out.kids = parts; }
+		else { out = Expr(); out.kind = Expr::Or; out.kids = parts; if (++height > kMaxNesting) return tooDeep(); }
 		return true;
 	}
-	bool parseXor(Expr& out) {
+	bool parseXor(Expr& out, int& height) {
 		std::vector<Expr> parts(1);
-		if (!parseAnd(parts[0])) return false;
-		while (peek() == XorT) { take(); parts.emplace_back(); if (!parseAnd(parts.back())) return false; }
+		if (!parseAnd(parts[0], height)) return false;
+		while (peek() == XorT) { take(); parts.emplace_back(); int h = 0; if (!parseAnd(parts.back(), h)) return false; height = std::max(height, h); }
 		if (parts.size() == 1) out = parts[0];
-		else { out = Expr(); out.kind = Expr::Xor; out.kids = parts; }
+		else { out = Expr(); out.kind = Expr::Xor; out.kids = parts; if (++height > kMaxNesting) return tooDeep(); }
 		return true;
 	}
-	bool parseAnd(Expr& out) {
+	bool parseAnd(Expr& out, int& height) {
 		std::vector<Expr> parts(1);
-		if (!parseUnary(parts[0])) return false;
+		if (!parseUnary(parts[0], height)) return false;
 		for (;;) {
 			const Kind t = peek();
-			if (t == AndT) { take(); parts.emplace_back(); if (!parseUnary(parts.back())) return false; continue; }
+			if (t == AndT) { take(); parts.emplace_back(); int h = 0; if (!parseUnary(parts.back(), h)) return false; height = std::max(height, h); continue; }
 			// Side by side: AB, A(B + C), (A + B)(C + D).
 			if (t == Name || t == Zero || t == One || t == LParen || t == NotT) {
 				parts.emplace_back();
-				if (!parseUnary(parts.back())) return false;
+				int h = 0;
+				if (!parseUnary(parts.back(), h)) return false;
+				height = std::max(height, h);
 				continue;
 			}
 			break;
 		}
 		if (parts.size() == 1) out = parts[0];
-		else { out = Expr(); out.kind = Expr::And; out.kids = parts; }
+		else { out = Expr(); out.kind = Expr::And; out.kids = parts; if (++height > kMaxNesting) return tooDeep(); }
 		return true;
 	}
-	bool parseUnary(Expr& out) {
+	bool parseUnary(Expr& out, int& height) {
 		if (peek() == NotT) {
 			take();
+			Deeper deeper(nesting);
+			if (nesting > kMaxNesting) return tooDeep();
 			Expr inner;
-			if (!parseUnary(inner)) return false;
+			if (!parseUnary(inner, height)) return false;
+			if (++height > kMaxNesting) return tooDeep();
 			out = Expr();
 			out.kind = Expr::Not;
 			out.kids = { inner };
 			return true;
 		}
-		if (!parsePrimary(out)) return false;
+		if (!parsePrimary(out, height)) return false;
 		while (peek() == Prime) {
 			take();
+			if (++height > kMaxNesting) return tooDeep();
 			Expr n;
 			n.kind = Expr::Not;
 			n.kids = { out };
@@ -522,16 +547,20 @@ struct Parser {
 		}
 		return true;
 	}
-	bool parsePrimary(Expr& out) {
+	bool parsePrimary(Expr& out, int& height) {
 		const Token t = take();
 		out = Expr();
+		height = 1;
 		switch (t.kind) {
 		case Zero: out.kind = Expr::Const; out.value = false; return true;
 		case One: out.kind = Expr::Const; out.value = true; return true;
-		case LParen:
-			if (!parseOr(out)) return false;
+		case LParen: {
+			Deeper deeper(nesting);
+			if (nesting > kMaxNesting) return tooDeep();
+			if (!parseOr(out, height)) return false;
 			if (take().kind != RParen) return fail("A ( isn't closed with a ).");
 			return true;
+		}
 		case Name: {
 			if (t.name.empty() || !isLetter((unsigned char)t.name[0])) return fail("\"" + t.name + "\" isn't something a formula can have.");
 			out.kind = Expr::Var;

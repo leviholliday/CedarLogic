@@ -137,6 +137,12 @@ the numbers section.
 |---|---|---|---|
 | 39 | `--sync-test` fails 1 run in 3 on a Windows PC (s47, line 2014) | Moving a circuit's folder to `.Trash` failed for a moment: Windows can't rename a folder while any file in it is open, and Defender or the indexer opens newly written files. The test ignored the failure; the circuit stayed and was sent again after the reset. (Skipping the trash on a Mac gives the same failure at the same line.) | `files::rename` and `writeAtomic` retry for about a second while the source is there; the test's `remove()` fails at once if the trash does. 50 runs of s47 and 5 of the whole suite pass |
 
+### Next tier (2026-12, from the November review's "next tier" list)
+
+| # | Seen as | Cause | Fix |
+|---|---|---|---|
+| 47 | App quits while typing or pasting a formula (Build from Formula, the truth table's formula check) with a long run of `(`, `NOT`/`~`, or `'` | The formula reader (`Formula.cpp`) recursed once per `(` and per NOT with no limit, and each `'` made the tree a level deeper, which `eval`, the circuit planner and the tree's own destructor walk by recursion: a stack overflow. Windows and Linux read the formula on every key press | Brackets and NOTs held to 64 inside each other, and the tree to 64 levels (`formula::kMaxNesting`); past that the formula is refused with a message. Length is not limited, only depth. core_check cases (200,000 `(`, `'`, `~`, `NOT`; the deepest allowed read on a 512 KB stack) |
+
 ### Already fixed before this round
 
 The two fixes in the hand-over patch (`wireSegment` fields left uninitialised,
