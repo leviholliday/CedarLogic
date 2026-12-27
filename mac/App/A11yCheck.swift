@@ -5,10 +5,12 @@
 // colour in use ticked), the settings sheet's Colour row (a group, a button
 // per colour, the one in use selected), Settings > Appearance's side panel
 // rows (named pickers, the Categories list and Move buttons saying what they
-// move), the NAND only note (its words and a Show All Parts button), and the
-// contrast of the new text (WCAG AA, 4.5:1) for every app colour, light and
-// dark. Prints ok/FAIL lines; exits 1 if any check fails. CL_A11Y_DUMP=1
-// prints the accessibility trees it walks.
+// move), the NAND only note (its words and a Show All Parts button), every
+// control on every Settings page named (a pop-up, slider or text field by
+// its row's label), and the contrast of the new text and of Settings' hints
+// (WCAG AA, 4.5:1) for every app colour, light and dark. Prints ok/FAIL
+// lines; exits 1 if any check fails. CL_A11Y_DUMP=1 prints the
+// accessibility trees it walks.
 
 import AppKit
 import SwiftUI
@@ -153,6 +155,35 @@ enum A11yCheck {
             note.window.close()
         }
 
+        // MARK: Every Settings page: each control VoiceOver stops on has a name
+        let controls: Set<String> = [NSAccessibility.Role.popUpButton, .checkBox, .slider, .textField, .button, .radioButton,
+                                     .colorWell, .comboBox, .menuButton, .incrementor, .disclosureTriangle].reduce(into: []) { $0.insert($1.rawValue) }
+        var pageNodes: [SettingsPage: [Node]] = [:]
+        for page in SettingsPage.allCases {
+            let s = host(SettingsPageView(page: page).defaultAppStorage(store), dark: false)
+            let n = flatten(s.view)
+            pageNodes[page] = n
+            let found = n.filter { controls.contains($0.role) && !$0.inScrollBar }
+            let unnamed = found.filter { !$0.name.contains(where: \.isLetter) }
+            check(!found.isEmpty && unnamed.isEmpty, "Settings > \(page.title): all \(found.count) controls are named"
+                  + (unnamed.isEmpty ? "" : " (not: \(unnamed.map { "\($0.role) = \"\($0.value)\"" }.joined(separator: ", ")))"))
+            s.window.close()
+        }
+        func control(_ page: SettingsPage, _ role: NSAccessibility.Role, _ name: String) -> Node? {
+            pageNodes[page]?.first { $0.role == role.rawValue && $0.name == name }
+        }
+        check(control(.appearance, .popUpButton, "Tabs") != nil && control(.canvas, .popUpButton, "Mouse wheel") != nil
+              && control(.general, .popUpButton, "Testing group") != nil,
+              "a pop-up is named by its row's label (Tabs, Mouse wheel, Testing group)")
+        check(control(.appearance, .slider, "Gate size") != nil && control(.appearance, .slider, "Wire dot size") != nil,
+              "a slider is named by its row's label (Gate size, Wire dot size)")
+        check(control(.general, .textField, "Your name") != nil, "the name field is named Your name")
+        check(control(.general, .checkBox, "Ask before quitting") != nil && control(.appearance, .checkBox, "Show the grid") != nil,
+              "a checkbox keeps its own words (Ask before quitting, Show the grid)")
+        let newCircuit = pageNodes[.shortcuts]?.first { $0.role == NSAccessibility.Role.button.rawValue && $0.name == "New circuit" }
+        check((newCircuit.map { !$0.value.isEmpty } ?? false) && control(.shortcuts, .textField, "Search shortcuts") != nil,
+              "Shortcuts: a shortcut is its command with its keys (New circuit = \(newCircuit?.value ?? "?")), the search box named")
+
         // MARK: Contrast (WCAG AA 4.5:1), every app colour, light and dark
         var worst = (99.0, "")
         for dark in [false, true] {
@@ -174,6 +205,22 @@ enum A11yCheck {
                                                      ((226 / 255, 230 / 255, 238 / 255), (36 / 255, 40 / 255, 47 / 255))]
         let low = sheet.map { ink, card in Contrast.ratio(Contrast.over(ink, 0.65, card), card) }.min() ?? 0
         check(low >= 4.5, String(format: "the Colour row's colour name: at least 4.5:1, light and dark (lowest %.2f)", low))
+
+        // Settings' hints (Color.settingsHint) on the window, light and dark.
+        func rgb(_ c: NSColor, _ look: NSAppearance.Name) -> (Contrast.RGB, Double) {
+            var out: (Contrast.RGB, Double) = ((0, 0, 0), 1)
+            NSAppearance(named: look)?.performAsCurrentDrawingAppearance {
+                let s = c.usingColorSpace(.sRGB) ?? c
+                out = ((Double(s.redComponent), Double(s.greenComponent), Double(s.blueComponent)), Double(s.alphaComponent))
+            }
+            return out
+        }
+        let hintRatios = [NSAppearance.Name.aqua, .darkAqua].map { look -> Double in
+            let (bg, _) = rgb(.windowBackgroundColor, look)
+            let (fg, a) = rgb(.settingsHint, look)
+            return Contrast.ratio(Contrast.over(fg, a, bg), bg)
+        }
+        check(hintRatios.allSatisfy { $0 >= 4.5 }, String(format: "Settings' hints: at least 4.5:1 on the window (light %.2f, dark %.2f)", hintRatios[0], hintRatios[1]))
 
         store.removePersistentDomain(forName: "com.leviholliday.cedarlogic.a11y-check")
         print(fails == 0 ? "a11y check: all passed" : "a11y check: \(fails) FAILED")
@@ -205,30 +252,45 @@ enum A11yCheck {
         let value: String
         let selected: Bool
         let actions: [String]
+        var titleElement = ""   // the text its AXTitleUIElement says (a form's label beside it)
+        var inScrollBar = false // a scroll bar's arrow or page area (VoiceOver doesn't stop on them)
+        /// What VoiceOver calls it: its own label or title, else the label beside it.
+        var name: String { label.isEmpty ? titleElement : label }
     }
 
     private static func text(_ v: Any?) -> String {
         (v as? String) ?? (v as? NSAttributedString)?.string ?? ""
     }
 
+    /// The words of an element given as another's title (a Text: its label or value).
+    private static func words(_ e: Any?) -> String {
+        guard let o = e as? NSObject else { return "" }
+        for key in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"] {
+            if o.responds(to: NSSelectorFromString(key)), case let t = text(o.value(forKey: key)), !t.isEmpty { return t }
+        }
+        return text(o.accessibilityAttributeValue(.description)) + text(o.accessibilityAttributeValue(.value))
+    }
+
     /// The accessibility tree under `root`, as VoiceOver walks it.
     private static func flatten(_ root: Any) -> [Node] {
         var out: [Node] = []
-        func walk(_ e: Any, _ depth: Int) {
+        func walk(_ e: Any, _ depth: Int, _ inBar: Bool = false) {
             guard depth < 40 else { return }
             // SwiftUI's nodes are NSAccessibilityElements; AppKit's controls views.
-            let n: Node
+            var n: Node
             let children: [Any]
             if let el = e as? NSAccessibilityElement {
                 n = Node(role: el.accessibilityRole()?.rawValue ?? "", label: el.accessibilityLabel() ?? el.accessibilityTitle() ?? "",
                          value: text(el.accessibilityValue()), selected: el.isAccessibilitySelected(),
                          actions: (el.accessibilityCustomActions() ?? []).map(\.name))
                 children = el.accessibilityChildren() ?? []
+                n.titleElement = words(el.accessibilityTitleUIElement())
             } else if let v = e as? NSView {
                 n = Node(role: v.accessibilityRole()?.rawValue ?? "", label: v.accessibilityLabel() ?? v.accessibilityTitle() ?? "",
                          value: text(v.accessibilityValue()), selected: v.isAccessibilitySelected(),
                          actions: (v.accessibilityCustomActions() ?? []).map(\.name))
                 children = (v.accessibilityChildren() ?? []) + ((v as? NSOutlineView)?.accessibilityRows() ?? [])
+                n.titleElement = words(v.accessibilityTitleUIElement())
             } else if let o = e as? NSObject, o.responds(to: #selector(NSAccessibilityElement.accessibilityChildren)) {
                 // SwiftUI's own nodes: asked the way the accessibility server asks.
                 func get(_ key: String, _ sel: Selector) -> Any? { o.responds(to: sel) ? o.value(forKey: key) : nil }
@@ -240,6 +302,7 @@ enum A11yCheck {
                          actions: ((get("accessibilityCustomActions", #selector(NSAccessibilityElement.accessibilityCustomActions)) as? [NSAccessibilityCustomAction]) ?? []).map(\.name))
                 children = ((get("accessibilityChildren", #selector(NSAccessibilityElement.accessibilityChildren)) as? [Any]) ?? [])
                     + ((get("accessibilityRows", #selector(NSAccessibilityElement.accessibilityRows)) as? [Any]) ?? [])
+                n.titleElement = words(get("accessibilityTitleUIElement", #selector(NSAccessibilityElement.accessibilityTitleUIElement)))
             } else if let o = e as? NSObject {
                 // AppKit's table rows: the older, attribute-by-name way.
                 func get(_ a: NSAccessibility.Attribute) -> Any? { o.accessibilityAttributeValue(a) }
@@ -248,9 +311,11 @@ enum A11yCheck {
                          selected: (get(.selected) as? Bool) ?? false,
                          actions: actions + ((get(NSAccessibility.Attribute(rawValue: "AXCustomActions")) as? [NSAccessibilityCustomAction]) ?? []).map(\.name))
                 children = (get(.children) as? [Any]) ?? []
+                n.titleElement = words(get(.titleUIElement))
             } else { return }
+            n.inScrollBar = inBar
             out.append(n)
-            for c in children { walk(c, depth + 1) }
+            for c in children { walk(c, depth + 1, inBar || n.role == NSAccessibility.Role.scrollBar.rawValue) }
         }
         // SwiftUI builds its tree once something asks for it: ask, let it
         // update, then walk.
@@ -268,7 +333,7 @@ enum A11yCheck {
         walk(root, 0)
         if ProcessInfo.processInfo.environment["CL_A11Y_DUMP"] != nil {
             for n in out where !(n.role.isEmpty && n.label.isEmpty) {
-                print("    [\(n.role)] \"\(n.label)\"\(n.value.isEmpty ? "" : " = \"\(n.value)\"")\(n.selected ? " selected" : "")\(n.actions.isEmpty ? "" : " actions \(n.actions)")")
+                print("    [\(n.role)] \"\(n.label)\"\(n.titleElement.isEmpty ? "" : " (titled \"\(n.titleElement)\")")\(n.value.isEmpty ? "" : " = \"\(n.value)\"")\(n.selected ? " selected" : "")\(n.actions.isEmpty ? "" : " actions \(n.actions)")")
             }
         }
         return out

@@ -946,13 +946,13 @@ struct CLActionsSettings: View {
             Text("Show these, in this order:").font(.system(size: 13, weight: .bold)).padding(.top, 6)
             ActionsCustomizeList(height: 300, query: $query)
                 .disabled(!prefs.actionsOn)
-            Text(foldHint).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(foldHint).font(.system(size: 11)).foregroundStyle(Color.settingsHint)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func hint(_ s: String) -> some View {
-        Text(s).font(.system(size: 11)).foregroundStyle(.secondary)
+        Text(s).font(.system(size: 11)).foregroundStyle(Color.settingsHint)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 360, alignment: .leading)
     }

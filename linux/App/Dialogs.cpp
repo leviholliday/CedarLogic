@@ -255,7 +255,8 @@ GtkWidget* colorCard(CircuitWindow* w, long gate, GtkWidget* dialog) {
 		double r, g, bl;
 		const std::string tip = i < 0 ? "Default" : i == ColorPicker::kCustom ? "Custom…" : cl_part_color(i, &r, &g, &bl);
 		gtk_widget_set_tooltip_text(b, tip.c_str());
-		if (AtkObject* a = gtk_widget_get_accessible(b)) atk_object_set_name(a, tip.c_str());
+		// (Read as "Custom colour", not "Custom dot dot dot".)
+		if (AtkObject* a = gtk_widget_get_accessible(b)) atk_object_set_name(a, i == ColorPicker::kCustom ? "Custom colour" : tip.c_str());
 		GtkWidget* area = gtk_drawing_area_new();
 		gtk_widget_set_size_request(area, 26, 26);
 		g_object_set_data(G_OBJECT(area), "index", GINT_TO_POINTER(i));

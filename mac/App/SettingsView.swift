@@ -239,10 +239,14 @@ enum SettingsView {
 }
 
 /// One setting: "Label:" on the left, the control and a line of help on the right.
+/// The label names the control for VoiceOver (a pop-up, slider or text field
+/// with no words of its own reads as "Tabs, pop-up button"); a control with
+/// words of its own (a checkbox, a button) keeps them.
 struct Row<Control: View>: View {
     let label: String
     let hint: String?
     @ViewBuilder let control: () -> Control
+    @Namespace private var pair
 
     init(_ label: String, hint: String? = nil, @ViewBuilder control: @escaping () -> Control) {
         self.label = label
@@ -251,13 +255,35 @@ struct Row<Control: View>: View {
     }
 
     var body: some View {
+        SettingsRowLayout(label: label, hint: hint, pair: pair, control: control)
+    }
+}
+
+/// Row's and SyncRow's look: the label, the control, the hint.
+struct SettingsRowLayout<Control: View>: View {
+    let label: String
+    let hint: String?
+    let pair: Namespace.ID
+    @ViewBuilder let control: () -> Control
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label.isEmpty ? "" : label + ":")
-                .frame(width: 150, alignment: .trailing)
+            if label.isEmpty {
+                Text("").frame(width: 150, alignment: .trailing)
+            } else {
+                Text(label + ":")
+                    .frame(width: 150, alignment: .trailing)
+                    .accessibilityLabel(label)
+                    .accessibilityLabeledPair(role: .label, id: "row", in: pair)
+            }
             VStack(alignment: .leading, spacing: 4) {
-                control()
+                if label.isEmpty {
+                    control()
+                } else {
+                    control().accessibilityLabeledPair(role: .content, id: "row", in: pair)
+                }
                 if let hint {
-                    Text(hint).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(hint).font(.system(size: 11)).foregroundStyle(Color.settingsHint)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 360, alignment: .leading)
                 }
@@ -265,6 +291,19 @@ struct Row<Control: View>: View {
             Spacer(minLength: 0)
         }
     }
+}
+
+extension NSColor {
+    /// Settings' hints and other quieter text: the system's secondary label
+    /// colour, a little darker in light mode, where it's below WCAG AA's
+    /// 4.5:1 on the window (A11yCheck measures it).
+    static let settingsHint = NSColor(name: "settingsHint") { look in
+        look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .secondaryLabelColor : NSColor(white: 0, alpha: 0.56)
+    }
+}
+
+extension Color {
+    static let settingsHint = Color(nsColor: .settingsHint)
 }
 
 struct Page<C: View>: View {
@@ -414,7 +453,7 @@ struct CLAppearanceSettings: View {
                                 ColorPicker(name, selection: Binding(get: { prefs.signalColor(i).color }, set: { prefs.setSignalColor(i, $0) }),
                                             supportsOpacity: false)
                                     .labelsHidden()
-                                Text(name).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+                                Text(name).font(.system(size: 11)).foregroundStyle(Color.settingsHint).fixedSize()
                             }
                         }
                     }
@@ -432,14 +471,14 @@ struct CLAppearanceSettings: View {
             Row("Wire dot size", hint: "Radius of the dots on wires, in grid units.") {
                 HStack {
                     Slider(value: $prefs.wireDotSize, in: 0.08...0.4).frame(width: 160)
-                    Text(String(format: "%.2f", prefs.wireDotSize)).monospacedDigit().foregroundStyle(.secondary)
+                    Text(String(format: "%.2f", prefs.wireDotSize)).monospacedDigit().foregroundStyle(Color.settingsHint)
                 }
             }
             Row("Gate size", hint: "How big the gates in the side panel are.") {
                 HStack {
                     Slider(value: Binding(get: { Double(prefs.gateSize) }, set: { prefs.gateSize = Int($0) }), in: 36...96, step: 1)
                         .frame(width: 160)
-                    Text("\(prefs.gateSize)").monospacedDigit().foregroundStyle(.secondary)
+                    Text("\(prefs.gateSize)").monospacedDigit().foregroundStyle(Color.settingsHint)
                 }
             }
             Row("Side panel", hint: "The names under the gates, and ⇧1…⇧0 beside the categories that jump to them.") {
@@ -573,7 +612,7 @@ struct CLToolbarSettings: View {
             }
             .padding(.top, 10)
             Text("Applies to every style. Hidden tools are still in the menus and keep their shortcuts.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .font(.system(size: 11)).foregroundStyle(Color.settingsHint)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         }
@@ -584,10 +623,10 @@ struct CLToolbarSettings: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(on ? Color.accentColor : Color.settingsHint)
                 Text(st.name).font(.system(size: 13, weight: .bold))
             }
-            Text(st.blurb).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(st.blurb).font(.system(size: 11)).foregroundStyle(Color.settingsHint)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 22)
             ToolbarPicture(style: st)
@@ -645,12 +684,13 @@ struct CLShortcutSettings: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 TextField("Search shortcuts", text: $search).textFieldStyle(.roundedBorder).frame(width: 220)
+                    .accessibilityLabel("Search shortcuts")
                 Spacer()
                 Button("Restore Defaults") { withAnimation { store.resetAll() }; note = "" }
                     .disabled(store.overrides.isEmpty)
             }
             Text(note.isEmpty ? "Click a shortcut, then press the new keys. Keys without ⌘ or ⌃ work while the canvas has the keyboard. Delete removes one." : note)
-                .font(.system(size: 11)).foregroundStyle(note.isEmpty ? Color.secondary : Color.orange)
+                .font(.system(size: 11)).foregroundStyle(note.isEmpty ? Color.settingsHint : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
@@ -683,6 +723,7 @@ struct CLShortcutSettings: View {
             if store.isCustom(a) {
                 Button { withAnimation { store.reset(a) } } label: { Image(systemName: "arrow.uturn.backward").font(.system(size: 10)) }
                     .buttonStyle(.borderless).help("Back to \(a.defaultCombo?.label ?? "none")")
+                    .accessibilityLabel("\(a.name): back to \(a.defaultCombo?.label ?? "none")")
             }
             Button { recording == a ? stop() : start(a) } label: {
                 Group {
@@ -691,7 +732,7 @@ struct CLShortcutSettings: View {
                     } else if let c = store.combo(a) {
                         HStack(spacing: 3) { ForEach(Array(c.caps.enumerated()), id: \.offset) { KeyCap(label: $0.element) } }
                     } else {
-                        Text("None").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        Text("None").font(.system(size: 11.5)).foregroundStyle(Color.settingsHint)
                     }
                 }
                 .frame(minWidth: 110, alignment: .trailing)
@@ -700,13 +741,17 @@ struct CLShortcutSettings: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // VoiceOver: the command, then its keys ("New circuit, ⌘N, button"), not the keys alone.
+            .accessibilityLabel(a.name)
+            .accessibilityValue(recording == a ? "Press the new keys" : store.combo(a)?.label ?? "None")
+            .accessibilityHint("Gives it new keys: press it, then the keys.")
         }
         .padding(.vertical, 2)
     }
 
     private func fixed(_ keys: [String], _ what: String) -> some View {
         HStack {
-            Text(what).font(.system(size: 12.5)).foregroundStyle(.secondary)
+            Text(what).font(.system(size: 12.5)).foregroundStyle(Color.settingsHint)
             Spacer()
             HStack(spacing: 3) { ForEach(keys, id: \.self) { KeyCap(label: $0) } }
         }

@@ -65,7 +65,7 @@ struct SyncSettingsView: View {
                         if let working = center.working { WorkingLabel(text: working) }
                     }
                     Text("Free. Up to 1,000 circuits. If none of your devices syncs for a year, the synced copy is removed (your devices keep theirs).")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .font(.system(size: 11)).foregroundStyle(Color.settingsHint)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: 420, alignment: .leading)
@@ -96,7 +96,7 @@ struct SyncSettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(center.devices) { d in
                         HStack(spacing: 8) {
-                            Text(deviceLine(d)).foregroundStyle(d.isThis ? .primary : .secondary).lineLimit(1)
+                            Text(deviceLine(d)).foregroundStyle(d.isThis ? Color.primary : Color.settingsHint).lineLimit(1)
                             if !d.isThis && d.rid != nil {
                                 Button("Remove") { center.removeDevice(d) }
                                     .buttonStyle(.link).font(.system(size: 11))
@@ -108,7 +108,7 @@ struct SyncSettingsView: View {
             }
             SyncRow("Sync code") {
                 HStack(spacing: 10) {
-                    Text(masked).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                    Text(masked).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.settingsHint)
                     Button("Show Code") { center.sheet = .code }
                 }
             }
@@ -159,6 +159,7 @@ struct SyncRow<Control: View>: View {
     let label: String
     let hint: String?
     @ViewBuilder let control: () -> Control
+    @Namespace private var pair
 
     init(_ label: String, hint: String? = nil, @ViewBuilder control: @escaping () -> Control) {
         self.label = label
@@ -167,19 +168,7 @@ struct SyncRow<Control: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label.isEmpty ? "" : label + ":")
-                .frame(width: 150, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 4) {
-                control()
-                if let hint {
-                    Text(hint).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: 360, alignment: .leading)
-                }
-            }
-            Spacer(minLength: 0)
-        }
+        SettingsRowLayout(label: label, hint: hint, pair: pair, control: control)
     }
 }
 
@@ -188,7 +177,7 @@ private struct WorkingLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.small)
-            Text(text).foregroundStyle(.secondary)
+            Text(text).foregroundStyle(Color.settingsHint)
         }
     }
 }

@@ -390,7 +390,7 @@ struct PrivacySettingsView: View {
                 Button("See What's Sent\u{2026}") { showSent = true }
             }
             Row("Last sent", hint: usage.kept > 0 ? "\(usage.kept) report\(usage.kept == 1 ? "" : "s") waiting to go (no connection last time)." : nil) {
-                Text(usage.lastSent.isEmpty ? (usage.on ? "Nothing yet" : "Not sending") : usage.lastSent).foregroundStyle(.secondary)
+                Text(usage.lastSent.isEmpty ? (usage.on ? "Nothing yet" : "Not sending") : usage.lastSent).foregroundStyle(Color.settingsHint)
             }
             Row("Your data", hint: deleteNote.isEmpty ? "Deletes every usage report sent from this Mac. (Crash reports are deleted by Sentry after its retention period.)" : deleteNote) {
                 Button("Delete What's Been Sent\u{2026}") { confirmDelete = true }

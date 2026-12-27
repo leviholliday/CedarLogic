@@ -727,7 +727,9 @@ jobs:
       # named and each result said as the arrows move (the keyboard staying
       # in the box), a gate's Colour row and Settings' Categories as lists
       # the keyboard works, Circuit > Colour's items named and ticked, the
-      # NAND only note a link -- and works out the new text's contrast.
+      # NAND only note a link, every control Tab reaches on every Settings
+      # page named (toggles as ticked check boxes, sliders with their number)
+      # -- and works out the new text's contrast.
       - name: Accessibility
         if: matrix.run
         shell: bash
@@ -739,7 +741,10 @@ jobs:
           for want in "Search Commands: its box is named" "the first result said" "Down: the next result said, the keyboard still in the box" \
                       "a gate's Colour row: a list Tab reaches" "Space applies it" "Circuit > Colour's items: named" \
                       "Settings' Categories: a list Tab reaches" "Down chooses the next, said" "Move Up moves it, said" \
-                      "the NAND only note reads as a link" "contrast: the NAND only note" "contrast: the command search" "contrast: Settings' Categories"; do
+                      "the NAND only note reads as a link" "contrast: the NAND only note" "contrast: the command search" "contrast: Settings' Categories" \
+                      "Settings > General: all" "Settings > Appearance: all" "Settings > Canvas: all" "Settings > Toolbar: all" \
+                      "Settings > Actions: all" "Settings > Shortcuts: all" "Settings > Sync: all" "Settings > Privacy: all" \
+                      "a toggle (Ask before quitting): a check box" "a dropdown by its row's label" "a slider by its row's label" "App colour: a list"; do
             grep -F "PASS a11y: " a11y-check.log | grep -F -- "$want" > /dev/null || { echo "::error::a11y check missing or failed: $want"; exit 1; }
           done
 

@@ -124,8 +124,10 @@ const int kAccentOrder[] = { 6, 0, 1, 2, 3, 4, 5 };   // the icon's green first,
 const float kSwatchW = 60;
 
 // `focused`: tabbed to, the chosen one's ring in the accent.
+const char* const kAccentNames[] = { "Blue", "Purple", "Pink", "Orange", "Green", "Graphite", "CedarLogic" };   // by accent
+
 void paintSwatches(ID2D1RenderTarget* rt, float, float h, bool focused) {
-	static const char* names[] = { "Blue", "Purple", "Pink", "Orange", "Green", "Graphite", "CedarLogic" };
+	const char* const* names = kAccentNames;
 	const FormLook look = formLook();
 	const D2D1_COLOR_F ring = focused ? chrome().accent() : withAlpha(look.ink, 0.8f);
 	for (int i = 0; i < 7; i++) {
@@ -1084,19 +1086,23 @@ void showPreferencesDialog(HWND parent) {
 		if (Form* open = openPagedForm()) open->refresh(lastRow);
 	});
 
-	// A colour or a style picked, by a click or the arrows.
-	auto pickAccent = [&f, swatches](int i) {
+	// A colour or a style picked, by a click or the arrows (and said: sayPickers, below).
+	std::function<void(Form&)> sayPickersLater;
+	const std::function<void(Form&)>* sayAll = &sayPickersLater;
+	auto pickAccent = [&f, swatches, sayAll](int i) {
 		if (i < 0 || i > 6) return;
 		prefs().accent = kAccentOrder[i];
 		apply();
 		f.retheme();
 		f.refresh(swatches);
+		if (sayAll) (*sayAll)(f);
 	};
-	auto pickStyle = [&f, styles](int i) {
+	auto pickStyle = [&f, styles, sayAll](int i) {
 		if (i < 0 || i > 2) return;
 		prefs().toolbarStyle = kStyles[i].id;
 		apply();
 		f.refresh(styles);
+		if (sayAll) (*sayAll)(f);
 	};
 	const std::function<void(int)> stepAccent = [&](int by) {
 		int at = 0;
@@ -1118,9 +1124,38 @@ void showPreferencesDialog(HWND parent) {
 		if (by == 0) { changeSignal(signalAt); return; }
 		signalAt = std::max(0, std::min(CL_SIGNAL_COUNT - 1, signalAt + by));
 		f.refresh(signals);
+		if (sayAll) (*sayAll)(f);
 	};
 
+	// The colours and the styles for a screen reader: lists, the chosen one their value.
+	auto sayPickers = [&, swatches, styles, signals](Form& form) {
+		int accentAt = 0, styleAt = 0;
+		for (int i = 0; i < 7; i++) if (kAccentOrder[i] == prefs().accent) accentAt = i;
+		for (int i = 0; i < 3; i++) if (kStyles[i].id == prefs().toolbarStyle) styleAt = i;
+		const struct { int field; std::string value; } said[] = {
+			{ swatches, strf("%s, %d of 7", kAccentNames[std::max(0, std::min(6, prefs().accent))], accentAt + 1) },
+			{ styles, strf("%s, %d of 3", kStyles[styleAt].name, styleAt + 1) },
+			{ signals, strf("%s, %d of %d", kSignalNames[std::max(0, std::min(CL_SIGNAL_COUNT - 1, signalAt))], signalAt + 1, CL_SIGNAL_COUNT) },
+		};
+		for (const auto& p : said) {
+			const HWND h = form.fields[(size_t)p.field].hwnd;
+			if (a11y::read(h).value == p.value) continue;
+			a11y::setValue(h, p.value);
+			a11y::changed(h);
+		}
+	};
+	sayPickersLater = sayPickers;
 	f.onInit = [&](Form& form) {
+		// (The Toolbar page's styles have no label beside them; the shortcut list neither.)
+		a11y::setName(form.fields[(size_t)styles].hwnd, "Toolbar style");
+		a11y::setName(list.hwnd(), "Shortcuts");
+		a11y::setDescription(list.hwnd(), "Up and Down choose a command; Enter gives it new keys.");
+		for (int field : { swatches, styles, signals }) {
+			a11y::setRole(form.fields[(size_t)field].hwnd, ROLE_SYSTEM_LIST);
+			a11y::setDescription(form.fields[(size_t)field].hwnd,
+			                     field == signals ? "Left and Right choose a signal; Space changes its colour." : "Left and Right choose one.");
+		}
+		sayPickers(form);
 		form.enable(gridStyle, prefs().showGrid);
 		showSignals(form);
 		actionsList.init(form);

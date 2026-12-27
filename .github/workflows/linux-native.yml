@@ -904,7 +904,8 @@ jobs:
       # worst case), with the app light and dark; on x86_64 also the Pi's PiXflat and PiXnoir in
       # its PibotoLt font, and Ubuntu's Yaru-dark. Each window fits the screen (with room for a
       # panel the desktop doesn't report), every page is the same width, its text reads at
-      # 4.5:1 or better, and the mouse wheel over a dropdown, number box, slider or switch
+      # 4.5:1 or better, every control on it has a name a screen reader says (ATK), and the
+      # mouse wheel over a dropdown, number box, slider or switch
       # scrolls the page instead of changing the setting. The whole screen is pictured each
       # time, into renders/settings (uploaded straight away, as its own artifact).
       - name: Settings check
@@ -936,6 +937,11 @@ jobs:
               echo "::error::Settings check failed: $tag"
             fi
             grep -E "^(FAIL|  )|settings-check:" "renders/settings/$tag.log" || true
+            # The screen reader names: checked on every page (not skipped).
+            for page in General Appearance Canvas Toolbar Actions Shortcuts Sync Privacy; do
+              grep -q "^PASS Settings > $page: all [0-9]* controls are named" "renders/settings/$tag.log" ||
+                { fails=$((fails + 1)); echo "::error::Settings check: $page's names not checked ($tag)"; }
+            done
             rm -rf "$home"
           }
           if [ "$(uname -m)" = x86_64 ]; then

@@ -880,6 +880,7 @@ struct Form {
 		gtk_box_pack_start(GTK_BOX(v), control, FALSE, FALSE, 0);
 		if (!hint.empty()) gtk_box_pack_start(GTK_BOX(v), hintLabel(hint), FALSE, FALSE, 0);
 		gtk_grid_attach(GTK_GRID(grid), v, 1, row, 1, 1);
+		settings::nameControls(control, l, label);
 		row++;
 	}
 };
