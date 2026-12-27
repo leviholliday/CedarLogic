@@ -114,6 +114,7 @@ public:
 	int selected = 0, hot = -1, top = 0;   // top: the first row in view
 	int chosen = 0;
 	bool done = false, gone = false;
+	bool leftFor = false;   // closed by another window taking the keyboard (not its own)
 
 	void run(CircuitWindow* w, const std::string& query) {
 		owner = w;
@@ -161,8 +162,12 @@ public:
 		SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
 		DestroyWindow(hwnd);
 		hwnd = edit = nullptr;
-		SetForegroundWindow(o);
-		if (Canvas* c = owner->currentCanvas()) c->focus();
+		// Back to its window -- unless another (another circuit's, another
+		// app's) was chosen, which keeps it.
+		if (!leftFor) {
+			SetForegroundWindow(o);
+			if (Canvas* c = owner->currentCanvas()) c->focus();
+		}
 		// As its menu item would: through the window's run(), counted there.
 		if (chosen) PostMessageW(o, WM_COMMAND, (WPARAM)chosen, 0);
 	}
@@ -357,7 +362,10 @@ public:
 		case WM_DPICHANGED: SendMessageW(edit, WM_SETFONT, (WPARAM)fieldFont(dpiOf(hwnd)), TRUE); place(); return true;
 		case WM_ACTIVATE:
 			// Another window (another app, or the circuit clicked): it goes, as a menu would.
-			if (LOWORD(wp) == WA_INACTIVE) done = true;
+			if (LOWORD(wp) == WA_INACTIVE) {
+				done = true;
+				if ((HWND)lp != owner->window()) leftFor = true;
+			}
 			return false;
 		case WM_SETFOCUS: SetFocus(edit); return true;
 		case WM_CLOSE: done = true; return true;
