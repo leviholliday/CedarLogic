@@ -363,9 +363,10 @@ public:
 		case WM_CLOSE: done = true; return true;
 		case WM_DESTROY:
 			// Not by run() (which lets go of it first): its window is going
-			// (that circuit closed), and the box with it.
-			if (!done) gone = true;
-			done = true;
+			// (that circuit closed), and the box with it -- even when the box
+			// was already done (gone to another window first), as the window
+			// may be deleted by now.
+			gone = done = true;
 			chosen = 0;
 			hwnd = nullptr;
 			return false;
