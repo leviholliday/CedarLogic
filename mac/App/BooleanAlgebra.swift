@@ -300,6 +300,10 @@ struct FormulaError: Error { let message: String }
 
 enum FormulaParser {
     static let maxVariables = 8
+    /// How deep brackets and NOTs may sit inside each other, and how many
+    /// levels a formula's tree may have: the core's limit (CedarCore.h,
+    /// Formula.cpp), with the same message past it.
+    static let maxNesting = Int(CL_FORMULA_MAX_NESTING)
 
     /// "F = A'B + C" on each line (or separated by ";"). A line without a
     /// name is called F (then G, H...). Variables are one letter, maybe with
@@ -417,9 +421,18 @@ enum FormulaParser {
 
     /// A recursive-descent reader: OR, then XOR, then AND (written or side
     /// by side), then NOT and the prime.
+    ///
+    /// Brackets and NOTs inside each other are held to maxNesting, and the
+    /// tree a formula makes to maxNesting levels, as in the core's reader:
+    /// each ( and each NOT in front is a call deeper, and each ' a level more
+    /// in the tree, which eval, renumber, the circuit builder and the tree's
+    /// own release all walk by recursion. A pasted "((((((..." or
+    /// "A''''''..." would otherwise overflow the stack and quit the app. No
+    /// formula a person writes comes near the limit.
     struct Parser {
         let text: [Character]
         var i = 0
+        var nesting = 0   // ( and NOT calls in progress
         var variables: [String]
         let fixed: Bool
 
@@ -432,7 +445,8 @@ enum FormulaParser {
         enum Token: Equatable { case name(String), zero, one, lparen, rparen, or, xor, and, not, prime, end }
 
         mutating func parseAll() throws -> BoolExpr {
-            let e = try parseOr()
+            var height = 0
+            let e = try parseOr(&height)
             let t = peek()
             if t != .end { throw FormulaError(message: t == .rparen ? "There's a ) without a (." : "Something's off near \"\(rest())\".") }
             return e
@@ -482,45 +496,96 @@ enum FormulaParser {
         private func peek() -> Token { scan().0 }
         private mutating func take() -> Token { let (t, e) = scan(); i = e; return t }
 
-        private mutating func parseOr() throws -> BoolExpr {
-            var parts = [try parseXor()]
-            while peek() == .or { _ = take(); parts.append(try parseXor()) }
-            return parts.count == 1 ? parts[0] : .or(parts)
+        private static var tooDeep: FormulaError {
+            FormulaError(message: "That formula has too many brackets or NOTs inside each other. Up to \(maxNesting) is fine.")
         }
 
-        private mutating func parseXor() throws -> BoolExpr {
-            var parts = [try parseAnd()]
-            while peek() == .xor { _ = take(); parts.append(try parseAnd()) }
-            return parts.count == 1 ? parts[0] : .xor(parts)
+        /// One level more of ( or NOT, checked against the limit.
+        private mutating func deeper() throws {
+            nesting += 1
+            if nesting > maxNesting { throw Self.tooDeep }
         }
 
-        private mutating func parseAnd() throws -> BoolExpr {
-            var parts = [try parseUnary()]
-            while true {
-                let t = peek()
-                if t == .and { _ = take(); parts.append(try parseUnary()); continue }
-                // Side by side: AB, A(B + C), (A + B)(C + D).
-                switch t {
-                case .name, .zero, .one, .lparen, .not: parts.append(try parseUnary())
-                default: return parts.count == 1 ? parts[0] : .and(parts)
-                }
+        /// `height` is set to the height of the tree read (a name is 1).
+        private mutating func parseOr(_ height: inout Int) throws -> BoolExpr {
+            var parts = [try parseXor(&height)]
+            while peek() == .or {
+                _ = take()
+                var h = 0
+                parts.append(try parseXor(&h))
+                height = max(height, h)
             }
+            if parts.count == 1 { return parts[0] }
+            height += 1
+            if height > maxNesting { throw Self.tooDeep }
+            return .or(parts)
         }
 
-        private mutating func parseUnary() throws -> BoolExpr {
-            if peek() == .not { _ = take(); return .not(try parseUnary()) }
-            var e = try parsePrimary()
-            while peek() == .prime { _ = take(); e = .not(e) }
+        private mutating func parseXor(_ height: inout Int) throws -> BoolExpr {
+            var parts = [try parseAnd(&height)]
+            while peek() == .xor {
+                _ = take()
+                var h = 0
+                parts.append(try parseAnd(&h))
+                height = max(height, h)
+            }
+            if parts.count == 1 { return parts[0] }
+            height += 1
+            if height > maxNesting { throw Self.tooDeep }
+            return .xor(parts)
+        }
+
+        private mutating func parseAnd(_ height: inout Int) throws -> BoolExpr {
+            var parts = [try parseUnary(&height)]
+            loop: while true {
+                let t = peek()
+                if t == .and { _ = take() } else {
+                    // Side by side: AB, A(B + C), (A + B)(C + D).
+                    switch t {
+                    case .name, .zero, .one, .lparen, .not: break
+                    default: break loop
+                    }
+                }
+                var h = 0
+                parts.append(try parseUnary(&h))
+                height = max(height, h)
+            }
+            if parts.count == 1 { return parts[0] }
+            height += 1
+            if height > maxNesting { throw Self.tooDeep }
+            return .and(parts)
+        }
+
+        private mutating func parseUnary(_ height: inout Int) throws -> BoolExpr {
+            if peek() == .not {
+                _ = take()
+                try deeper()
+                defer { nesting -= 1 }
+                let inner = try parseUnary(&height)
+                height += 1
+                if height > maxNesting { throw Self.tooDeep }
+                return .not(inner)
+            }
+            var e = try parsePrimary(&height)
+            while peek() == .prime {
+                _ = take()
+                height += 1
+                if height > maxNesting { throw Self.tooDeep }
+                e = .not(e)
+            }
             return e
         }
 
-        private mutating func parsePrimary() throws -> BoolExpr {
+        private mutating func parsePrimary(_ height: inout Int) throws -> BoolExpr {
             let t = take()
+            height = 1
             switch t {
             case .zero: return .constant(false)
             case .one: return .constant(true)
             case .lparen:
-                let e = try parseOr()
+                try deeper()
+                defer { nesting -= 1 }
+                let e = try parseOr(&height)
                 guard take() == .rparen else { throw FormulaError(message: "A ( isn't closed with a ).") }
                 return e
             case .name(let s):

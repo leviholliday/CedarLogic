@@ -248,15 +248,24 @@ final class Prefs: ObservableObject {
         // One set for both themes, before each had its own.
         if let one = d.string(forKey: "cl.wireColors"), !one.isEmpty,
            d.object(forKey: "cl.wireColorsLight") == nil, d.object(forKey: "cl.wireColorsDark") == nil {
-            let now = dark
-            func moved(_ forDark: Bool) -> String { String(cString: cl_signal_colors_migrated(one, forDark, now)) }
-            (wireColorsLight, wireColorsDark) = (moved(false), moved(true))
+            (wireColorsLight, wireColorsDark) = Prefs.wireColorsMoved(one, darkNow: dark)
             d.set(wireColorsLight, forKey: "cl.wireColorsLight")
             d.set(wireColorsDark, forKey: "cl.wireColorsDark")
         }
         applyWireDots()
     }
 
+
+    /// The light and dark sets a one-set preference (4.1.2) becomes
+    /// (cl_signal_colors_migrated). It can hand back the very string it was
+    /// given, so that's read while the C copy of it is still alive: a
+    /// temporary made for the call is gone once the call returns, and read
+    /// after it, the colours came out empty.
+    nonisolated static func wireColorsMoved(_ one: String, darkNow: Bool) -> (light: String, dark: String) {
+        one.withCString { p in
+            (String(cString: cl_signal_colors_migrated(p, false, darkNow)), String(cString: cl_signal_colors_migrated(p, true, darkNow)))
+        }
+    }
 
     /// 0.4: the Actions panel on for everyone, once, new installs and
     /// updated ones alike. Before, it was On screen, In the toolbar or Hidden

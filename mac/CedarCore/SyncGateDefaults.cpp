@@ -8,8 +8,9 @@
 
 #include <cstring>
 #include <string>
+#include "ApiGuard.h"
 
-extern "C" bool cl_sync_core_gate_default(void* ctx, const char* lib, bool gui, const char* name, char* out, size_t outLen) {
+extern "C" bool cl_sync_core_gate_default(void* ctx, const char* lib, bool gui, const char* name, char* out, size_t outLen) try {
 	(void)ctx;
 	if (!lib || !name || !out || outLen == 0) return false;
 	LibraryGate g;
@@ -19,4 +20,4 @@ extern "C" bool cl_sync_core_gate_default(void* ctx, const char* lib, bool gui, 
 	if (it == params.end() || it->second.size() + 1 > outLen) return false;
 	memcpy(out, it->second.c_str(), it->second.size() + 1);
 	return true;
-}
+} CL_API_CATCH

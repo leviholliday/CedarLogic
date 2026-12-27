@@ -54,6 +54,25 @@ enum RenderUI {
         }
     }
 
+    /// 4.1.2's one set of wire colours, moved to the theme that's on (prints
+    /// ok/FAIL lines; false if any fails).
+    private static func migrationChecks() -> Bool {
+        var fails = 0
+        func check(_ ok: Bool, _ what: String) {
+            print(ok ? "  ok   \(what)" : "  FAIL \(what)")
+            if !ok { fails += 1 }
+        }
+        for one in ["FF0000,,,,", ",,00AA44,,", "FF0000,111111,00AA44,0000FF,FF00FF"] {
+            let light = Prefs.wireColorsMoved(one, darkNow: false), dark = Prefs.wireColorsMoved(one, darkNow: true)
+            check(light == (one, "") && dark == ("", one), "\(one): kept for the theme that's on")
+        }
+        let old = Prefs.wireColorsMoved("D55C03,64626B,14A87E,B383C1,A407CC", darkNow: false)
+        check(old == (String(cString: cl_signal_colors_colorblind(false)), String(cString: cl_signal_colors_colorblind(true))),
+              "the old colour-blind set: each theme's own")
+        print(fails == 0 ? "wire colours check: all passed" : "wire colours check: \(fails) FAILED")
+        return fails == 0
+    }
+
     private static func canvas(_ doc: CoreDocument, sim: Bool, _ name: String, _ write: (NSBitmapImageRep, String) -> Void) {
         let prefs = Prefs.shared, w = 900.0, h = 560.0
         guard let b = doc.bounds(ofPage: 0), let ctx = CGContext(data: nil, width: Int(w * 2), height: Int(h * 2), bitsPerComponent: 8, bytesPerRow: 0,
@@ -208,8 +227,9 @@ enum RenderUI {
         // some picked in dark mode and the colour-blind-friendly sets, light and
         // dark; and what Copy Image copies.
         if let j = args.firstIndex(of: "--render-wire-colors"), j + 1 < args.count {
+            let moved = migrationChecks()
             wireColors(URL(fileURLWithPath: args[j + 1], isDirectory: true), j + 2 < args.count ? args[j + 2] : nil)
-            exit(0)
+            exit(moved ? 0 : 1)
         }
         guard let i = args.firstIndex(of: "--render-ui"), i + 1 < args.count else { return }
         let dir = URL(fileURLWithPath: args[i + 1], isDirectory: true)

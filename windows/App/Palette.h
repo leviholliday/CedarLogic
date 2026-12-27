@@ -72,6 +72,7 @@ private:
 	CategoryButton* picker = nullptr;
 	PartsNote* note = nullptr;    // NAND only (or NOR only) is on
 	int noteSpace = 0;            // pixels it takes at the top (with the gap under it)
+	std::string picked;           // the category last chosen, shown again once NAND only lists it
 	MiniMap* map = nullptr;
 	WindowSurface surface;
 	HBRUSH fieldBrush = nullptr;
