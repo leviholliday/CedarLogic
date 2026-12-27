@@ -28,6 +28,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace capture {
 
@@ -36,6 +37,8 @@ namespace capture {
 IWICBitmap* window(HWND h, std::string* why = nullptr);
 // The window with a popup over it (an open menu), for --menu's picture.
 IWICBitmap* windowAndPopup(HWND h, HWND popup);
+// The same with several (a menu and its open submenu), for --context-menu's.
+IWICBitmap* windowAndPopups(HWND h, const std::vector<HWND>& popups);
 bool savePng(IWICBitmapSource* bmp, const std::string& file);
 
 const double kMaxSeconds = 60;

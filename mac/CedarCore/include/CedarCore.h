@@ -280,6 +280,39 @@ int cl_edit_deselect_locked(CLDocument *doc, int page);
 // for a note saying why. Cleared by the next press.
 bool cl_edit_locked_held(const CLDocument *doc);
 
+// ---- Part colours -------------------------------------------------------------
+// A gate's own colour (its body and pin lines) or a label's (its text): part
+// of the circuit, saved as the part's (gparam "COLOR" "RRGGBB") -- six hex
+// digits, never a '#', which damages files in CedarLogic 2.3.8 -- in format
+// version 3 as ever. A part with no colour has no COLOR at all, so it saves
+// exactly as before; older versions keep a colour without drawing it.
+// Drawn as chosen on the light and dark canvas and in Simulation View (one
+// too close to the background is moved just far enough to be seen: black on
+// dark comes out grey); Black & White and printing draw parts black.
+// Selection still shows in the accent. Copy and paste carry it.
+
+// The part's colour as 0..1 RGB; false for none (Default).
+bool cl_gate_color(const CLDocument *doc, long gate, double *r, double *g, double *b);
+// The selected parts' colour: NONE when nothing's selected, DEFAULT when
+// none has one, OWN when all have the same (in r, g, b), else MIXED.
+enum { CL_COLOR_NONE = 0, CL_COLOR_DEFAULT = 1, CL_COLOR_OWN = 2, CL_COLOR_MIXED = 3 };
+int cl_edit_selection_color(const CLDocument *doc, int page, double *r, double *g, double *b);
+// The selected parts' ids, lowest first, up to `max` of them; how many there
+// are. (A colour picker left open can tell it's still the same parts.)
+int cl_edit_selected_gates(const CLDocument *doc, int page, long *out, int max);
+// Give the selected parts this colour (`own` false: back to Default), as one
+// undo step. Returns how many changed.
+int cl_edit_color_selection(CLDocument *doc, int page, bool own, double r, double g, double b);
+// "Apply to All": every part on the page of `gate`'s type (the same library
+// part: AND 2-input, not every AND), as one undo step. How many there are,
+// and how many changed.
+int cl_document_count_same_type(const CLDocument *doc, int page, long gate);
+int cl_edit_color_same_type(CLDocument *doc, int page, long gate, bool own, double r, double g, double b);
+// The ready-made colours the apps offer (each one clear on every canvas):
+// its name, and its colour in r, g, b.
+int cl_part_color_count(void);
+const char *cl_part_color(int index, double *r, double *g, double *b);
+
 // ---- Gate settings (the inspector) -----------------------------------------
 // The one selected gate on a page, or -1 when it isn't exactly one.
 long cl_edit_single_gate(const CLDocument *doc, int page);

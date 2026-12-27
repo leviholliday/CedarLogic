@@ -128,7 +128,7 @@ endif()
 # ---- The checks (no window needed) -------------------------------------------
 option(CL_BUILD_TOOLS "Build the headless check tools" ON)
 if(CL_BUILD_TOOLS)
-	foreach(t render_png sim_check edit_check save_check tt_check cl_check clock_check examples_check register_check mistakes_check signal_colors_check)
+	foreach(t render_png sim_check edit_check save_check tt_check cl_check clock_check examples_check register_check mistakes_check signal_colors_check part_colors_check)
 		if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tools/${t}.cpp")
 			add_executable(${t} Tools/${t}.cpp)
 		else()

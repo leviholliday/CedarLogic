@@ -285,6 +285,11 @@ public:
 	int selectedUnlocked() const;
 	bool lockMenuUnlocks() const { return selectedLocked() > 0 && selectedUnlocked() == 0; }
 	const char* unlockPartsTitle() const { return selectedLocked() > 1 ? "Unlock Parts" : "Unlock Part"; }
+	// Part colours (PartColors.h): the selected parts' own colour (`own`
+	// false: back to Default), and Apply to All -- every part of `gate`'s
+	// kind on the page gets its colour. Each one undo step.
+	void colorSelection(bool own, double r, double g, double b);
+	void colorAllOfType(long gate);
 	// After a move, delete or rotate: say why locked parts didn't go along.
 	void noteLockedHeld();
 

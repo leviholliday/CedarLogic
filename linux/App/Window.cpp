@@ -33,6 +33,7 @@
 #include "TabStrip.h"
 #include "Toolbar.h"
 #include "MenuBar.h"
+#include "PartColors.h"
 
 #include <cairo-pdf.h>
 #include <cairo-svg.h>
@@ -469,6 +470,7 @@ void CircuitWindow::addActions() {
 		g_action_map_add_action(G_ACTION_MAP(win), G_ACTION(a));
 		g_object_unref(a);
 	}
+	partcolors::addActions(this);
 }
 
 // ---- Tabs and split view ------------------------------------------------------------
@@ -1504,6 +1506,7 @@ void CircuitWindow::updateActions() {
 	setChecked(win, "show-drawing", drawingShown());
 	setChecked(win, "notes", notesShown());
 	setEnabled(win, "clear-drawing", pageHasInk() && !pageIsInkReadOnly());
+	partcolors::update(this);
 	// The menu bar is one model for every window: Edit's Lock in Place says
 	// Unlock Part(s) when every selected part is locked, for the window in front.
 	if (GMenuModel* bar = appMenubar())
@@ -2430,6 +2433,16 @@ void CircuitWindow::showContextMenu(int target, double wx, double wy, GdkEventBu
 		} else {
 			menuItem(menu, "_Lock in Place", "win.lock-in-place");
 			if (selectedLocked() > 0) menuItem(menu, unlockTitle.c_str(), "win.unlock-parts");
+		}
+		{
+			// Colour: the selected parts'; Apply to All from the one right-clicked.
+			GMenu* colors = g_menu_new();
+			partcolors::fillMenu(colors, partcolors::applyAllTitle(doc, currentPage(), cl_edit_single_gate(doc, currentPage())));
+			GtkWidget* item = gtk_menu_item_new_with_mnemonic("C_olour");
+			GtkWidget* sub = gtk_menu_new_from_model(G_MENU_MODEL(colors));
+			g_object_unref(colors);
+			gtk_menu_item_set_submenu(GTK_MENU_ITEM(item), sub);
+			gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
 		}
 		gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
 		if (!locked) menuItem(menu, "Cu_t", "win.cut");

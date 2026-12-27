@@ -164,6 +164,19 @@ FormLook formLook();
 bool askText(HWND parent, const std::string& title, const std::string& prompt, std::string& value);
 
 void showGateSettings(CircuitWindow* w, long gate);
+
+// A part's own colour (CedarCore.h's Part colours), shared by the gate
+// settings and the Colour menus: the ready-made colours, which one a colour
+// is, and Windows' colour dialog for any other.
+namespace partcolor {
+struct Rgb { double r = 0, g = 0, b = 0; };
+int count();                                // the ready-made ones offered (at most 16)
+std::string name(int index, Rgb* color);    // "Red", and its colour
+int presetOf(const Rgb& c);                 // which ready-made one it is, or -1
+// Windows' colour dialog, starting at `c` (the ready-made ones in its custom
+// row); false if it was cancelled.
+bool pick(HWND owner, Rgb& c);
+}  // namespace partcolor
 void showQuickAdd(CircuitWindow* w);
 void showTruthTable(CircuitWindow* w, int page, bool check = false);   // check: at its Check tab
 void setCheckForTesting(const std::string& formula);   // --check: what the Check tab opens with (not kept)

@@ -1,6 +1,7 @@
 // A gate's settings (double-click it): the same ones the wx app's
 // parameters dialog lists, each with a control that suits its type, in the
-// app's own look -- the gate's picture and name on top, a card of settings,
+// app's own look -- the gate's picture and name on top, a card of settings
+// (with its own colour, PartColors.swift),
 // then Rotate, Lock in Place and Delete (Unlock Part for a locked part), and
 // Done. A change applies as you make it (a number when it's valid) and can
 // be undone. Return is Done; Escape too.
@@ -31,18 +32,15 @@ struct GateSettingsSheet: View {
                 header(gate)
                 ScrollView {
                     VStack(spacing: 0) {
-                        if settings.isEmpty {
-                            Text("This part has no settings.")
-                                .font(.system(size: 12.5)).foregroundStyle(ink.opacity(0.55))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 14).padding(.vertical, 12)
-                        }
                         ForEach(Array(settings.enumerated()), id: \.element.id) { i, s in
                             if i > 0 { Rectangle().fill(line).frame(height: 1).padding(.leading, 14) }
                             SettingRow(setting: s, ink: ink, accent: accent, dark: dark, done: done) { value in
                                 controller.changeSetting(gate: gate, name: s.name, value: value)
                             }
                         }
+                        // Every part has this one: its own colour.
+                        if !settings.isEmpty { Rectangle().fill(line).frame(height: 1).padding(.leading, 14) }
+                        PartColorRow(controller: controller, ink: ink, accent: accent)
                     }
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(card))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(line))

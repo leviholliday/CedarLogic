@@ -102,7 +102,7 @@ protected:
 
 
 // Engine-neutral rendering seam (Workstream G); defined in gui/render/.
-namespace cl { namespace render { class Scene; struct RenderStyle; } }
+namespace cl { namespace render { class Scene; struct RenderStyle; struct Color; } }
 
 class guiGate : public klsCollisionObject {
 public:
@@ -180,6 +180,21 @@ public:
 		if (locked) gparams["LOCKED"] = "true";
 		else gparams.erase("LOCKED");
 	};
+
+	// Its own colour (a gate's body, a label's text): the GUI param COLOR, six
+	// hex digits with no '#' ("CC3300" -- a '#' upsets old XML readers). No
+	// colour, no param, so an uncoloured part saves exactly as before; older
+	// versions keep it without drawing it. Anything else in COLOR is ignored
+	// (and kept). Read with find, as isLocked.
+	bool ownColor( float& r, float& g, float& b ) const;
+	// Set it ("" or an invalid value takes it off). Returns whether it changed.
+	bool setOwnColor( const string& hex );
+	// "CC3300" from 0..1 components; "" when `hex` isn't six hex digits.
+	static string colorHex( double r, double g, double b );
+	static string normalizedColor( const string& hex );
+	// The colour this style draws its strokes and text in: its own colour,
+	// fitted to the canvas (RenderStyle::partColor), or the style's usual one.
+	cl::render::Color inkColor( const cl::render::RenderStyle& style, int kind ) const;
 
 	// Extra (name, value) params a gate type persists beyond its gparams/lparams
 	// -- the model-serialization counterpart of saveGateTypeSpecifics(). The base

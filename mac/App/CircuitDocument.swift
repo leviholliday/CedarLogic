@@ -148,6 +148,34 @@ final class CoreDocument: ObservableObject {
     @discardableResult
     func unlockAll(page: Int) -> Int { Int(cl_edit_unlock_all(handle, Int32(page))) }
     func isLocked(gate: Int) -> Bool { cl_gate_is_locked(handle, gate) }
+    // Part colours (CedarCore.h).
+    func selectionColor(page: Int) -> PartColor {
+        var r = 0.0, g = 0.0, b = 0.0
+        switch Int(cl_edit_selection_color(handle, Int32(page), &r, &g, &b)) {
+        case Int(CL_COLOR_DEFAULT): return .standard
+        case Int(CL_COLOR_OWN): return .own(NSColor(srgbRed: r, green: g, blue: b, alpha: 1))
+        case Int(CL_COLOR_MIXED): return .mixed
+        default: return .none
+        }
+    }
+    func selectedGateIDs(page: Int) -> [Int] {
+        var ids = [Int](repeating: 0, count: Int(cl_edit_selected_gates(handle, Int32(page), nil, 0)))
+        _ = cl_edit_selected_gates(handle, Int32(page), &ids, Int32(ids.count))
+        return ids
+    }
+    /// nil: back to Default. How many parts changed.
+    func colorSelection(page: Int, _ color: NSColor?) -> Int {
+        let c = color?.usingColorSpace(.sRGB)
+        return Int(cl_edit_color_selection(handle, Int32(page), c != nil,
+                                           Double(c?.redComponent ?? 0), Double(c?.greenComponent ?? 0), Double(c?.blueComponent ?? 0)))
+    }
+    func sameTypeCount(page: Int, gate: Int) -> Int { Int(cl_document_count_same_type(handle, Int32(page), gate)) }
+    /// Every part of the gate's type on the page gets its colour.
+    func colorSameType(page: Int, gate: Int) -> Int {
+        var r = 0.0, g = 0.0, b = 0.0
+        let own = cl_gate_color(handle, gate, &r, &g, &b)
+        return Int(cl_edit_color_same_type(handle, Int32(page), gate, own, r, g, b))
+    }
     /// The last drag, nudge, delete or rotate left locked parts where they were.
     var lockedHeld: Bool { cl_edit_locked_held(handle) }
     func nudge(page: Int, dx: CGFloat, dy: CGFloat) { cl_edit_nudge(handle, Int32(page), dx, dy) }
