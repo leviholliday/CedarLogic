@@ -615,7 +615,7 @@ final class TourModel: ObservableObject {
 
     static let steps: [Step] = [
         Step(title: "Add a switch",
-             body: { _, _ in "Switches are your inputs. Press \(name(.addGate)), type toggle and press Return; the switch follows your mouse, and a click drops it. (Or drag a Toggle Switch out of Input/Output in the panel on the left.)" },
+             body: { _, _ in "Switches are your inputs. Press \(name(.addGate)), type toggle and press Return; the switch follows your mouse, and a click drops it. (Or drag a Toggle Switch out of Input/Output in the panel on the \(Prefs.shared.paletteRight ? "right" : "left").)" },
              keys: { _, _ in keys(.addGate) }, check: { _, _, s in s.switches >= 1 }),
         Step(title: "Add a second switch",
              body: { _, _ in "An AND gate has two inputs, so it needs two switches. Put another one below the first: press \(name(.addGate)) again, or select the first and press \(name(.quickDuplicate)) to duplicate it." },
