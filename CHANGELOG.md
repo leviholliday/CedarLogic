@@ -8,11 +8,12 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 
 ### Added
 
-- **NAND only.** View > Side Panel > NAND Only leaves just the NAND gate (2, 3 or 4 inputs), switches, the clock, the pulse, lights, labels and My Parts in the side panel, its search and Add a Gate, so you build every other gate from NAND and save each as a part. NOR Only does the same with NOR. A note at the top of the panel says it's on, with Show All Parts to turn it off; Settings > Appearance > Parts has it too. It's yours alone: circuits aren't changed, and one with other gates opens and runs as usual. (Mac, Windows, Linux)
-- **Side panel options.** View > Side Panel sorts each category's gates by name or by number of inputs, moves the category you're looking at up or down the list (Reset Category Order puts them back; Shift+1 to Shift+0 follow the new order), and puts the panel on the right of the window. Right-click the panel for the same choices; Settings > Appearance has them too. They're yours alone and never saved in a circuit. (Mac, Windows, Linux)
-- **Windows and Linux: Search Commands.** Help > Search Commands… (Ctrl+Shift+P) finds any menu command as you type its name, like "tidy" or "truth table", with its menu and shortcut; Enter runs it, as the Mac's Help menu search does. (Windows, Linux)
-- **Help > Release Notes** opens this version's notes on the website, in your browser. Help's search (Search Commands on Windows and Linux) finds it too. (Mac, Windows, Linux)
-- **Wire colours.** Settings > Appearance has a colour for each signal (high, low, floating, unknown, conflict), a colour-blind-friendly set and Reset to Defaults. They're yours alone and never saved in a circuit. (Mac beta 4.1.2; Windows and Linux to follow)
+- **Your own wire colours**, for light and dark mode, with a colour-blind-friendly set. Settings > Appearance has a colour for each signal (high, low, floating, unknown, conflict) and Reset to Defaults. The colour-blind set uses Okabe & Ito's published colours. They're yours alone and never saved in a circuit. (Mac, Windows, Linux)
+- **Colours for gates and labels**, saved in the circuit. Pick one in a part's settings, its right-click menu or the Edit menu (Circuit menu on Windows); Apply to All colours every part of that type on the page. Older versions still open the circuit, without the colours. (Mac, Windows, Linux)
+- **NAND only and NOR only.** View > Side Panel > NAND Only leaves the NAND gate (2, 3 or 4 inputs), switches, the clock, the pulse, lights, labels and My Parts, so you build every other gate yourself. NOR Only does the same with NOR. A note at the top of the panel has Show All Parts, and Settings > Appearance > Parts has the choice too. Circuits aren't changed. (Mac, Windows, Linux)
+- **Windows and Linux: Search Commands.** Help > Search Commands… (Ctrl+Shift+P): type part of a name, like "tidy" or "truth table", and press Enter to run it, as the Mac's Help menu search does. (Windows, Linux)
+- **Side panel options.** View > Side Panel sorts gates by name or number of inputs, moves a category up or down (Reset Category Order puts them back; Shift+1 to Shift+0 follow the new order) and puts the panel on the right. Right-click the panel or use Settings > Appearance for the same choices. They're never saved in a circuit. (Mac, Windows, Linux)
+- **Help > Release Notes** opens this version's notes on the website, in your browser. Help's search finds it too. (Mac, Windows, Linux)
 
 ### Changed
 
@@ -20,8 +21,10 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 
 ### Fixed
 
-- Usage stats (when they're on) count a command run from the Keyboard Shortcuts list, as they count it from the menu or Search Commands. Only the command is recorded. (Windows)
+- Pictures from Copy Image and Export as Image keep their lines thick enough to see at 2x and above. (Mac, Windows, Linux)
+- A wire between two pins on the same spot stays on both when it's redrawn, by Straighten or on opening a damaged file. (Mac, Windows, Linux)
 - Show All Parts, on the side panel's NAND Only or NOR Only note, works from the keyboard: Tab to it from the panel's search box, then Enter or Space. (Windows)
+- Usage stats (when they're on) count a command run from the Keyboard Shortcuts list, as they count it from the menu or Search Commands. Only the command is recorded. (Windows)
 
 ## [4.1.1] - 2026-12-01
 
