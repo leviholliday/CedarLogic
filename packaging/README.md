@@ -258,9 +258,10 @@ there); drop "once listed" from this repo's README and the Releases README.
   `v0.4`, and the public notes for all three. Both by hand, as above.
 - Step 1: CI still publishes only from the `windows/native` and
   `linux/native` branch names, not from `main`.
-- Step 3's `publish-update.sh` comes from the wx days: its Windows/Linux CI
-  download is for the old workflows (so `--no-ci`), and its default notes
-  say "Help > Check for Updates", which isn't where it is on a Mac.
+- Step 3's `publish-update.sh` publishes only the Mac app now (`--native`
+  is required for beta and normal; `--no-ci` is accepted and ignored). The
+  old wx builds and their CI download were removed on 2026-12-27: their feed,
+  `appcast.xml`, never had an item.
 - The Scoop bucket and the winget package don't exist yet (by design).
 
 ### Rolling back
