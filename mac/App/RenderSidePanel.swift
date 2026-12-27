@@ -3,7 +3,8 @@
 // set of settings of its own (Prefs.store), so yours are never touched:
 // the panel on the left as it always was, on the right, Basic Gates sorted
 // by number of inputs and by name, the categories moved and reset,
-// Settings > Appearance, and NAND only (light and dark) and NOR only.
+// Settings > Appearance, NAND only (light and dark) and NOR only, and the
+// Guided Tour showing all parts while it runs.
 // Prints ok/FAIL lines; exits 1 if any check fails.
 
 import AppKit
@@ -154,6 +155,25 @@ enum RenderSidePanel {
         prefs.paletteParts = 2
         shoot("mac-nor-only-io-light", dark: false, right: true, sort: 0,
               category: library.first { $0.title == "Input and Output" } ?? basic)
+        // The Guided Tour adds an AND gate: all parts while it runs, then
+        // NOR only back (or what was picked during it), and said on its first card.
+        let tour = TourModel.shared
+        tour.showAllParts()
+        check(prefs.paletteParts == 0 && store.integer(forKey: "cl.paletteParts.tour") == 2, "Guided Tour: all parts while it runs")
+        check(GateLibrary.offered("AA_AND2", parts: prefs.paletteParts), "Guided Tour: the AND gate is offered")
+        let first = TourModel.steps[0].body(tour, CanvasController())
+        check(first.contains("all parts for the tour") && first.contains("NOR Only comes back"), "Guided Tour's first card says so: \(first)")
+        tour.stop()
+        check(prefs.paletteParts == 2 && store.object(forKey: "cl.paletteParts.tour") == nil, "Guided Tour ended: NOR only again")
+        tour.showAllParts()
+        prefs.paletteParts = 1
+        tour.stop()
+        check(prefs.paletteParts == 1, "Guided Tour: NAND only picked during it is kept")
+        prefs.paletteParts = 0
+        tour.showAllParts()
+        check(store.object(forKey: "cl.paletteParts.tour") == nil, "Guided Tour with all parts: nothing changed")
+        tour.stop()
+        check(prefs.paletteParts == 0, "and still all parts after it")
         prefs.paletteParts = 0
         check(store.integer(forKey: "cl.paletteParts") == 0, "Show All Parts: back to every part")
 

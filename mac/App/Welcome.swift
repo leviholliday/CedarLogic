@@ -600,6 +600,26 @@ final class TourModel: ObservableObject {
     private var doneAt: Date?
     private var lastCheck = Date.distantPast
     var sawLit = false, sawSimView = false, sawTruthTable = false
+    /// NAND Only or NOR Only, turned off for the tour (it adds an AND gate)
+    /// and back on when it ends. Saved too (`cl.paletteParts.tour`), so a
+    /// tour that ends with CedarLogic quitting gets it back at the next launch.
+    private(set) var partsBefore: Int?
+
+    func showAllParts() {
+        let prefs = Prefs.shared
+        guard partsBefore == nil, prefs.paletteParts != 0 else { return }
+        partsBefore = prefs.paletteParts
+        Prefs.store.set(prefs.paletteParts, forKey: "cl.paletteParts.tour")
+        prefs.paletteParts = 0
+    }
+
+    /// Unless another choice was made during the tour, which is kept.
+    func restoreParts() {
+        guard let before = partsBefore else { return }
+        partsBefore = nil
+        Prefs.store.removeObject(forKey: "cl.paletteParts.tour")
+        if Prefs.shared.paletteParts == 0 { Prefs.shared.paletteParts = before }
+    }
 
     struct Step {
         let title: String
@@ -615,7 +635,8 @@ final class TourModel: ObservableObject {
 
     static let steps: [Step] = [
         Step(title: "Add a switch",
-             body: { _, _ in "Switches are your inputs. Press \(name(.addGate)), type toggle and press Return; the switch follows your mouse, and a click drops it. (Or drag a Toggle Switch out of Input/Output in the panel on the \(Prefs.shared.paletteRight ? "right" : "left").)" },
+             body: { m, _ in "Switches are your inputs. Press \(name(.addGate)), type toggle and press Return; the switch follows your mouse, and a click drops it. (Or drag a Toggle Switch out of Input/Output in the panel on the \(Prefs.shared.paletteRight ? "right" : "left").)"
+                 + (m.partsBefore.map { " The panel shows all parts for the tour; \(SidePanelOptions.partsNames[$0]) comes back after." } ?? "") },
              keys: { _, _ in keys(.addGate) }, check: { _, _, s in s.switches >= 1 }),
         Step(title: "Add a second switch",
              body: { _, _ in "An AND gate has two inputs, so it needs two switches. Put another one below the first: press \(name(.addGate)) again, or select the first and press \(name(.quickDuplicate)) to duplicate it." },
@@ -663,6 +684,7 @@ final class TourModel: ObservableObject {
     /// On a new circuit of its own, in a new window (or in place of the one
     /// in front, as Settings > General says circuits open).
     func start() {
+        showAllParts()
         step = 0; done = false; doneAt = nil
         sawLit = false; sawSimView = false; sawTruthTable = false
         target = nil
@@ -687,6 +709,7 @@ final class TourModel: ObservableObject {
     }
 
     func stop() {
+        restoreParts()
         target?.onTick = nil
         target = nil
         waitingForCircuit = false

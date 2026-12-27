@@ -225,7 +225,13 @@ final class Prefs: ObservableObject {
         paletteSort = (0...2).contains(int("cl.paletteSort", 0)) ? int("cl.paletteSort", 0) : 0
         paletteCategoryOrder = d.string(forKey: "cl.paletteCategoryOrder") ?? ""
         paletteRight = bool("cl.paletteRight", false)
-        paletteParts = (0...2).contains(int("cl.paletteParts", 0)) ? int("cl.paletteParts", 0) : 0
+        var parts = (0...2).contains(int("cl.paletteParts", 0)) ? int("cl.paletteParts", 0) : 0
+        // NAND Only / NOR Only, off for a Guided Tour that CedarLogic quit during.
+        if let before = d.object(forKey: "cl.paletteParts.tour") as? Int {
+            d.removeObject(forKey: "cl.paletteParts.tour")
+            if parts == 0, (1...2).contains(before) { parts = before; d.set(before, forKey: "cl.paletteParts") }
+        }
+        paletteParts = parts
         showTitle = bool("cl.showTitle", true)
         showStepClock = bool("cl.showStepClock", true)
         openReplaces = bool("cl.openReplaces", true)
