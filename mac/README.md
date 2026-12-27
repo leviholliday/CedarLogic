@@ -26,7 +26,9 @@ Two interfaces (Settings > General):
 
 - **CedarLogic** (the default) -- the wx app's, rebuilt natively: its drawn
   toolbar in four styles, modern tabs (close with undo, reopen, reorder,
-  rename, split view), the palette and minimap, the status bar, Simulation
+  rename, split view), the palette and minimap (View > Side Panel sorts its
+  gates, reorders its categories and puts it on the right; Settings >
+  Appearance too), the status bar, Simulation
   View (marching signals and its control bar), quick add (A), the single
   keys (C/V/X/D/T/K/?, Shift+1-9), paste and new gates that follow the pointer,
   connect-nearby (C while dragging), Lock, focus mode, the RAM editor, Export
@@ -200,6 +202,10 @@ Checks, all without opening the app (`Tools/build-tools.sh` builds them):
   its circuit and its 60-a-second clock) goes when the window does, after
   Add a Gate, a split's second side, Simulation View (headless, PASS/FAIL,
   exit 1 on a failure)
+- `CedarLogic --render-side-panel <dir>` -- View > Side Panel's options, checked
+  and pictured (left, right, sorted, Settings > Appearance) in a full window
+  drawn off screen, on a set of settings of its own; exits 1 on a failure.
+  `palette_order_check <gatedefs>` checks the core's sorts and category order.
 - `session-check.sh [actions] [seeds...]` -- `CedarLogic --session-check`:
   a long session in a real circuit window that's never shown (default 2000
   actions, a quarter hour of a student's work, about 4 minutes per seed):

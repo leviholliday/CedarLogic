@@ -2,7 +2,9 @@
 // klsMiniMap): a category menu over tiles on the canvas's own colour, sized by
 // Settings > Appearance > Gate size, and the minimap under it. Drag a tile out
 // and the gate is on the canvas at once, following the pointer until you let
-// go; click one and it follows the pointer until you click.
+// go; click one and it follows the pointer until you click. View > Side
+// Panel (and a right-click on the panel) sorts the gates, reorders the
+// categories and puts the panel on the right (SidePanelOptions).
 
 import AppKit
 import SwiftUI
@@ -19,20 +21,23 @@ struct CLSidePanel: View {
     /// The picker's tag for My Parts, after the library's categories.
     static let myPartsTag = 1000
 
-    private var categories: [GateLibrary.Category] { GateLibrary.categories }
+    /// In the order you put them (View > Side Panel).
+    private var categories: [GateLibrary.Category] { GateLibrary.categories(order: prefs.paletteCategoryOrder) }
 
     var body: some View {
         let chrome = CLChrome(dark: prefs.dark)
         VStack(spacing: 0) {
             Picker("", selection: $categoryIndex) {
-                ForEach(categories) { c in
-                    Text(prefs.showCategoryKeys && c.index < 10 ? "\(c.title)    ⇧\((c.index + 1) % 10)" : c.title).tag(c.index)
+                // ⇧1...⇧0 go by place in the list.
+                ForEach(Array(categories.enumerated()), id: \.element.id) { at, c in
+                    Text(prefs.showCategoryKeys && at < 10 ? "\(c.title)    ⇧\((at + 1) % 10)" : c.title).tag(c.index)
                 }
                 Divider()
                 Text("My Parts").tag(Self.myPartsTag)
             }
             .labelsHidden()
             .padding(.horizontal, 8).padding(.vertical, 8)
+            .contextMenu { SidePanelOptions.items(prefs: prefs, category: categoryIndex) }
             if categoryIndex == Self.myPartsTag {
                 if myParts.parts.isEmpty {
                     VStack(spacing: 8) {
@@ -51,9 +56,11 @@ struct CLSidePanel: View {
                         .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.bottom, 8)
                 }
             } else {
-                PaletteGrid(gates: categories.indices.contains(categoryIndex) ? GateLibrary.gates(in: categories[categoryIndex]) : [],
-                            size: CGFloat(prefs.gateSize), dark: prefs.dark, names: prefs.showGateNames, canvas: canvas)
-                    .id(categoryIndex)
+                let library = GateLibrary.categories
+                PaletteGrid(gates: library.indices.contains(categoryIndex) ? GateLibrary.gates(in: library[categoryIndex], sort: prefs.paletteSort) : [],
+                            size: CGFloat(prefs.gateSize), dark: prefs.dark, names: prefs.showGateNames, canvas: canvas,
+                            panelMenu: true)
+                    .id("\(categoryIndex)|\(prefs.paletteSort)")
                     .transition(.opacity)
             }
             Rectangle().fill(chrome.sash).frame(height: 1)
@@ -64,10 +71,12 @@ struct CLSidePanel: View {
         }
         .background(chrome.canvas)
         .animation(.easeOut(duration: 0.15), value: categoryIndex)
+        .animation(.easeOut(duration: 0.15), value: prefs.paletteSort)
+        // Shift+1...9, 0: the category in that place in the list.
         .onReceive(NotificationCenter.default.publisher(for: .clPaletteCategory)) { n in
             guard let from = n.object as? CanvasController, from === canvas || from === canvas.partner, let i = n.userInfo?["index"] as? Int,
                   categories.indices.contains(i) else { return }
-            categoryIndex = i
+            categoryIndex = categories[i].index
         }
     }
 }
@@ -78,6 +87,10 @@ private struct PaletteGrid: View {
     let dark: Bool
     let names: Bool
     let canvas: CanvasController
+    /// Library gates: a right-click anywhere offers the panel's options.
+    var panelMenu = false
+    @ObservedObject private var prefs = Prefs.shared
+    @AppStorage("paletteCategory") private var categoryIndex = 0
 
     var body: some View {
         ScrollView {
@@ -88,6 +101,45 @@ private struct PaletteGrid: View {
             }
             .padding(.horizontal, 6).padding(.bottom, 8)
         }
+        .contextMenu {
+            if panelMenu { SidePanelOptions.items(prefs: prefs, category: categoryIndex) }
+        }
+    }
+}
+
+/// The side panel's options: how each category's gates are sorted, the
+/// categories' order, and which side of the window the panel is on. They're
+/// this Mac's (Prefs), never the circuit's. In View > Side Panel, Settings >
+/// Appearance, and a right-click on the panel.
+@MainActor
+enum SidePanelOptions {
+    static let sortNames = ["Sort by Default Order", "Sort by Name", "Sort by Number of Inputs"]
+
+    /// Move the category the panel shows (`category`, a library index) one
+    /// place up (-1) or down (+1); false if it can't go (My Parts, or an end).
+    @discardableResult
+    static func move(_ category: Int, by step: Int, apply: Bool = true) -> Bool {
+        guard category != CLSidePanel.myPartsTag,
+              let text = GateLibrary.moving(category, by: step, in: Prefs.shared.paletteCategoryOrder) else { return false }
+        if apply { Prefs.shared.paletteCategoryOrder = text }
+        return true
+    }
+
+    @ViewBuilder
+    static func items(prefs: Prefs, category: Int) -> some View {
+        ForEach(0..<3, id: \.self) { i in
+            Toggle(sortNames[i], isOn: Binding(get: { prefs.paletteSort == i }, set: { if $0 { prefs.paletteSort = i } }))
+        }
+        Divider()
+        Button("Move Category Up") { move(category, by: -1) }
+            .disabled(!move(category, by: -1, apply: false))
+        Button("Move Category Down") { move(category, by: 1) }
+            .disabled(!move(category, by: 1, apply: false))
+        Button("Reset Category Order") { prefs.paletteCategoryOrder = "" }
+            .disabled(prefs.paletteCategoryOrder.isEmpty)
+        Divider()
+        Toggle("Panel on the Left", isOn: Binding(get: { !prefs.paletteRight }, set: { if $0 { prefs.paletteRight = false } }))
+        Toggle("Panel on the Right", isOn: Binding(get: { prefs.paletteRight }, set: { if $0 { prefs.paletteRight = true } }))
     }
 }
 
@@ -162,6 +214,8 @@ struct CLGateTile: View {
             if let part = MyParts.shared.part(named: gate.name) {
                 Button("Rename\u{2026}") { MyParts.renameAsking(part) }
                 Button("Delete\u{2026}") { MyParts.deleteAsking(part) }
+            } else {
+                SidePanelOptions.items(prefs: prefs, category: UserDefaults.standard.integer(forKey: "paletteCategory"))
             }
         }
     }
@@ -179,12 +233,15 @@ struct CLGateTile: View {
 
     /// In a split, whichever side the pointer is over takes the gate.
     private var sides: [CanvasController] { [canvas, canvas.partner].compactMap { $0 } }
-    /// Over the palette: the side next to it.
+    /// Over the palette: the side next to it (the leftmost, or the
+    /// rightmost with the panel on the right).
     private var nearestSide: CanvasController {
-        sides.min { a, b in
-            (a.view.map { $0.convert($0.bounds, to: nil).minX } ?? .infinity) <
-            (b.view.map { $0.convert($0.bounds, to: nil).minX } ?? .infinity)
-        } ?? canvas
+        let right = prefs.paletteRight
+        func edge(_ c: CanvasController) -> CGFloat {
+            guard let r = c.view.map({ $0.convert($0.bounds, to: nil) }) else { return .infinity }
+            return right ? -r.maxX : r.minX
+        }
+        return sides.min { edge($0) < edge($1) } ?? canvas
     }
 
     private func drag(_ v: DragGesture.Value) {

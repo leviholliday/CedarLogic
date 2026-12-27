@@ -30,6 +30,7 @@ struct CedarLogicApp: App {
             RenderUI.runIfAsked()
             RenderActions.runIfAsked()
             RenderWindow.runIfAsked()
+            RenderSidePanel.runIfAsked()
             RenderPresenter.runIfAsked()
             RenderClassroom.runIfAsked()
             RenderIntro.runIfAsked()
@@ -637,6 +638,8 @@ struct ViewCommands: Commands {
     @AppStorage("cl.wireDots") private var wireDots = true
     @AppStorage("cl.lastDark") private var dark = false
     @AppStorage("cl.projector") private var projector = false
+    @AppStorage("paletteCategory") private var paletteCategory = 0
+    @ObservedObject private var prefs = Prefs.shared
     @ObservedObject private var keys = ShortcutStore.shared
 
     var body: some Commands {
@@ -661,6 +664,8 @@ struct ViewCommands: Commands {
             Button(canvas?.actionsRailShown == true ? "Hide Actions" : "Show Actions") { canvas?.perform(.toggleActions) }
                 .keyboardShortcut(keys.menu(.toggleActions))
                 .disabled(canvas == nil)
+            // The palette's sort, its categories' order and its side (CLSidePanel.swift).
+            Menu("Side Panel") { SidePanelOptions.items(prefs: prefs, category: paletteCategory) }
             Toggle("Display Gridlines", isOn: Binding(get: { showGrid }, set: { Prefs.shared.showGrid = $0 }))
             Toggle("Display Wire Connection Points", isOn: Binding(get: { wireDots }, set: { Prefs.shared.wireDotsAtBends = $0 }))
             Toggle("Dark Mode", isOn: Binding(get: { dark }, set: { Prefs.shared.dark = $0 }))

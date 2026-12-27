@@ -369,4 +369,39 @@ enum GateLibrary {
             return Gate(name: name, caption: String(cString: cl_library_gate_caption(name)))
         }
     }
+
+    /// A category's gates in the side panel's order (CL_PALETTE_SORT_).
+    static func gates(in category: Category, sort: Int) -> [Gate] {
+        let all = gates(in: category)
+        guard sort != 0 else { return all }
+        var order = [Int32](repeating: 0, count: all.count)
+        let n = Int(cl_library_gate_order(Int32(category.index), Int32(sort), &order, Int32(order.count)))
+        guard n == all.count else { return all }
+        return order.map { all[Int($0)] }
+    }
+
+    /// The categories in the order the side panel lists them: `saved` is
+    /// their titles one per line (Prefs.paletteCategoryOrder).
+    static func categories(order saved: String) -> [Category] {
+        let all = categories
+        guard !saved.isEmpty else { return all }
+        var order = [Int32](repeating: 0, count: all.count)
+        let n = Int(cl_library_category_order(saved, &order, Int32(order.count)))
+        guard n == all.count else { return all }
+        return order.map { all[Int($0)] }
+    }
+
+    /// `saved` with the category `index` moved one place up (-1) or down
+    /// (+1); "" again when that's the library's order.
+    static func moving(_ index: Int, by step: Int, in saved: String) -> String? {
+        var list = categories(order: saved)
+        guard let at = list.firstIndex(where: { $0.index == index }), list.indices.contains(at + step) else { return nil }
+        list.swapAt(at, at + step)
+        return orderText(list)
+    }
+
+    /// The text Prefs keeps for an order ("" for the library's own).
+    static func orderText(_ list: [Category]) -> String {
+        list.map(\.index) == categories.map(\.index) ? "" : list.map(\.title).joined(separator: "\n")
+    }
 }
