@@ -247,7 +247,9 @@ void colorRowChecks(CircuitWindow* w) {
 	const std::string first = cl_part_color(0, nullptr, nullptr, nullptr), fifth = cl_part_color(4, nullptr, nullptr, nullptr);
 	SetFocus(row);
 	key(row, VK_HOME);
-	check(startsWith(read(row).value, first + ", 1 of ") && startsWith(lastAnnouncement(), first + ", 1 of"),
+	// (", current" between when the AND gate found already has that colour.)
+	auto firstOne = [&first](const std::string& v) { return startsWith(v, first + ", 1 of ") || startsWith(v, first + ", current, 1 of "); };
+	check(firstOne(read(row).value) && firstOne(lastAnnouncement()),
 	      "  Home: the first colour, said and its value (" + read(row).value + ")");
 	for (int i = 0; i < 4; i++) key(row, VK_RIGHT);
 	check(startsWith(read(row).value, fifth + ", 5 of"), "  Right four times: " + read(row).value);
