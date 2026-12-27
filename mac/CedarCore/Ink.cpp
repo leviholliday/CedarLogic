@@ -16,6 +16,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -249,45 +250,45 @@ bool clInkDrawn(const CLDocument* doc, int inkMode) {
 
 extern "C" {
 
-bool cl_ink_shown(const CLDocument* doc) { return doc && !doc->circuit.inkHidden; }
+bool cl_ink_shown(const CLDocument* doc) try { return doc && !doc->circuit.inkHidden; } CL_API_CATCH
 
-void cl_ink_set_shown(CLDocument* doc, bool shown) {
+void cl_ink_set_shown(CLDocument* doc, bool shown) try {
 	if (doc == nullptr || doc->circuit.inkHidden == !shown) return;
 	doc->circuit.inkHidden = !shown;
 	doc->edited = true;
-}
+} CL_API_CATCH_VOID
 
-bool cl_ink_any(const CLDocument* doc) {
+bool cl_ink_any(const CLDocument* doc) try {
 	if (doc == nullptr) return false;
 	for (auto& p : doc->pages) if (!p->ink.empty()) return true;
 	return false;
-}
+} CL_API_CATCH
 
-int cl_ink_stroke_count(const CLDocument* doc, int page) {
+int cl_ink_stroke_count(const CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	return p ? (int)p->ink.strokes.size() : 0;
-}
+} CL_API_CATCH
 
-long cl_ink_point_count(const CLDocument* doc, int page) {
+long cl_ink_point_count(const CLDocument* doc, int page) try {
 	if (doc == nullptr) return 0;
 	if (page < 0) return (long)docPoints(doc);
 	GUICanvas* p = doc->page(page);
 	return p ? (long)pagePoints(p) : 0;
-}
+} CL_API_CATCH
 
-bool cl_ink_page_read_only(const CLDocument* doc, int page) {
+bool cl_ink_page_read_only(const CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	return p && p->ink.readOnly();
-}
+} CL_API_CATCH
 
-int cl_ink_can_draw(const CLDocument* doc, int page) {
+int cl_ink_can_draw(const CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr || p->ink.readOnly()) return CL_INK_READ_ONLY;
 	if (p->ink.strokes.size() >= cl::ink::kWritePageStrokes || roomFor(doc, p, 0) == 0) return CL_INK_FULL;
 	return CL_INK_OK;
-}
+} CL_API_CATCH
 
-bool cl_ink_bounds(const CLDocument* doc, int page, double* left, double* bottom, double* right, double* top) {
+bool cl_ink_bounds(const CLDocument* doc, int page, double* left, double* bottom, double* right, double* top) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr || p->ink.strokes.empty()) return false;
 	double l = 1e300, b = 1e300, r = -1e300, t = -1e300;
@@ -301,9 +302,9 @@ bool cl_ink_bounds(const CLDocument* doc, int page, double* left, double* bottom
 	}
 	*left = l; *bottom = b; *right = r; *top = t;
 	return true;
-}
+} CL_API_CATCH
 
-int cl_ink_begin(CLDocument* doc, int page, int tool, const char* color, double width, double unitsPerPoint) {
+int cl_ink_begin(CLDocument* doc, int page, int tool, const char* color, double width, double unitsPerPoint) try {
 	if (doc == nullptr) return CL_INK_READ_ONLY;
 	const int can = cl_ink_can_draw(doc, page);
 	if (can != CL_INK_OK) return can;
@@ -317,9 +318,9 @@ int cl_ink_begin(CLDocument* doc, int page, int tool, const char* color, double 
 	g.width = width > 0 ? width : 0.25;
 	g.unitsPerPoint = unitsPerPoint > 0 ? unitsPerPoint : 0.05;
 	return CL_INK_OK;
-}
+} CL_API_CATCH
 
-int cl_ink_add(CLDocument* doc, const CLInkPoint* points, int count) {
+int cl_ink_add(CLDocument* doc, const CLInkPoint* points, int count) try {
 	if (doc == nullptr || !doc->ink.active) return CL_INK_READ_ONLY;
 	InkGesture& g = doc->ink;
 	GUICanvas* p = doc->page(g.page);
@@ -357,9 +358,9 @@ int cl_ink_add(CLDocument* doc, const CLInkPoint* points, int count) {
 		}
 	}
 	return g.full ? CL_INK_FULL : CL_INK_OK;
-}
+} CL_API_CATCH
 
-int cl_ink_end(CLDocument* doc) {
+int cl_ink_end(CLDocument* doc) try {
 	if (doc == nullptr || !doc->ink.active) return 0;
 	InkGesture g = std::move(doc->ink);
 	doc->ink = InkGesture();
@@ -385,15 +386,15 @@ int cl_ink_end(CLDocument* doc) {
 	const int n = (int)out.size();
 	submitInk(doc, p, new cmdInkAdd(p, std::move(out)), false);
 	return n;
-}
+} CL_API_CATCH
 
-void cl_ink_cancel(CLDocument* doc) {
+void cl_ink_cancel(CLDocument* doc) try {
 	if (doc) doc->ink = InkGesture();
-}
+} CL_API_CATCH_VOID
 
-bool cl_ink_drawing(const CLDocument* doc) { return doc && doc->ink.active; }
+bool cl_ink_drawing(const CLDocument* doc) try { return doc && doc->ink.active; } CL_API_CATCH
 
-void cl_ink_erase_begin(CLDocument* doc, int page) {
+void cl_ink_erase_begin(CLDocument* doc, int page) try {
 	if (doc == nullptr) return;
 	doc->inkErase = InkErase();
 	GUICanvas* p = doc->page(page);
@@ -403,9 +404,9 @@ void cl_ink_erase_begin(CLDocument* doc, int page) {
 	doc->inkErase.page = page;
 	doc->inkErase.before = p->ink.strokes;
 	doc->inkErase.gone.assign(p->ink.strokes.size(), false);
-}
+} CL_API_CATCH_VOID
 
-int cl_ink_erase_to(CLDocument* doc, double x, double y, double radius) {
+int cl_ink_erase_to(CLDocument* doc, double x, double y, double radius) try {
 	if (doc == nullptr || !doc->inkErase.active) return 0;
 	InkErase& e = doc->inkErase;
 	GUICanvas* p = doc->page(e.page);
@@ -430,9 +431,9 @@ int cl_ink_erase_to(CLDocument* doc, double x, double y, double radius) {
 		p->ink.strokes.swap(left);
 	}
 	return count;
-}
+} CL_API_CATCH
 
-int cl_ink_erase_end(CLDocument* doc) {
+int cl_ink_erase_end(CLDocument* doc) try {
 	if (doc == nullptr || !doc->inkErase.active) return 0;
 	InkErase e = std::move(doc->inkErase);
 	doc->inkErase = InkErase();
@@ -443,20 +444,20 @@ int cl_ink_erase_end(CLDocument* doc) {
 	const int n = (int)erased.size();
 	submitInk(doc, p, new cmdInkErase(p, std::move(erased)), true);
 	return n;
-}
+} CL_API_CATCH
 
-int cl_ink_clear(CLDocument* doc, int page) {
+int cl_ink_clear(CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr || p->ink.readOnly() || p->ink.strokes.empty()) return 0;
 	settleTidyForInk(doc);
 	const int n = (int)p->ink.strokes.size();
 	submitInk(doc, p, new cmdInkClear(p), false);
 	return n;
-}
+} CL_API_CATCH
 
-int cl_ink_history_page(const CLDocument* doc) { return doc ? doc->inkHistoryPage : -1; }
+int cl_ink_history_page(const CLDocument* doc) try { return doc ? doc->inkHistoryPage : -1; } CL_API_CATCH
 
-void cl_ink_hover(CLDocument* doc, int page, double x, double y, int tool, const char* color, double width) {
+void cl_ink_hover(CLDocument* doc, int page, double x, double y, int tool, const char* color, double width) try {
 	if (doc == nullptr) return;
 	InkHover& h = doc->inkHover;
 	h.on = true;
@@ -466,21 +467,21 @@ void cl_ink_hover(CLDocument* doc, int page, double x, double y, int tool, const
 	h.tool = tool;
 	h.color = color && cl::ink::isToken(color) ? color : "ink";
 	h.width = width;
-}
+} CL_API_CATCH_VOID
 
-void cl_ink_hover_clear(CLDocument* doc) {
+void cl_ink_hover_clear(CLDocument* doc) try {
 	if (doc) doc->inkHover = InkHover();
-}
+} CL_API_CATCH_VOID
 
-int cl_ink_live_page(const CLDocument* doc) {
+int cl_ink_live_page(const CLDocument* doc) try {
 	if (doc == nullptr) return -1;
 	if (doc->ink.active) return doc->ink.page;
 	if (doc->inkHover.on) return doc->inkHover.page;
 	return -1;
-}
+} CL_API_CATCH
 
 void cl_ink_draw_live(CLDocument* doc, CLContext ctx, double backingScale,
-                      double originX, double originY, double unitsPerPoint, bool dark, bool projector) {
+                      double originX, double originY, double unitsPerPoint, bool dark, bool projector) try {
 	if (doc == nullptr || ctx == nullptr || unitsPerPoint <= 0) return;
 	cl::native::DevicePixels device(ctx, backingScale);
 	const float scale = (float)(backingScale / unitsPerPoint);
@@ -519,43 +520,43 @@ void cl_ink_draw_live(CLDocument* doc, CLContext ctx, double backingScale,
 			scene.fillCircle(at, std::max((float)h.width * scale, minPx) / scale / 2, c);
 		}
 	}
-}
+} CL_API_CATCH_VOID
 
-void cl_ink_color(const char* token, int tool, int look, double* r, double* g, double* b, double* a) {
+void cl_ink_color(const char* token, int tool, int look, double* r, double* g, double* b, double* a) try {
 	const Color c = inkColour(token ? token : "", tool == CL_INK_HIGHLIGHTER, std::max(0, std::min(3, look)));
 	if (r) *r = c.r;
 	if (g) *g = c.g;
 	if (b) *b = c.b;
 	if (a) *a = c.a;
-}
+} CL_API_CATCH_VOID
 
 // ---- Notes ----------------------------------------------------------------------------
 
-const char* cl_notes(const CLDocument* doc) {
+const char* cl_notes(const CLDocument* doc) try {
 	if (doc == nullptr) return "";
 	CLDocument* d = const_cast<CLDocument*>(doc);
 	d->notesScratch = doc->circuit.circuitNotes;
 	return d->notesScratch.c_str();
-}
+} CL_API_CATCH
 
-void cl_notes_set(CLDocument* doc, const char* utf8) {
+void cl_notes_set(CLDocument* doc, const char* utf8) try {
 	if (doc == nullptr) return;
 	const std::string n = cl::ink::normalizeNotes(utf8 ? utf8 : "", cl::ink::kWriteNotesChars);
 	if (n == doc->circuit.circuitNotes) return;
 	doc->circuit.circuitNotes = n;
 	doc->edited = true;
-}
+} CL_API_CATCH_VOID
 
-bool cl_document_has_content(const CLDocument* doc) {
+bool cl_document_has_content(const CLDocument* doc) try {
 	if (doc == nullptr) return false;
 	if (cl_ink_any(doc) || !doc->circuit.circuitNotes.empty()) return true;
 	for (int p = 0; p < cl_document_page_count(doc); p++) if (cl_document_gate_count(doc, p) > 0) return true;
 	return false;
-}
+} CL_API_CATCH
 
 // ---- Saving for others -------------------------------------------------------------------
 
-const char* cl_document_save_text_ex(CLDocument* doc, int flags) {
+const char* cl_document_save_text_ex(CLDocument* doc, int flags) try {
 	static std::string text;
 	text.clear();
 	if (doc == nullptr) return "";
@@ -564,6 +565,6 @@ const char* cl_document_save_text_ex(CLDocument* doc, int flags) {
 	CircuitParse writer(pages);
 	text = writer.textV3(pages, !(flags & CL_SAVE_NO_NOTES), !(flags & CL_SAVE_NO_INK));
 	return text.c_str();
-}
+} CL_API_CATCH
 
 }  // extern "C"

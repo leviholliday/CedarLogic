@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include "ApiGuard.h"
 
 using cl::render::Color;
 using cl::render::RenderStyle;
@@ -56,7 +57,7 @@ bool valid(int state) { return state >= 0 && state < CL_SIGNAL_COUNT; }
 
 extern "C" {
 
-void cl_set_signal_colors(bool dark, const char* spec) {
+void cl_set_signal_colors(bool dark, const char* spec) try {
 	const Spec in = parse(spec);
 	SignalColors& c = cl::render::signalColors(dark);
 	for (int i = 0; i < CL_SIGNAL_COUNT; i++) {
@@ -64,9 +65,9 @@ void cl_set_signal_colors(bool dark, const char* spec) {
 		c.own[i] = v >= 0;
 		c.color[i] = v < 0 ? Color() : Color((v >> 16 & 255) / 255.0f, (v >> 8 & 255) / 255.0f, (v & 255) / 255.0f);
 	}
-}
+} CL_API_CATCH_VOID
 
-void cl_signal_colors_with(const char* spec, bool dark, int state, double r, double g, double b, char* out, int outSize) {
+void cl_signal_colors_with(const char* spec, bool dark, int state, double r, double g, double b, char* out, int outSize) try {
 	Spec s = parse(spec);
 	if (valid(state)) {
 		const long v = packed(r, g, b);
@@ -84,7 +85,7 @@ void cl_signal_colors_with(const char* spec, bool dark, int state, double r, dou
 	}
 	if (!any) t.clear();
 	if (out && outSize > 0) std::snprintf(out, (size_t)outSize, "%s", t.c_str());
-}
+} CL_API_CATCH_VOID
 
 // The colour-blind-friendly sets are Okabe and Ito's palette, their exact
 // values: Masataka Okabe and Kei Ito, "Color Universal Design (CUD): How to
@@ -102,17 +103,17 @@ void cl_signal_colors_with(const char* spec, bool dark, int state, double r, dou
 //   for the reddish purple of a conflict with tritanopia.
 //   On both: Floating bluish green and Unknown blue, near their usual green
 //   and blue, and Conflict reddish purple, the one left that nothing passes for.
-const char* cl_signal_colors_colorblind(bool dark) {
+const char* cl_signal_colors_colorblind(bool dark) try {
 	return dark ? "F0E442,FFFFFF,009E73,0072B2,CC79A7" : "D55E00,000000,009E73,0072B2,CC79A7";
-}
+} CL_API_CATCH
 
-const char* cl_signal_colors_migrated(const char* oneSet, bool forDark, bool darkNow) {
+const char* cl_signal_colors_migrated(const char* oneSet, bool forDark, bool darkNow) try {
 	// 4.1.2 beta 1's colour-blind-friendly set, made for both canvases.
 	if (oneSet && std::strcmp(oneSet, "D55C03,64626B,14A87E,B383C1,A407CC") == 0) return cl_signal_colors_colorblind(forDark);
 	return oneSet && forDark == darkNow ? oneSet : "";
-}
+} CL_API_CATCH
 
-bool cl_signal_color(int state, bool dark, double* r, double* g, double* b) {
+bool cl_signal_color(int state, bool dark, double* r, double* g, double* b) try {
 	if (!valid(state)) return false;
 	const RenderStyle s = RenderStyle::screen(dark);
 	const Color c = s.signal((Signal)state);
@@ -120,9 +121,9 @@ bool cl_signal_color(int state, bool dark, double* r, double* g, double* b) {
 	if (g) *g = c.g;
 	if (b) *b = c.b;
 	return s.ownSignal((Signal)state) != nullptr;
-}
+} CL_API_CATCH
 
-const char* cl_color_name(double r, double g, double b) {
+const char* cl_color_name(double r, double g, double b) try {
 	const double hi = std::max({ r, g, b }), lo = std::min({ r, g, b }), c = hi - lo, light = (hi + lo) / 2;
 	if (light < 0.07) return "Black";
 	if (light > 0.96) return "White";
@@ -135,17 +136,17 @@ const char* cl_color_name(double r, double g, double b) {
 	if (h >= 240 && h < 300 && light > 0.6) return "Lavender";
 	return h < 15 ? "Red" : h < 42 ? "Orange" : h < 68 ? "Yellow" : h < 165 ? "Green" : h < 188 ? "Cyan" : h < 255 ? "Blue"
 	     : h < 300 ? "Purple" : h < 330 ? "Magenta" : "Red";
-}
+} CL_API_CATCH
 
-const char* cl_signal_color_name(int state, bool dark) {
+const char* cl_signal_color_name(int state, bool dark) try {
 	double r, g, b;
 	if (cl_signal_color(state, dark, &r, &g, &b)) return cl_color_name(r, g, b);
 	static const char* names[] = { "Red", "Silver", "Green", "Blue", "Cyan" };
 	if (state == CL_SIGNAL_LOW && !dark) return "Black";
 	return valid(state) ? names[state] : "";
-}
+} CL_API_CATCH
 
-bool cl_signal_tag_color(char value, bool dark, double* r, double* g, double* b, bool* darkText) {
+bool cl_signal_tag_color(char value, bool dark, double* r, double* g, double* b, bool* darkText) try {
 	const char* at = value ? std::strchr("10ZX!", value) : nullptr;   // in CL_SIGNAL_ order
 	double x = 0, y = 0, z = 0;
 	if (at == nullptr || !cl_signal_color((int)(at - std::strchr("10ZX!", '1')), dark, &x, &y, &z)) return false;
@@ -155,6 +156,6 @@ bool cl_signal_tag_color(char value, bool dark, double* r, double* g, double* b,
 	auto linear = [](double c) { return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
 	if (darkText) *darkText = 0.2126 * linear(x) + 0.7152 * linear(y) + 0.0722 * linear(z) > 0.3;
 	return true;
-}
+} CL_API_CATCH
 
 }  // extern "C"

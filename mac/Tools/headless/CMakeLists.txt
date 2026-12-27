@@ -123,6 +123,11 @@ add_test(NAME signal_colors_check COMMAND signal_colors_check ${GATEDEFS} ${ROOT
 add_test(NAME part_colors_check COMMAND part_colors_check ${GATEDEFS} ${ROOT}/res/samples/practice.cdl ${FIXTURES})
 add_test(NAME message_check COMMAND message_check ${ROOT}/docs/message.json)
 add_test(NAME notes_check COMMAND notes_check)
+# Every cl_* function stops C++ exceptions at its edge (mac/CedarCore/ApiGuard.h).
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+	add_test(NAME api_guard_check COMMAND ${Python3_EXECUTABLE} ${ROOT}/mac/Tools/api-guard.py ${ROOT})
+endif()
 add_test(NAME thread_check COMMAND thread_check ${GATEDEFS} ${ROOT}/tests/check-sequential/cases.json 1 4)
 # Short fuzz runs, so a regression the long runs found once stays found. The
 # workflow runs longer ones as a step of its own.

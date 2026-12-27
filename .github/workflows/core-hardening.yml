@@ -31,7 +31,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install toolchain
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build
+        # A third-party mirror (packages.microsoft.com) answering 403 once
+        # failed the whole run (2026-12-12); the packages come from Ubuntu's.
+        run: (sudo apt-get update || (sleep 10; sudo apt-get update) || echo 'apt-get update failed for a mirror; installing from the lists it got') && sudo apt-get install -y clang cmake ninja-build
 
       - name: logic/ and format/ unit tests
         run: |
@@ -105,7 +107,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install toolchain
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build
+        # A third-party mirror (packages.microsoft.com) answering 403 once
+        # failed the whole run (2026-12-12); the packages come from Ubuntu's.
+        run: (sudo apt-get update || (sleep 10; sudo apt-get update) || echo 'apt-get update failed for a mirror; installing from the lists it got') && sudo apt-get install -y clang cmake ninja-build
       - name: Build (NDEBUG, sanitizers on)
         run: |
           cmake -S mac/Tools/headless -B build/headless -G Ninja -DCL_SANITIZE=ON -DCL_NDEBUG=ON
@@ -125,7 +129,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install toolchain
         run: |
-          sudo apt-get update && sudo apt-get install -y clang cmake ninja-build libssl-dev zlib1g-dev libcurl4-openssl-dev
+          (sudo apt-get update || (sleep 10; sudo apt-get update) || echo 'apt-get update failed for a mirror; installing from the lists it got') && sudo apt-get install -y clang cmake ninja-build libssl-dev zlib1g-dev libcurl4-openssl-dev
           # ThreadSanitizer can't map its shadow memory with Ubuntu 24.04's
           # address randomisation at 32 bits ("unexpected memory mapping").
           sudo sysctl vm.mmap_rnd_bits=28

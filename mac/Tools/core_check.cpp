@@ -6,6 +6,9 @@
 #include "guiGate.h"
 #include "guiWire.h"
 #include "route/WireRoute.h"
+#include "Formula.h"
+#include "ApiGuard.h"
+#include <stdexcept>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +17,9 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <pthread.h>
+#endif
 
 static int fails = 0;
 #define CHECK(c, what) do { if (c) printf("  ok   %s\n", what); else { printf("  FAIL %s\n", what); fails++; } } while (0)
@@ -1348,6 +1354,137 @@ static void touchingPinsCases() {
 	}
 }
 
+// ---- Formulas a student types ---------------------------------------------------
+
+// Next tier of the 2026-11 review: the formula reader (Build from Formula, the
+// truth table's formula check) recursed once per ( or NOT with no limit, and
+// each ' made the tree a level deeper, which eval and the tree's destructor
+// then walk by recursion. Windows and Linux read the formula on every key
+// press, so pasting a long run of "(" or "'" overflowed the stack: the app quit.
+static std::string repeated(const std::string& s, int n) {
+	std::string out;
+	for (int i = 0; i < n; i++) out += s;
+	return out;
+}
+
+static bool formulaParses(const std::string& text, std::string* error = nullptr) {
+	formula::Parsed p;
+	std::string e;
+	const bool ok = formula::parse(text, p, e);
+	if (error) *error = e;
+	return ok;
+}
+
+static std::vector<int> formulaValues(const std::string& text) {
+	formula::Parsed p;
+	std::string e;
+	if (!formula::parse(text, p, e) || p.functions.empty()) return {};
+	return p.functions[0].values;
+}
+
+#ifndef _WIN32
+// The deepest formula allowed, read on a thread with a small stack (512 KB, a
+// secondary thread's size on macOS), so the limit is safe wherever it's read.
+static void* readDeepest(void* result) {
+	const int n = formula::kMaxNesting - 1;
+	*(bool*)result = formulaParses("F = " + repeated("(", n) + "A + B" + repeated(")", n))
+		&& formulaParses("F = " + repeated("~", n) + "A");
+	return nullptr;
+}
+#endif
+
+static void formulaCases() {
+	printf("formulas nested too deeply are refused, not a crash\n");
+	// Formulas a person writes read as before.
+	CHECK((formulaValues("F = A'B + AC") == std::vector<int>{ 0, 0, 1, 1, 0, 1, 0, 1 }), "F = A'B + AC reads as before");
+	CHECK((formulaValues("F = ((A + B)')'") == std::vector<int>{ 0, 1, 1, 1 }), "F = ((A + B)')' reads as before");
+	CHECK((formulaValues("F = NOT NOT A''") == std::vector<int>{ 0, 1 }), "F = NOT NOT A'' reads as before");
+	CHECK((formulaValues("S = A xor B xor Cin") == std::vector<int>{ 0, 1, 1, 0, 1, 0, 0, 1 }), "S = A xor B xor Cin reads as before");
+
+	// At the limit: still read.
+	const int n = formula::kMaxNesting - 1;
+	CHECK(formulaParses("F = " + repeated("(", n) + "A" + repeated(")", n)), "brackets just inside the limit are read");
+	CHECK(formulaParses("F = A" + repeated("'", n)), "primes just inside the limit are read");
+	CHECK(formulaValues("F = A" + repeated("'", n)) == formulaValues(n % 2 ? "F = A'" : "F = A"), "... and mean what they say");
+
+	// Far past it: a message, not a crash. (Each of these overflowed the stack.)
+	std::string error;
+	const char* deep = "too many brackets or NOTs";
+	CHECK(!formulaParses("F = " + repeated("(", 200000) + "A" + repeated(")", 200000), &error) && error.find(deep) != std::string::npos,
+	      "200,000 ( in a row: refused with a message");
+	CHECK(!formulaParses("F = " + repeated("(", 200000), &error) && error.find(deep) != std::string::npos,
+	      "200,000 ( and no closing ones: refused");
+	CHECK(!formulaParses("F = A" + repeated("'", 200000), &error) && error.find(deep) != std::string::npos,
+	      "200,000 ' after a name: refused");
+	CHECK(!formulaParses("F = " + repeated("~", 200000) + "A", &error) && error.find(deep) != std::string::npos,
+	      "200,000 NOTs in front: refused");
+	CHECK(!formulaParses("F = " + repeated("NOT ", 50000) + "A", &error) && error.find(deep) != std::string::npos,
+	      "50,000 NOT words: refused");
+	// Depth from both: brackets inside the limit, each with primes inside it.
+	CHECK(!formulaParses("F = " + repeated("(", 40) + "A" + repeated(")''", 40), &error) && error.find(deep) != std::string::npos,
+	      "((A)'')'' ... 40 deep, 81 levels of tree: refused");
+	CHECK(formulaParses("F = " + repeated("(", 20) + "A" + repeated(")''", 20)), "... 20 deep, 41 levels: read");
+	// Many lines, each fine: not counted together.
+	std::string lines;
+	for (int i = 0; i < 5; i++) lines += "F" + std::to_string(i) + " = " + repeated("(", 50) + "A + B" + repeated(")", 50) + "\n";
+	CHECK(formulaParses(lines), "five lines each 50 deep: read");
+	// Long but flat: no limit on length.
+	CHECK(formulaParses("F = A" + repeated(" + A", 20000)), "a flat formula of 20,000 terms: read");
+
+#ifndef _WIN32
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, 512 * 1024);
+	pthread_t thread;
+	bool deepest = false;
+	const bool started = pthread_create(&thread, &attr, readDeepest, &deepest) == 0;
+	if (started) pthread_join(thread, nullptr);
+	pthread_attr_destroy(&attr);
+	CHECK(started && deepest, "the deepest formula allowed reads on a 512 KB stack");
+#endif
+}
+
+// ---- No C++ exception reaches the app -------------------------------------------
+
+// Next tier of the 2026-11 review: no cl_* function caught exceptions (one
+// catch in Document.cpp), so any std::out_of_range, bad_alloc or the like
+// unwound into Swift, Win32 or GTK frames: undefined behaviour, in practice
+// the app quitting. Every one is now a function-try-block (ApiGuard.h);
+// api-guard.py (ctest api_guard_check) checks none is missing. These calls
+// stand in for an engine call that throws, one per kind of return value.
+struct GuardRect { double x, y; int n; };
+static bool throwNow = true;
+static int guardedInt() try { if (throwNow) throw std::out_of_range("test"); return 7; } CL_API_CATCH
+static bool guardedBool() try { if (throwNow) throw std::bad_alloc(); return true; } CL_API_CATCH
+static CLDocument* guardedPointer() try { if (throwNow) throw 42; return reinterpret_cast<CLDocument*>(8); } CL_API_CATCH
+static const char* guardedText() try { if (throwNow) throw std::runtime_error("test"); return "text"; } CL_API_CATCH
+static char* guardedOwnedText() try { if (throwNow) throw std::runtime_error("test"); static char t[] = "x"; return t; } CL_API_CATCH
+static double guardedDouble() try { if (throwNow) throw std::logic_error("test"); return 2.5; } CL_API_CATCH
+static GuardRect guardedStruct() try { if (throwNow) throw std::logic_error("test"); return { 1, 2, 3 }; } CL_API_CATCH
+static int voidRan = 0;
+static void guardedVoid() try { voidRan++; if (throwNow) throw std::logic_error("test"); voidRan++; } CL_API_CATCH_VOID
+
+static void apiGuardCases() {
+	printf("a C++ exception stops at the C API\n");
+	// Everything before this ran hostile files, pastes and edits through the
+	// real C API: none of it may have needed the guard.
+	CHECK(cl_api_errors_caught() == 0, "no real call in core_check stopped on an exception");
+	const long before = cl_api_errors_caught();
+	throwNow = true;
+	const GuardRect r = guardedStruct();
+	const char* text = guardedText();
+	CHECK(guardedInt() == 0 && !guardedBool() && guardedPointer() == nullptr && guardedOwnedText() == nullptr
+	      && guardedDouble() == 0.0 && r.x == 0 && r.y == 0 && r.n == 0 && text != nullptr && text[0] == 0,
+	      "a call that throws returns 0, false, NULL, an empty struct, or \"\" for text");
+	guardedVoid();
+	CHECK(voidRan == 1, "a void call that throws stops there, and returns");
+	CHECK(cl_api_errors_caught() == before + 8, "... and each is counted (cl_api_errors_caught)");
+	throwNow = false;
+	CHECK(guardedInt() == 7 && guardedBool() && std::strcmp(guardedText(), "text") == 0 && guardedDouble() == 2.5
+	      && guardedStruct().n == 3, "calls that don't throw return what they return");
+	CHECK(cl_api_errors_caught() == before + 8, "... and aren't counted");
+}
+
 int main(int argc, char** argv) {
 	if (argc < 2 || !cl_library_load(argv[1])) { fprintf(stderr, "usage: core_check gatedefs [fixtures-dir]\n"); return 2; }
 	if (argc > 2) fixtures = argv[2];
@@ -1369,6 +1506,8 @@ int main(int argc, char** argv) {
 	multiWireCases();
 	unknownGateCases();
 	touchingPinsCases();
+	formulaCases();
+	apiGuardCases();
 
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails ? 1 : 0;

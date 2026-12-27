@@ -92,7 +92,18 @@ std::string withoutSimState(const std::string& text) {
 }
 
 // One file, start to end. False when something is wrong that isn't a crash.
+bool tryFileOnce(const std::string& text, std::string& why);
+
+// Every step of a try, and no call into the engine stopped on a C++ exception
+// (ApiGuard.h catches them at the C API, so they would otherwise pass unseen).
 bool tryFile(const std::string& text, std::string& why) {
+	const long caught = cl_api_errors_caught();
+	if (!tryFileOnce(text, why)) return false;
+	if (cl_api_errors_caught() != caught) { why = "a call into the engine stopped on a C++ exception (see stderr)"; return false; }
+	return true;
+}
+
+bool tryFileOnce(const std::string& text, std::string& why) {
 	current = text;
 	char err[512] = "";
 	CLDocument* doc = cl_document_open_text(text.data(), (long)text.size(), err, sizeof err);

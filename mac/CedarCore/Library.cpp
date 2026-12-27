@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -83,53 +84,53 @@ int naturalCompare(const char* a, const char* b) {
 
 extern "C" {
 
-int cl_library_category_count(void) { return (int)gateLibrary().libraries.size(); }
+int cl_library_category_count(void) try { return (int)gateLibrary().libraries.size(); } CL_API_CATCH
 
-const char* cl_library_category(int index) {
+const char* cl_library_category(int index) try {
 	auto& libs = gateLibrary().libraries;
 	if (index < 0 || index >= (int)libs.size()) return "";
 	auto it = libs.begin();
 	std::advance(it, index);
 	return it->first.c_str();
-}
+} CL_API_CATCH
 
-int cl_library_gate_count(int index) {
+int cl_library_gate_count(int index) try {
 	const auto* c = category(index);
 	return c ? (int)c->size() : 0;
-}
+} CL_API_CATCH
 
-const char* cl_library_gate(int index, int gate) {
+const char* cl_library_gate(int index, int gate) try {
 	const auto* c = category(index);
 	if (c == nullptr || gate < 0 || gate >= (int)c->size()) return "";
 	auto it = c->begin();
 	std::advance(it, gate);
 	return it->first.c_str();
-}
+} CL_API_CATCH
 
-const char* cl_library_gate_caption(const char* name) {
+const char* cl_library_gate_caption(const char* name) try {
 	scratchText.clear();
 	if (name == nullptr) return "";
 	LibraryGate lg;
 	if (gateLibrary().libParser.getGate(name, lg)) scratchText = lg.caption.empty() ? lg.gateName : lg.caption;
 	return scratchText.c_str();
-}
+} CL_API_CATCH
 
-const char* cl_library_category_title(int index) {
+const char* cl_library_category_title(int index) try {
 	scratchText = categoryTitle(cl_library_category(index));
 	return scratchText.c_str();
-}
+} CL_API_CATCH
 
-int cl_library_gate_inputs(const char* name) {
+int cl_library_gate_inputs(const char* name) try {
 	if (name == nullptr) return 0;
 	LibraryGate lg;
 	return gateLibrary().libParser.getGate(name, lg) ? inputPins(lg) : 0;
-}
+} CL_API_CATCH
 
-int cl_library_compare_names(const char* a, const char* b) {
+int cl_library_compare_names(const char* a, const char* b) try {
 	return naturalCompare(a ? a : "", b ? b : "");
-}
+} CL_API_CATCH
 
-int cl_library_gate_order(int index, int sort, int* out, int capacity) {
+int cl_library_gate_order(int index, int sort, int* out, int capacity) try {
 	const auto* c = category(index);
 	if (c == nullptr) return 0;
 	struct Item { int index; std::string caption; int inputs; };
@@ -148,9 +149,9 @@ int cl_library_gate_order(int index, int sort, int* out, int capacity) {
 	const int n = (int)items.size();
 	for (int k = 0; k < n && out != nullptr && k < capacity; k++) out[k] = items[k].index;
 	return n;
-}
+} CL_API_CATCH
 
-int cl_library_category_order(const char* saved, int* out, int capacity) {
+int cl_library_category_order(const char* saved, int* out, int capacity) try {
 	const int n = cl_library_category_count();
 	std::vector<std::string> titles;
 	for (int c = 0; c < n; c++) titles.push_back(categoryTitle(cl_library_category(c)));
@@ -171,9 +172,9 @@ int cl_library_category_order(const char* saved, int* out, int capacity) {
 		if (!used[c]) order.push_back(c);
 	for (int k = 0; k < n && out != nullptr && k < capacity; k++) out[k] = order[k];
 	return n;
-}
+} CL_API_CATCH
 
-bool cl_library_gate_offered(const char* name, int parts) {
+bool cl_library_gate_offered(const char* name, int parts) try {
 	if (parts != CL_PALETTE_PARTS_NAND && parts != CL_PALETTE_PARTS_NOR) return true;
 	if (name == nullptr) return false;
 	// The one gate to build from, with 2, 3 or 4 inputs (the textbook's
@@ -188,9 +189,9 @@ bool cl_library_gate_offered(const char* name, int parts) {
 	for (const char* g : tools)
 		if (n == g) return true;
 	return false;
-}
+} CL_API_CATCH
 
-int cl_library_palette_gates(int index, int sort, int parts, int* out, int capacity) {
+int cl_library_palette_gates(int index, int sort, int parts, int* out, int capacity) try {
 	const int all = cl_library_gate_order(index, sort, nullptr, 0);
 	std::vector<int> order(all);
 	if (all > 0) cl_library_gate_order(index, sort, order.data(), all);
@@ -201,10 +202,10 @@ int cl_library_palette_gates(int index, int sort, int parts, int* out, int capac
 		n++;
 	}
 	return n;
-}
+} CL_API_CATCH
 
 void cl_library_draw_gate(const char* name, CLContext ctx, double width, double height,
-                          double backingScale, bool dark) {
+                          double backingScale, bool dark) try {
 	if (name == nullptr || ctx == nullptr || width <= 0 || height <= 0) return;
 	guiGate* g = sample(name);
 	if (g == nullptr) return;
@@ -224,6 +225,6 @@ void cl_library_draw_gate(const char* name, CLContext ctx, double width, double 
 	cl::native::PlatformScene scene(ctx);
 	scene.setViewport(t);
 	g->drawToScene(scene, cl::render::RenderStyle::thumbnail(dark));
-}
+} CL_API_CATCH_VOID
 
 }  // extern "C"

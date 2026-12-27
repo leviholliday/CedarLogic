@@ -13,6 +13,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -46,7 +47,7 @@ bool clSequentialType(const std::string& libraryGateName) { return sequentialTyp
 
 extern "C" {
 
-CLTruthTable* cl_truth_table(CLDocument* doc, int pageIndex, char* error, int errorLen) {
+CLTruthTable* cl_truth_table(CLDocument* doc, int pageIndex, char* error, int errorLen) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return nullptr;
 	auto* gates = page->getGateList();
@@ -151,33 +152,33 @@ CLTruthTable* cl_truth_table(CLDocument* doc, int pageIndex, char* error, int er
 	for (size_t i = 0; i < ins.size(); i++) setSwitch(ins[i], original[i].empty() ? "0" : original[i]);
 	doc->sim->settle();
 	return tt;
-}
+} CL_API_CATCH
 
-void cl_tt_free(CLTruthTable* tt) { delete tt; }
-int cl_tt_inputs(const CLTruthTable* tt) { return tt ? tt->inputs : 0; }
-int cl_tt_columns(const CLTruthTable* tt) { return tt ? (int)tt->names.size() : 0; }
-int cl_tt_rows(const CLTruthTable* tt) { return tt ? (int)tt->rows.size() : 0; }
-const char* cl_tt_name(const CLTruthTable* tt, int col) {
+void cl_tt_free(CLTruthTable* tt) try { delete tt; } CL_API_CATCH_VOID
+int cl_tt_inputs(const CLTruthTable* tt) try { return tt ? tt->inputs : 0; } CL_API_CATCH
+int cl_tt_columns(const CLTruthTable* tt) try { return tt ? (int)tt->names.size() : 0; } CL_API_CATCH
+int cl_tt_rows(const CLTruthTable* tt) try { return tt ? (int)tt->rows.size() : 0; } CL_API_CATCH
+const char* cl_tt_name(const CLTruthTable* tt, int col) try {
 	return (tt && col >= 0 && col < (int)tt->names.size()) ? tt->names[col].c_str() : "";
-}
-char cl_tt_cell(const CLTruthTable* tt, int row, int col) {
+} CL_API_CATCH
+char cl_tt_cell(const CLTruthTable* tt, int row, int col) try {
 	if (!tt || row < 0 || row >= (int)tt->rows.size() || col < 0 || col >= (int)tt->rows[row].size()) return ' ';
 	return tt->rows[row][col];
-}
-bool cl_tt_sequential(const CLTruthTable* tt) { return tt && tt->sequential; }
-int cl_tt_unsettled(const CLTruthTable* tt) { return tt ? tt->unsettled : 0; }
+} CL_API_CATCH
+bool cl_tt_sequential(const CLTruthTable* tt) try { return tt && tt->sequential; } CL_API_CATCH
+int cl_tt_unsettled(const CLTruthTable* tt) try { return tt ? tt->unsettled : 0; } CL_API_CATCH
 
-CLTruthTable* cl_tt_new(int inputs, bool sequential, int unsettled) {
+CLTruthTable* cl_tt_new(int inputs, bool sequential, int unsettled) try {
 	auto* tt = new CLTruthTable();
 	tt->inputs = std::max(0, inputs);
 	tt->sequential = sequential;
 	tt->unsettled = unsettled;
 	return tt;
-}
-void cl_tt_add_name(CLTruthTable* tt, const char* name) { if (tt) tt->names.push_back(name ? name : ""); }
-void cl_tt_add_row(CLTruthTable* tt, const char* cells) {
+} CL_API_CATCH
+void cl_tt_add_name(CLTruthTable* tt, const char* name) try { if (tt) tt->names.push_back(name ? name : ""); } CL_API_CATCH_VOID
+void cl_tt_add_row(CLTruthTable* tt, const char* cells) try {
 	if (!tt || !cells) return;
 	tt->rows.emplace_back(cells, cells + std::strlen(cells));
-}
+} CL_API_CATCH_VOID
 
 }  // extern "C"

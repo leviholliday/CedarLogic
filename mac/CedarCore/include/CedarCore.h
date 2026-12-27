@@ -869,6 +869,11 @@ char *cl_release_notes_link(const char *version);
 // first thing wrong in `why`. For tests and fuzzers (Consistency.cpp); the apps
 // need not call it.
 bool cl_document_check(const CLDocument *doc, char *why, int whyLen);
+// How many calls into this interface stopped on an internal error (a C++
+// exception) since launch. Such a call does nothing more and returns 0, false,
+// NULL or "" rather than letting the error reach the app (ApiGuard.h). For
+// tests; an app may report it.
+long cl_api_errors_caught(void);
 
 #ifdef __cplusplus
 }
