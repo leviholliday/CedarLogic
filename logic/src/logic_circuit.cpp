@@ -94,8 +94,17 @@ void Circuit::step(ID_SET< IDType > *changedWires)
 
 	stepOnlyGates();
 
+	// At most MAX_EVENTS_PER_STEP events a step, so a circuit that fights
+	// itself (a conflict feeding back on itself) can't freeze the app inside
+	// one call. What's left over stays queued: its time has come, so the next
+	// step takes it first. (It used to be thrown away, which left a wire wrong
+	// until its driver next changed: one switch driving 12,000 gates lit 10,000.)
 	int processedEvents = 0;
 	static const int MAX_EVENTS_PER_STEP = 10000;
+	// A circuit that makes more events every step than a step handles would
+	// queue without end; past this many, the overdue events are dropped as
+	// before (a valid circuit never gets near it).
+	static const size_t MAX_QUEUED_EVENTS = 200000;
 	Event myEvent;
 	if (!eventQueue.empty()) myEvent = eventQueue.top();
 	while (!eventQueue.empty() && (myEvent.eventTime <= systemTime)
@@ -136,9 +145,9 @@ void Circuit::step(ID_SET< IDType > *changedWires)
 		processedEvents++;
 	}
 
-	// If we hit the event limit, drain remaining events at this timestep
-	// to prevent unbounded accumulation across steps.
-	if (processedEvents >= MAX_EVENTS_PER_STEP) {
+	// Only if the overdue events have piled up past any real circuit's:
+	// drop them, so memory stays bounded.
+	if (processedEvents >= MAX_EVENTS_PER_STEP && eventQueue.size() > MAX_QUEUED_EVENTS) {
 		while (!eventQueue.empty()) {
 			Event staleEvent = eventQueue.top();
 			if (staleEvent.eventTime > systemTime) break;

@@ -10,6 +10,7 @@
 #include "logic_circuit.h"
 #include "logic_values.h"
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -1085,4 +1086,82 @@ TEST_CASE("no wire keeps a reference to a deleted gate") {
 	c.deleteGate(b);
 	c.deleteGate(drv);
 	stepN(c, 3);
+}
+
+// ---------------------------------------------------------------------------
+// More than 10,000 events in one time step (docs/CORE-HARDENING.md, bug 49).
+//
+// Circuit::step handles at most 10,000 events a step, so a freeze in a
+// circuit that fights itself can't hold the app. It used to throw the rest of
+// that step's events away, which left those wires wrong until their driver
+// next changed: one switch driving 12,000 gates lit only 10,000 of them. The
+// rest are now handled in the steps that follow.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("more than 10,000 events in one step are all handled, not dropped") {
+	Circuit c;
+	IDType drv = makeDriver(c, 0);
+	IDType in = c.newWire();
+	c.connectGateOutput(drv, "OUT_0", in);
+	const int n = 12000;
+	std::vector<IDType> outs;
+	for (int i = 0; i < n; i++) {
+		IDType g = c.newGate("AND");
+		c.setGateParameter(g, "INPUT_BITS", "2");
+		c.connectGateInput(g, "IN_0", in);
+		c.connectGateInput(g, "IN_1", in);
+		IDType w = c.newWire();
+		c.connectGateOutput(g, "OUT", w);
+		outs.push_back(w);
+	}
+	stepN(c, 10);
+	int zeros = 0;
+	for (IDType w : outs) zeros += c.getWireState(w) == ZERO;
+	CHECK(zeros == n);
+
+	c.setGateParameter(drv, "OUTPUT_NUM", "1");
+	stepN(c, 10);
+	int ones = 0;
+	for (IDType w : outs) ones += c.getWireState(w) == ONE;
+	CHECK(ones == n);
+
+	c.setGateParameter(drv, "OUTPUT_NUM", "0");
+	stepN(c, 10);
+	zeros = 0;
+	for (IDType w : outs) zeros += c.getWireState(w) == ZERO;
+	CHECK(zeros == n);
+}
+
+TEST_CASE("a circuit making more events than a step handles settles once it stops") {
+	// 11,000 NAND gates, each fed by its own output and a shared enable: once
+	// enabled, every one flips every step, more events than a step handles, so
+	// a backlog builds. When the enable goes low the backlog drains and every
+	// output settles to 1. (Past MAX_QUEUED_EVENTS the overdue events would be
+	// dropped, as before, to bound memory; too slow to reach in a unit test.)
+	Circuit c;
+	IDType en = makeDriver(c, 0);
+	IDType enWire = c.newWire();
+	c.connectGateOutput(en, "OUT_0", enWire);
+	const int n = 11000;
+	std::vector<IDType> outs;
+	for (int i = 0; i < n; i++) {
+		IDType g = c.newGate("AND");
+		c.setGateParameter(g, "INPUT_BITS", "2");
+		c.setGateParameter(g, "DEFAULT_DELAY", "1");
+		IDType w = c.newWire();
+		c.connectGateInput(g, "IN_0", enWire);
+		c.connectGateInput(g, "IN_1", w);
+		c.connectGateOutput(g, "OUT", w);
+		c.setGateOutputParameter(g, "OUT", "INVERTED", "TRUE");
+		outs.push_back(w);
+	}
+	stepN(c, 10);
+	c.setGateParameter(en, "OUTPUT_NUM", "1");
+	stepN(c, 12);
+	c.setGateParameter(en, "OUTPUT_NUM", "0");
+	// Settling: the backlog drains at 10,000 events a step.
+	stepN(c, 20);
+	int ones = 0;
+	for (IDType w : outs) ones += c.getWireState(w) == ONE;
+	CHECK(ones == n);
 }
