@@ -33,7 +33,12 @@ enum PartColor: Equatable {
         return [c.redComponent, c.greenComponent, c.blueComponent].reduce(0) { $0 << 8 | Int(($1 * 255).rounded()) }
     }
 
-    static func swatch(_ c: NSColor) -> NSImage { CLAppearanceSettings.swatchImage(Color(nsColor: c)) }
+    /// A colour's dot for a menu item; `name` is what VoiceOver calls it.
+    static func swatch(_ c: NSColor, name: String? = nil) -> NSImage {
+        let img = CLAppearanceSettings.swatchImage(Color(nsColor: c))
+        img.accessibilityDescription = name
+        return img
+    }
 
     /// "Apply to All AND 2-input Parts".
     static func applyTitle(_ caption: String) -> String { "Apply to All \(caption) Parts" }
@@ -53,7 +58,7 @@ enum PartColor: Equatable {
         }
         item("Default", on: now == .standard) { controller.colorSelection(nil) }
         for (i, p) in presets.enumerated() {
-            item(p.name, on: now.preset == i, image: swatch(p.color)) { controller.colorSelection(p.color) }
+            item(p.name, on: now.preset == i, image: swatch(p.color, name: p.name)) { controller.colorSelection(p.color) }
         }
         item("Custom\u{2026}", on: now.isCustom) { PartColorPanel.shared.open(for: controller) }
         if let same = controller.sameTypeParts {
@@ -117,7 +122,8 @@ struct PartColorRow: View {
             HStack {
                 Text("Colour").font(.system(size: 13)).foregroundStyle(ink)
                 Spacer()
-                Text(name(now)).font(.system(size: 11.5)).foregroundStyle(ink.opacity(0.55))
+                // 0.65: at least 4.5:1 on the settings card, light and dark (WCAG AA).
+                Text(name(now)).font(.system(size: 11.5)).foregroundStyle(ink.opacity(0.65))
             }
             HStack(spacing: 0) {
                 dot("Default", on: now == .standard) { controller.colorSelection(nil) } label: {
@@ -136,6 +142,9 @@ struct PartColorRow: View {
                     }
                 }
             }
+            // VoiceOver: "Colour, group", each dot a button by its colour's name.
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Colour")
             if let same = controller.sameTypeParts {
                 Button { controller.colorSameType() } label: {
                     Text("Apply to all \(same.count) \(same.caption) parts")
