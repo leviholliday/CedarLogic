@@ -202,38 +202,30 @@
     (wire
       (ids "4")
       (seg "0" h
-        (pts 2 -6 2.5 -6)
+        (pts 2 -6 10 -6)
         (connect "7" "OUT_0")
-        (cross 2.5 "5"))
+        (cross 10 "5"))
       (seg "1" h
-        (pts 2.5 -3 9.5 -3)
-        (cross 2.5 "5")
-        (cross 9.5 "7"))
+        (pts 9 7.5 10 7.5)
+        (cross 9 "4")
+        (cross 10 "5"))
       (seg "2" h
-        (pts 9 7.5 9.5 7.5)
-        (cross 9 "6")
-        (cross 9.5 "7"))
+        (pts 9 10.5 10 10.5)
+        (cross 9 "4")
+        (cross 10 "6"))
       (seg "3" h
-        (pts 9 10.5 9.5 10.5)
-        (cross 9 "6")
-        (cross 9.5 "8"))
-      (seg "4" h
-        (pts 9.5 15 11 15)
+        (pts 10 15 11 15)
         (connect "9" "IN_0")
-        (cross 9.5 "8"))
-      (seg "5" v
-        (pts 2.5 -6 2.5 -3)
-        (cross -6 "0")
-        (cross -3 "1"))
-      (seg "6" v
+        (cross 10 "6"))
+      (seg "4" v
         (pts 9 7.5 9 10.5)
-        (cross 7.5 "2")
-        (cross 10.5 "3"))
-      (seg "7" v
-        (pts 9.5 -3 9.5 7.5)
-        (cross -3 "1")
-        (cross 7.5 "2"))
-      (seg "8" v
-        (pts 9.5 10.5 9.5 15)
-        (cross 10.5 "3")
-        (cross 15 "4")))))
+        (cross 7.5 "1")
+        (cross 10.5 "2"))
+      (seg "5" v
+        (pts 10 -6 10 7.5)
+        (cross -6 "0")
+        (cross 7.5 "1"))
+      (seg "6" v
+        (pts 10 10.5 10 15)
+        (cross 10.5 "2")
+        (cross 15 "3")))))
