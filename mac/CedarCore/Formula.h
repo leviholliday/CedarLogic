@@ -90,6 +90,8 @@ struct Parsed {
 };
 
 const int kMaxVariables = 8;
+// How deep brackets and NOTs may sit inside each other (see Parser in Formula.cpp).
+const int kMaxNesting = 64;
 
 // "F = A'B + C" on each line (or separated by ";"). False with a reason the
 // student can act on.

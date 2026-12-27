@@ -722,6 +722,27 @@ jobs:
             grep -F "PASS " command-search-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
           done
 
+      # Accessibility of the drawn parts (windows/App/A11y.h): --a11y-check reads
+      # what a screen reader gets through MSAA -- the command search's box
+      # named and each result said as the arrows move (the keyboard staying
+      # in the box), a gate's Colour row and Settings' Categories as lists
+      # the keyboard works, Circuit > Colour's items named and ticked, the
+      # NAND only note a link -- and works out the new text's contrast.
+      - name: Accessibility
+        if: matrix.run
+        shell: bash
+        run: |
+          A=package/CedarLogic/CedarLogic.exe
+          timeout 120 "$A" --a11y-check res/samples/practice.cdl | tee a11y-check.log
+          test "${PIPESTATUS[0]}" -eq 0
+          grep -q "a11y check: all passed" a11y-check.log
+          for want in "Search Commands: its box is named" "the first result said" "Down: the next result said, the keyboard still in the box" \
+                      "a gate's Colour row: a list Tab reaches" "Space applies it" "Circuit > Colour's items: named" \
+                      "Settings' Categories: a list Tab reaches" "Down chooses the next, said" "Move Up moves it, said" \
+                      "the NAND only note reads as a link" "contrast: the NAND only note" "contrast: the command search" "contrast: Settings' Categories"; do
+            grep -F "PASS a11y: " a11y-check.log | grep -F -- "$want" > /dev/null || { echo "::error::a11y check missing or failed: $want"; exit 1; }
+          done
+
       # View > Side Panel (windows/App/Palette.h's sidepanel): pictures into
       # renders/side-panel -- the panel on the right, Basic Gates sorted by
       # number of inputs and by name, the right-click menu, Settings >

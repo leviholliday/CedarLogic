@@ -1684,9 +1684,10 @@ gboolean CircuitWindow::keyCb(GtkWidget* widget, GdkEventKey* e, gpointer self) 
 		if (Canvas* c = w->paneCanvas(pane))
 			if (guarded("a key", [&] { return c->connectKeyWhileMoving(e); })) return TRUE;
 	// Text boxes get their keys before the menus' shortcuts, so Ctrl+C in
-	// the palette's search copies text rather than gates.
+	// the palette's search copies text rather than gates. So do drawn controls that
+	// take Enter themselves ("cl-keys-first": the side panel's Show All Parts).
 	GtkWidget* focus = gtk_window_get_focus(GTK_WINDOW(widget));
-	if (focus && (GTK_IS_EDITABLE(focus) || GTK_IS_TEXT_VIEW(focus))) {
+	if (focus && (GTK_IS_EDITABLE(focus) || GTK_IS_TEXT_VIEW(focus) || g_object_get_data(G_OBJECT(focus), "cl-keys-first"))) {
 		if (gtk_window_propagate_key_event(GTK_WINDOW(widget), e)) return TRUE;
 	}
 	// Ctrl+Tab and Ctrl+Shift+Tab go through the tabs (GTK would move the

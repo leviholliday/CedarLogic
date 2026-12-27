@@ -28,6 +28,7 @@
 #endif
 #include <string>
 #include <vector>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -116,7 +117,7 @@ bool isManualClock(guiGate* gate) {
 
 extern "C" {
 
-bool cl_library_load(const char* xmlPath) {
+bool cl_library_load(const char* xmlPath) try {
 	// The wx app's defaults for what the drawing reads from its settings
 	// (MainApp::loadSettings); the app changes them with cl_set_wire_dots.
 	static bool defaults = false;
@@ -131,17 +132,17 @@ bool cl_library_load(const char* xmlPath) {
 	LibraryParse lib(xml);
 	gateLibrary().libParser = lib;
 	return !gateLibrary().libraries.empty();
-}
+} CL_API_CATCH
 
-CLDocument* cl_document_open(const char* path, char* error, int errorLen) {
+CLDocument* cl_document_open(const char* path, char* error, int errorLen) try {
 	std::string text;
 	if (!readFile(path, text)) { setError(error, errorLen, "The file couldn't be read."); return nullptr; }
 	return cl_document_open_text(text.data(), (long)text.size(), error, errorLen);
-}
+} CL_API_CATCH
 
-CLDocument* cl_document_open_text(const char* data, long length, char* error, int errorLen) {
+CLDocument* cl_document_open_text(const char* data, long length, char* error, int errorLen) try {
 	return clOpenText(data, length, error, errorLen, settleOnOpen);
-}
+} CL_API_CATCH
 
 CLDocument* clOpenText(const char* data, long length, char* error, int errorLen, bool settle) {
 	if (data == nullptr || length < 0) { setError(error, errorLen, "The file is empty."); return nullptr; }
@@ -181,22 +182,22 @@ CLDocument* clOpenText(const char* data, long length, char* error, int errorLen,
 	return doc.release();
 }
 
-void cl_document_close(CLDocument* doc) { delete doc; }
+void cl_document_close(CLDocument* doc) try { delete doc; } CL_API_CATCH_VOID
 
 extern "C++" std::atomic<int>& clLiveDocuments() {
 	static std::atomic<int> n{ 0 };
 	return n;
 }
 
-int cl_document_live_count(void) { return clLiveDocuments().load(); }
+int cl_document_live_count(void) try { return clLiveDocuments().load(); } CL_API_CATCH
 
-void cl_set_settle_on_open(bool settle) { settleOnOpen = settle; }
+void cl_set_settle_on_open(bool settle) try { settleOnOpen = settle; } CL_API_CATCH_VOID
 
-CLDocument* cl_document_new(void) {
+CLDocument* cl_document_new(void) try {
 	CLDocument* doc = new CLDocument();
 	doc->pages.emplace_back(new GUICanvas(&doc->circuit));
 	return doc;
-}
+} CL_API_CATCH
 
 extern "C++" std::string clSaveText(CLDocument* doc) {
 	std::vector<GUICanvas*> pages;
@@ -205,16 +206,16 @@ extern "C++" std::string clSaveText(CLDocument* doc) {
 	return writer.textV3(pages);
 }
 
-const char* cl_document_save_text(CLDocument* doc) {
+const char* cl_document_save_text(CLDocument* doc) try {
 	static std::string text;
 	text.clear();
 	if (doc == nullptr) return "";
 	text = clSaveText(doc);
 	doc->edited = false;
 	return text.c_str();
-}
+} CL_API_CATCH
 
-int cl_document_export_legacy(CLDocument* doc, const char* path, int format, char* error, int errorLen) {
+int cl_document_export_legacy(CLDocument* doc, const char* path, int format, char* error, int errorLen) try {
 	if (doc == nullptr || path == nullptr) return -1;
 	std::vector<GUICanvas*> pages;
 	for (auto& p : doc->pages) pages.push_back(p.get());
@@ -235,25 +236,25 @@ int cl_document_export_legacy(CLDocument* doc, const char* path, int format, cha
 	setError(error, errorLen, why);
 	// The v1.x writer still writes the file when all it has is a warning.
 	return warning ? 1 : -1;
-}
+} CL_API_CATCH
 
-int cl_document_add_page(CLDocument* doc) {
+int cl_document_add_page(CLDocument* doc) try {
 	if (doc == nullptr) return -1;
 	const int group = clNewPageLinkGroup(doc);
 	doc->pages.emplace_back(new GUICanvas(&doc->circuit));
 	doc->pages.back()->linkGroup = group;
 	doc->edited = true;
 	return (int)doc->pages.size() - 1;
-}
+} CL_API_CATCH
 
-void cl_document_rename_page(CLDocument* doc, int page, const char* name) {
+void cl_document_rename_page(CLDocument* doc, int page, const char* name) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr || name == nullptr) return;
 	p->name = name;
 	doc->edited = true;
-}
+} CL_API_CATCH_VOID
 
-void cl_document_delete_page(CLDocument* doc, int page) {
+void cl_document_delete_page(CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr || doc->pages.size() < 2) return;
 	clEndGesture(doc, true);
@@ -270,17 +271,17 @@ void cl_document_delete_page(CLDocument* doc, int page) {
 	doc->circuit.GetCommandProcessor()->ClearCommands();
 	doc->pages.erase(doc->pages.begin() + page);
 	doc->edited = true;
-}
+} CL_API_CATCH_VOID
 
-int cl_document_page_count(const CLDocument* doc) { return doc ? (int)doc->pages.size() : 0; }
+int cl_document_page_count(const CLDocument* doc) try { return doc ? (int)doc->pages.size() : 0; } CL_API_CATCH
 
-const char* cl_document_page_name(const CLDocument* doc, int page) {
+const char* cl_document_page_name(const CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	return p ? p->name.c_str() : "";
-}
+} CL_API_CATCH
 
 bool cl_document_page_bounds(const CLDocument* doc, int page,
-                             double* left, double* bottom, double* right, double* top) {
+                             double* left, double* bottom, double* right, double* top) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr) return false;
 	klsBBox box;
@@ -296,7 +297,7 @@ bool cl_document_page_bounds(const CLDocument* doc, int page,
 	*left = box.getLeft(); *right = box.getRight();
 	*bottom = box.getBottom(); *top = box.getTop();
 	return true;
-}
+} CL_API_CATCH
 
 void clDrawPage(CLDocument* doc, int page, CLContext ctx,
                double backingScale, double originX, double originY,
@@ -354,16 +355,16 @@ void clDrawPageLayer(CLDocument* doc, int page, CLContext ctx,
 
 void cl_document_draw(CLDocument* doc, int page, CLContext ctx,
                       double backingScale, double originX, double originY,
-                      double unitsPerPoint, bool dark) {
+                      double unitsPerPoint, bool dark) try {
 	clDrawPage(doc, page, ctx, backingScale, originX, originY, unitsPerPoint,
 	           cl::render::RenderStyle::screen(dark), CL_INK_FOLLOW, dark ? kInkLookDark : kInkLookLight);
-}
+} CL_API_CATCH_VOID
 
 bool cl_document_draw_fitted(CLDocument* doc, int page, CLContext ctx,
                              double width, double height, double margin,
-                             double backingScale, int style) {
+                             double backingScale, int style) try {
 	return cl_document_draw_fitted_ink(doc, page, ctx, width, height, margin, backingScale, style, false);
-}
+} CL_API_CATCH
 
 static bool drawFitted(CLDocument* doc, int page, CLContext ctx, double width, double height, double margin,
                        double backingScale, int style, bool ink, bool picture) {
@@ -394,17 +395,17 @@ static bool drawFitted(CLDocument* doc, int page, CLContext ctx, double width, d
 
 bool cl_document_draw_fitted_ink(CLDocument* doc, int page, CLContext ctx,
                                  double width, double height, double margin,
-                                 double backingScale, int style, bool ink) {
+                                 double backingScale, int style, bool ink) try {
 	return drawFitted(doc, page, ctx, width, height, margin, backingScale, style, ink, false);
-}
+} CL_API_CATCH
 
 bool cl_document_draw_fitted_picture(CLDocument* doc, int page, CLContext ctx,
                                      double width, double height, double margin,
-                                     double backingScale, int style, bool ink) {
+                                     double backingScale, int style, bool ink) try {
 	return drawFitted(doc, page, ctx, width, height, margin, backingScale, style, ink, true);
-}
+} CL_API_CATCH
 
-int cl_document_tick(CLDocument* doc, double elapsedMs) {
+int cl_document_tick(CLDocument* doc, double elapsedMs) try {
 	if (doc == nullptr || !doc->running) return 0;
 	doc->carryMs += std::max(0.0, elapsedMs);
 	int steps = (int)(doc->carryMs / doc->stepMs);
@@ -419,27 +420,27 @@ int cl_document_tick(CLDocument* doc, double elapsedMs) {
 	if (doc->sim->changesInLastRun() > 0) flags |= CL_TICK_SHOWN;
 	if (doc->sim->takePauseRequest()) { doc->running = false; flags |= CL_TICK_PAUSED; }
 	return flags;
-}
+} CL_API_CATCH
 
-void cl_document_set_running(CLDocument* doc, bool running) {
+void cl_document_set_running(CLDocument* doc, bool running) try {
 	if (doc == nullptr) return;
 	doc->running = running;
 	doc->carryMs = 0;
-}
+} CL_API_CATCH_VOID
 
-bool cl_document_is_running(const CLDocument* doc) { return doc && doc->running; }
+bool cl_document_is_running(const CLDocument* doc) try { return doc && doc->running; } CL_API_CATCH
 
-void cl_document_step(CLDocument* doc) {
+void cl_document_step(CLDocument* doc) try {
 	if (doc == nullptr) return;
 	doc->sim->step(1);
 	doc->sim->takePauseRequest();
-}
+} CL_API_CATCH_VOID
 
-int cl_document_manual_clock_count(const CLDocument* doc, int page) {
+int cl_document_manual_clock_count(const CLDocument* doc, int page) try {
 	return (int)manualClocks(doc, page).size();
-}
+} CL_API_CATCH
 
-bool cl_document_clock_step(CLDocument* doc, int page) {
+bool cl_document_clock_step(CLDocument* doc, int page) try {
 	const std::vector<unsigned long> clocks = manualClocks(doc, page);
 	if (clocks.empty()) return false;
 	// The level goes straight to the engine: it isn't a setting, and isn't saved.
@@ -451,15 +452,15 @@ bool cl_document_clock_step(CLDocument* doc, int page) {
 	}
 	doc->sim->takePauseRequest();
 	return true;
-}
+} CL_API_CATCH
 
-void cl_document_set_step_ms(CLDocument* doc, int ms) {
+void cl_document_set_step_ms(CLDocument* doc, int ms) try {
 	if (doc) doc->stepMs = std::min(500, std::max(1, ms));
-}
+} CL_API_CATCH_VOID
 
-int cl_document_step_ms(const CLDocument* doc) { return doc ? doc->stepMs : 25; }
+int cl_document_step_ms(const CLDocument* doc) try { return doc ? doc->stepMs : 25; } CL_API_CATCH
 
-bool cl_document_click(CLDocument* doc, int page, double x, double y) {
+bool cl_document_click(CLDocument* doc, int page, double x, double y) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr) return false;
 	for (auto& g : *p->getGateList()) {
@@ -478,17 +479,17 @@ bool cl_document_click(CLDocument* doc, int page, double x, double y) {
 		if (isManualClock(gate)) return cl_document_clock_step(doc, page);
 	}
 	return false;
-}
+} CL_API_CATCH
 
-int cl_document_notice_count(const CLDocument* doc) { return doc ? (int)doc->notices.size() : 0; }
+int cl_document_notice_count(const CLDocument* doc) try { return doc ? (int)doc->notices.size() : 0; } CL_API_CATCH
 
-const char* cl_document_notice(const CLDocument* doc, int index) {
+const char* cl_document_notice(const CLDocument* doc, int index) try {
 	if (!doc || index < 0 || index >= (int)doc->notices.size()) return "";
 	return doc->notices[index].c_str();
-}
+} CL_API_CATCH
 
-bool cl_document_notice_is_warning(const CLDocument* doc, int index) {
+bool cl_document_notice_is_warning(const CLDocument* doc, int index) try {
 	return doc && index >= 0 && index < (int)doc->noticeWarnings.size() && doc->noticeWarnings[index];
-}
+} CL_API_CATCH
 
 }  // extern "C"

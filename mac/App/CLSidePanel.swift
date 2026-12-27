@@ -37,7 +37,8 @@ struct CLSidePanel: View {
         let chrome = CLChrome(dark: prefs.dark)
         VStack(spacing: 0) {
             if prefs.paletteParts != 0 { PartsNote(parts: prefs.paletteParts, dark: prefs.dark) }
-            Picker("", selection: Binding(get: { shownIndex }, set: { categoryIndex = $0 })) {
+            // The title is VoiceOver's name for it (the label's hidden).
+            Picker("Category", selection: Binding(get: { shownIndex }, set: { categoryIndex = $0 })) {
                 // ⇧1...⇧0 go by place in the list.
                 ForEach(Array(categories.enumerated()), id: \.element.id) { at, c in
                     Text(prefs.showCategoryKeys && at < 10 ? "\(c.title)    ⇧\((at + 1) % 10)" : c.title).tag(c.index)
@@ -121,28 +122,44 @@ private struct PaletteGrid: View {
 
 /// Over the panel while NAND only (or NOR only) is on: what it means, and a
 /// way back to every part.
-private struct PartsNote: View {
+struct PartsNote: View {
     let parts: Int
     let dark: Bool
     /// The app colour (Settings > Appearance), as the panel's tiles use it.
     private var accent: Color { Prefs.shared.accentColor(dark: dark) }
 
+    /// The note's colours (sRGB), each at least 4.5:1 on its tint (WCAG AA,
+    /// checked by `--a11y-check` for every app colour, light and dark): the
+    /// tint, the line under the title, and Show All Parts in the app colour,
+    /// darkened (light) or lightened (dark) just enough where it's too faint.
+    static func colors(accent a: Contrast.RGB, dark: Bool) -> (tint: Contrast.RGB, text: Contrast.RGB, link: Contrast.RGB) {
+        let canvas: Contrast.RGB = dark ? (19 / 255, 21 / 255, 25 / 255) : (1, 1, 1)   // CLChrome.canvas
+        let tint = Contrast.over(a, dark ? 0.16 : 0.10, canvas)
+        let text = Contrast.over(dark ? (1, 1, 1) : (0, 0, 0), 0.62, tint)
+        return (tint, text, Contrast.readable(a, on: tint))
+    }
+
     var body: some View {
         let gate = parts == 2 ? "NOR" : "NAND"
+        let c = Self.colors(accent: Prefs.shared.accentRGB(dark: dark), dark: dark)
         VStack(alignment: .leading, spacing: 4) {
             Text("\(gate) only is on").font(.system(size: 11.5, weight: .semibold))
             Text("Build other gates from \(gate) gates. Save each as a part to use it again.")
-                .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                .font(.system(size: 10.5)).foregroundStyle(Contrast.color(c.text))
                 .fixedSize(horizontal: false, vertical: true)
             Button("Show All Parts") { Prefs.shared.paletteParts = 0 }
                 .buttonStyle(.plain).font(.system(size: 11, weight: .medium))
-                .foregroundStyle(accent)
+                .foregroundStyle(Contrast.color(c.link))
                 .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+                .accessibilityHint("Turns \(gate) only off: the side panel offers every part again.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(accent.opacity(dark ? 0.16 : 0.10)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Contrast.color(c.tint)))
         .padding(.horizontal, 8).padding(.top, 8)
+        // One stop for VoiceOver, its words and button inside.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(gate) only")
     }
 }
 

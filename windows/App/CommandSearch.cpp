@@ -1,6 +1,7 @@
 // Help > Search Commands… (see CommandSearch.h).
 
 #include "CommandSearch.h"
+#include "A11y.h"
 #include "Actions.h"
 #include "Canvas.h"
 #include "Chrome.h"
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <set>
 
 namespace cmdsearch {
@@ -85,7 +87,11 @@ std::vector<std::string> capsOf(const std::string& keys) {
 // In points.
 const float kWidth = 600, kMinWidth = 340, kFieldH = 54, kRowH = 38, kFootH = 32, kPad = 8, kMessageH = 64;
 const int kMaxRows = 9, kMinRows = 3;
-const float kBelowTop = 62;   // under the title row (the menus), over the toolbar
+const float kBelowTop = 62;
+// The dimmer text (a command's menus, the footer, what to type): ink at
+// these, 4.5:1 or more on the box and on a chosen row in either theme with
+// any accent (WCAG AA; --a11y-check works it out).
+const float kSecondary = 0.7f, kSecondaryOnSelected = 0.85f;   // under the title row (the menus), over the toolbar
 const wchar_t* kClass = L"CedarLogicCommandSearch";
 
 HFONT fieldFont(UINT dpi) {
@@ -141,6 +147,11 @@ public:
 		SendMessageW(edit, EM_SETCUEBANNER, TRUE, (LPARAM)L"Search commands");
 		SendMessageW(edit, WM_SETFONT, (WPARAM)fieldFont(dpiOf(hwnd)), TRUE);
 		SetWindowSubclass(edit, editProc, 1, (DWORD_PTR)this);
+		// For a screen reader: what the box is (its cue goes once there's
+		// typing), and the chosen result said as it changes (say()), the
+		// keyboard staying in the box.
+		a11y::setName(edit, "Search commands");
+		a11y::setDescription(edit, "Up and Down choose a command, Enter runs it, Escape closes.");
 		refilter();
 		place();
 		ShowWindow(hwnd, SW_SHOW);
@@ -150,6 +161,7 @@ public:
 		const int len = GetWindowTextLengthW(edit);
 		SendMessageW(edit, EM_SETSEL, (WPARAM)len, len);
 		g_box = this;
+		say();
 		MSG m = {};
 		while (!done && GetMessageW(&m, nullptr, 0, 0) > 0) {
 			TranslateMessage(&m);
@@ -224,6 +236,25 @@ public:
 
 	void redraw() { if (hwnd) InvalidateRect(hwnd, nullptr, FALSE); }
 
+	// What a screen reader says for the result chosen now (or that nothing
+	// matches): its name, menus and keys, greyed or ticked, which of how many.
+	std::string spoken() const {
+		if (shown.empty())
+			return hasQuery() ? "No commands match." : std::string("Type part of a command's name, like tidy or truth table.");
+		const Entry& e = all[shown[selected]];
+		std::string s = e.title;
+		if (e.checked) s += ", ticked";
+		if (!e.enabled) s += ", not available right now";
+		if (!e.path.empty()) {
+			std::string path = e.path;
+			for (size_t at; (at = path.find(kArrow)) != std::string::npos;) path.replace(at, strlen(kArrow), ", ");
+			s += ", in " + path;
+		}
+		if (!e.keys.empty()) s += ", " + e.keys;
+		return s + strf(", %d of %d", selected + 1, (int)shown.size());
+	}
+	void say() { if (edit) a11y::announce(edit, spoken()); }
+
 	void select(int k) {
 		if (shown.empty()) return;
 		selected = std::max(0, std::min((int)shown.size() - 1, k));
@@ -231,6 +262,7 @@ public:
 		if (selected < top) top = selected;
 		if (selected >= top + rows) top = selected - rows + 1;
 		redraw();
+		say();
 	}
 
 	void choose(int k) {
@@ -269,7 +301,7 @@ public:
 			const std::string q = query();
 			const std::string say = hasQuery() ? "No commands match \u201C" + q + "\u201D."
 			                                   : std::string("Type part of a command\u2019s name, like tidy or truth table.");
-			drawText(rt, say, D2D1::RectF(20, listTop, w - 20, listTop + kMessageH), 13, withAlpha(ink, 0.55f), TextAlign::Center);
+			drawText(rt, say, D2D1::RectF(20, listTop, w - 20, listTop + kMessageH), 13, withAlpha(ink, kSecondary), TextAlign::Center);
 		}
 		const int rows = visibleRows();
 		for (int k = top; k < top + rows; k++) {
@@ -285,7 +317,7 @@ public:
 			const float titleW = std::min(textWidth(e.title, 13.5f) + 2, right - x);
 			drawText(rt, e.title, D2D1::RectF(x, r.top, x + titleW, r.bottom), 13.5f, withAlpha(ink, 0.95f * a));
 			if (x + titleW + 12 < right)
-				drawText(rt, e.path, D2D1::RectF(x + titleW + 12, r.top + 1, right, r.bottom), 11.5f, withAlpha(ink, 0.52f * a));
+				drawText(rt, e.path, D2D1::RectF(x + titleW + 12, r.top + 1, right, r.bottom), 11.5f, withAlpha(ink, (k == selected ? kSecondaryOnSelected : kSecondary) * a));
 			if (!caps.empty()) shortcuts::drawCaps(rt, caps, r.right - 10, (r.top + r.bottom) / 2, withAlpha(ink, a));
 		}
 		// A thin bar when there are more than fit.
@@ -300,11 +332,11 @@ public:
 		const float footTop = listTop + listH();
 		fillRect(rt, D2D1::RectF(0, footTop, w, footTop + 1), withAlpha(ink, 0.08f));
 		const D2D1_RECT_F foot = D2D1::RectF(16, footTop + 1, w - 16, footTop + kFootH);
-		drawText(rt, "\u2191\u2193 choose    Enter runs it    Esc closes", foot, 11.5f, withAlpha(ink, 0.5f));
+		drawText(rt, "\u2191\u2193 choose    Enter runs it    Esc closes", foot, 11.5f, withAlpha(ink, kSecondary));
 		std::string right;
 		if (!shown.empty() && !all[shown[selected]].enabled) right = "Not available right now";
 		else if (!shown.empty()) right = strf("%d command%s", (int)shown.size(), shown.size() == 1 ? "" : "s");
-		drawText(rt, right, foot, 11.5f, withAlpha(ink, 0.5f), TextAlign::Trailing);
+		drawText(rt, right, foot, 11.5f, withAlpha(ink, kSecondary), TextAlign::Trailing);
 		surface.end();
 		EndPaint(hwnd, &ps);
 	}
@@ -370,7 +402,7 @@ public:
 			hwnd = nullptr;
 			return false;
 		case WM_COMMAND:
-			if ((HWND)lp == edit && HIWORD(wp) == EN_CHANGE) { refilter(); place(); }
+			if ((HWND)lp == edit && HIWORD(wp) == EN_CHANGE) { refilter(); place(); say(); }
 			return true;
 		case WM_CTLCOLOREDIT: {
 			static HBRUSH light = CreateSolidBrush(RGB(250, 250, 252)), dark = CreateSolidBrush(RGB(32, 35, 41));

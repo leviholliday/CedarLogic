@@ -227,6 +227,60 @@ std::vector<std::string> settingsList() {
 	return out;
 }
 
+std::string atkName(GtkWidget* w) {
+	AtkObject* a = w ? gtk_widget_get_accessible(w) : nullptr;
+	const char* n = a ? atk_object_get_name(a) : nullptr;
+	return n ? n : "";
+}
+
+GtkWidget* buttonLabelled(GtkWidget* root, const char* label) {
+	if (!root) return nullptr;
+	if (GTK_IS_BUTTON(root) && gtk_button_get_label(GTK_BUTTON(root)) && strcmp(gtk_button_get_label(GTK_BUTTON(root)), label) == 0) return root;
+	if (!GTK_IS_CONTAINER(root)) return nullptr;
+	GList* kids = gtk_container_get_children(GTK_CONTAINER(root));
+	GtkWidget* got = nullptr;
+	for (GList* k = kids; k && !got; k = k->next) got = buttonLabelled(GTK_WIDGET(k->data), label);
+	g_list_free(kids);
+	return got;
+}
+
+// Settings' category list from the keyboard and to a screen reader: named, Alt+Up and
+// Alt+Down on a row moving it (the keyboard staying on it), Move Up keeping the keyboard
+// when it greys. Leaves the order as it found it.
+void keyboardChecks() {
+	GtkWidget* page = settings::currentPage();
+	GtkWidget* sw = settings::window();
+	GtkWidget* l = findNamed(page, "category-order");
+	GtkWidget* parts = findNamed(page, "palette-parts");
+	check(l && atkName(l) == "Categories" && atkName(parts) == "Parts",
+	      "to a screen reader: Settings' category list is Categories, the Parts menu Parts (" + atkName(l) + ", " + atkName(parts) + ")");
+	if (!l || !sw) return;
+	const std::vector<std::string> before = settingsList();
+	gtk_window_present(GTK_WINDOW(sw));
+	gtk_list_box_select_row(GTK_LIST_BOX(l), gtk_list_box_get_row_at_index(GTK_LIST_BOX(l), 2));
+	gtk_widget_grab_focus(GTK_WIDGET(gtk_list_box_get_row_at_index(GTK_LIST_BOX(l), 2)));
+	key(sw, GDK_KEY_Up, GDK_MOD1_MASK);
+	std::vector<std::string> after = settingsList();
+	GtkWidget* f = gtk_window_get_focus(GTK_WINDOW(sw));
+	const char* ft = f && GTK_IS_LIST_BOX_ROW(f) ? static_cast<const char*>(g_object_get_data(G_OBJECT(f), "cl-title")) : nullptr;
+	check(before.size() > 3 && after.size() == before.size() && after[1] == before[2] && after[2] == before[1] && ft && before[2] == ft,
+	      "Alt+Up on a category in Settings moves it up, the keyboard staying on it [" + list(after) + "] (" + (ft ? ft : "focus lost") + ")");
+	key(sw, GDK_KEY_Down, GDK_MOD1_MASK);
+	check(settingsList() == before, "Alt+Down moves it back [" + list(settingsList()) + "]");
+	// Move Up on the second: it's first, Move Up greys, and the keyboard doesn't go nowhere.
+	GtkWidget* up = buttonLabelled(page, "Move Up");
+	GtkWidget* down = buttonLabelled(page, "Move Down");
+	gtk_list_box_select_row(GTK_LIST_BOX(l), gtk_list_box_get_row_at_index(GTK_LIST_BOX(l), 1));
+	if (up) gtk_widget_grab_focus(up);
+	if (up) gtk_button_clicked(GTK_BUTTON(up));
+	f = gtk_window_get_focus(GTK_WINDOW(sw));
+	check(up && down && !settingsList().empty() && settingsList()[0] == before[1] && !gtk_widget_is_sensitive(up) && f && f != up,
+	      std::string("Move Up to the top: greyed, the keyboard moves on (to ") + (f ? G_OBJECT_TYPE_NAME(f) : "nothing") + ")");
+	gtk_list_box_select_row(GTK_LIST_BOX(l), gtk_list_box_get_row_at_index(GTK_LIST_BOX(l), 0));
+	if (down) gtk_button_clicked(GTK_BUTTON(down));
+	check(settingsList() == before, "and Move Down puts it back [" + list(settingsList()) + "]");
+}
+
 gboolean tick(gpointer) {
 	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
 	if (!w || !w->gatePalette()) { check(false, "a window with its side panel"); fflush(stdout); _exit(1); }
@@ -330,6 +384,7 @@ gboolean tick(gpointer) {
 	case 3: {
 		const std::vector<std::string> s = settingsList();
 		check(s == titles(), "Settings > Appearance lists the categories in the same order [" + list(s) + "]");
+		keyboardChecks();
 		p->showCategory(0);
 		w->runAction("win.palette-category-down");
 		check(p->menuTitles()[1] == g_moved && p->shownIndex() == 1, "Move Category Down: second again");

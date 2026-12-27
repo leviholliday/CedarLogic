@@ -31,6 +31,7 @@ struct CedarLogicApp: App {
             RenderActions.runIfAsked()
             RenderWindow.runIfAsked()
             RenderSidePanel.runIfAsked()
+            A11yCheck.runIfAsked()
             RenderPresenter.runIfAsked()
             RenderClassroom.runIfAsked()
             RenderIntro.runIfAsked()
@@ -833,7 +834,7 @@ struct EditCommands: Commands {
                     Toggle("Default", isOn: Binding(get: { now == .standard }, set: { _ in c.colorSelection(nil) }))
                     ForEach(Array(PartColors.presets.enumerated()), id: \.offset) { i, p in
                         Toggle(isOn: Binding(get: { now.preset == i }, set: { _ in c.colorSelection(p.color) })) {
-                            Label { Text(p.name) } icon: { Image(nsImage: PartColors.swatch(p.color)) }
+                            Label { Text(p.name) } icon: { Image(nsImage: PartColors.swatch(p.color, name: p.name)) }
                         }
                     }
                     Toggle("Custom…", isOn: Binding(get: { now.isCustom }, set: { _ in PartColorPanel.shared.open(for: c) }))

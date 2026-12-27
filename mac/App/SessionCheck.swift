@@ -269,8 +269,17 @@ enum SessionCheck {
             windowChecks(canvas, core, check: check, turn: turn)
             gestureChecks(canvas, core, file, win, check: check, turn: turn,
                           edited: { what, before in
-                              guard shape(core.shareText(flags: 0)) != before else { return }
-                              check(file.isDocumentEdited, "gestures: \(what) leaves the window edited")
+                              let now = shape(core.shareText(flags: 0))
+                              guard now != before else { return }
+                              // As checkEdited: the edited dot can show a turn
+                              // late, and unedited is right when autosave (of an
+                              // earlier change, its 2 s up) has already written
+                              // this very circuit. Under load that landed between
+                              // the nudge and this look once (4.1.2 beta 1).
+                              if !file.isDocumentEdited { turn(0.05) }
+                              let saved = !file.isDocumentEdited
+                                  && (try? String(contentsOf: item.circuit, encoding: .utf8)).map(shape) == now
+                              check(file.isDocumentEdited || saved, "gestures: \(what) leaves the window edited")
                           }, pause: { pause(-1) })
             check(pausesChecked == 1 && pausesUnsaved == 0 && pausesStale == 0, "gestures: autosave saved them, and the file on disk is the circuit")
             pausesChecked = 0; pausesUnsaved = 0; pausesStale = 0; firstStale = -1; firstUnsaved = -1

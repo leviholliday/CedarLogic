@@ -375,6 +375,26 @@ public:
 	explicit PartsNote(GatePalette* p) : palette(p) {
 		create();
 		gtk_widget_set_no_show_all(area, TRUE);
+		// From the keyboard too: Tab reaches it, Enter or Space is Show All Parts; a
+		// screen reader has it as that button, the note its description.
+		gtk_widget_set_can_focus(area, TRUE);
+		gtk_widget_set_focus_on_click(area, FALSE);
+		g_object_set_data(G_OBJECT(area), "cl-keys-first", GINT_TO_POINTER(1));   // Enter here before the menus' Return (Reveal)
+		gtk_widget_add_events(area, GDK_KEY_PRESS_MASK | GDK_FOCUS_CHANGE_MASK);
+		g_signal_connect(area, "key-press-event", CL_CALLBACK(+[](GtkWidget*, GdkEventKey* e, gpointer self) -> gboolean {
+			switch (e->keyval) {
+			case GDK_KEY_Return: case GDK_KEY_KP_Enter: case GDK_KEY_ISO_Enter: case GDK_KEY_space: case GDK_KEY_KP_Space:
+				static_cast<PartsNote*>(self)->showAll(true);
+				return TRUE;
+			default: return FALSE;
+			}
+		}), this);
+		g_signal_connect_swapped(area, "focus-in-event", G_CALLBACK(gtk_widget_queue_draw), area);
+		g_signal_connect_swapped(area, "focus-out-event", G_CALLBACK(gtk_widget_queue_draw), area);
+		if (AtkObject* a = gtk_widget_get_accessible(area)) {
+			atk_object_set_role(a, ATK_ROLE_PUSH_BUTTON);
+			atk_object_set_name(a, kLink);
+		}
 		update();
 	}
 	~PartsNote() override { if (sizeIdle) g_source_remove(sizeIdle); }
@@ -382,6 +402,7 @@ public:
 	void update() {
 		const bool on = prefs().paletteParts != CL_PALETTE_PARTS_ALL;
 		if (on) relayout(width() > 1 ? width() : estimatedWidth());
+		if (AtkObject* a = gtk_widget_get_accessible(area)) atk_object_set_description(a, (title() + ". " + body()).c_str());
 		gtk_widget_set_visible(area, on);
 		redraw();
 	}
@@ -411,6 +432,7 @@ protected:
 		const RectF lr = linkRect(w);
 		drawText(cr, kLink, lr, kLinkSize, link);
 		if (hot) drawLine(cr, pointF(lr.left, lr.bottom - 1), pointF(lr.right, lr.bottom - 1), link, 1);
+		if (gtk_widget_has_visible_focus(area)) strokeRound(cr, rectF(lr.left - 4, lr.top - 2, lr.right + 4, lr.bottom + 2), 4, link, 1.5f);
 	}
 	void sizeChanged() override {
 		// After this allocation, not during it.
@@ -429,11 +451,14 @@ protected:
 		if (hot) { hot = false; setCursorName(nullptr); redraw(); }
 	}
 	void mouseDown(int button, float x, float y, bool, GdkEventButton*) override {
-		if (button == 1 && inRect(linkRect(width()), x, y)) {
-			hot = false;
-			setCursorName(nullptr);
-			sidepanel::setParts(CL_PALETTE_PARTS_ALL);
-		}
+		if (button == 1 && inRect(linkRect(width()), x, y)) showAll(false);
+	}
+	void showAll(bool fromKeyboard) {
+		hot = false;
+		setCursorName(nullptr);
+		sidepanel::setParts(CL_PALETTE_PARTS_ALL);
+		// The note's gone: the keyboard goes on to the panel's search, not nowhere.
+		if (fromKeyboard) palette->focusSearch();
 	}
 
 private:

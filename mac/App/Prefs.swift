@@ -45,13 +45,14 @@ let brandAccent = 6
 final class Prefs: ObservableObject {
     static let shared = Prefs()
     private let d = Prefs.store
-    /// This Mac's settings; for `--render-wire-colors` and
-    /// `--render-side-panel`, which change them for their pictures, an empty
+    /// This Mac's settings; for `--render-wire-colors`,
+    /// `--render-side-panel` and `--a11y-check`, which change them for their pictures, an empty
     /// set of their own, so yours are never touched.
     static let store: UserDefaults = {
         let args = CommandLine.arguments
-        let suite = args.contains("--render-side-panel") ? "com.leviholliday.cedarlogic.render-side-panel" : "com.leviholliday.cedarlogic.render-wire-colors"
-        guard args.contains("--render-wire-colors") || args.contains("--render-side-panel"),
+        let suite = args.contains("--render-side-panel") ? "com.leviholliday.cedarlogic.render-side-panel"
+            : args.contains("--a11y-check") ? "com.leviholliday.cedarlogic.a11y-check" : "com.leviholliday.cedarlogic.render-wire-colors"
+        guard args.contains("--render-wire-colors") || args.contains("--render-side-panel") || args.contains("--a11y-check"),
               let own = UserDefaults(suiteName: suite) else { return .standard }
         own.removePersistentDomain(forName: suite)
         return own

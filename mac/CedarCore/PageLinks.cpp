@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <vector>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -87,16 +88,16 @@ int clNewPageLinkGroup(const CLDocument* doc) {
 
 extern "C" {
 
-void cl_set_new_pages_share_links(bool share) { newPagesShare = share; }
-bool cl_new_pages_share_links(void) { return newPagesShare; }
+void cl_set_new_pages_share_links(bool share) try { newPagesShare = share; } CL_API_CATCH_VOID
+bool cl_new_pages_share_links(void) try { return newPagesShare; } CL_API_CATCH
 
-bool cl_pages_linked(const CLDocument* doc, int a, int b) {
+bool cl_pages_linked(const CLDocument* doc, int a, int b) try {
 	GUICanvas* pa = doc ? doc->page(a) : nullptr;
 	GUICanvas* pb = doc ? doc->page(b) : nullptr;
 	return pa && pb && pa->linkGroup == pb->linkGroup;
-}
+} CL_API_CATCH
 
-int cl_page_link_mark(const CLDocument* doc, int page) {
+int cl_page_link_mark(const CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	if (p == nullptr) return -1;
 	const int n = groupSize(doc, p->linkGroup);
@@ -108,32 +109,32 @@ int cl_page_link_mark(const CLDocument* doc, int page) {
 		if (std::find(seen.begin(), seen.end(), q->linkGroup) == seen.end()) seen.push_back(q->linkGroup);
 	}
 	return (int)(std::find(seen.begin(), seen.end(), p->linkGroup) - seen.begin());
-}
+} CL_API_CATCH
 
-bool cl_pages_all_linked(const CLDocument* doc) {
+bool cl_pages_all_linked(const CLDocument* doc) try {
 	return doc && !doc->pages.empty() && groupSize(doc, doc->pages[0]->linkGroup) == (int)doc->pages.size();
-}
+} CL_API_CATCH
 
-bool cl_pages_none_linked(const CLDocument* doc) {
+bool cl_pages_none_linked(const CLDocument* doc) try {
 	if (doc == nullptr || doc->pages.size() < 2) return false;
 	for (auto& p : doc->pages)
 		if (groupSize(doc, p->linkGroup) > 1) return false;
 	return true;
-}
+} CL_API_CATCH
 
-bool cl_pages_connect_all(CLDocument* doc) {
+bool cl_pages_connect_all(CLDocument* doc) try {
 	if (doc == nullptr) return false;
 	return submit(doc, "Connect All Pages", std::vector<int>(doc->pages.size(), 0));
-}
+} CL_API_CATCH
 
-bool cl_pages_disconnect_all(CLDocument* doc) {
+bool cl_pages_disconnect_all(CLDocument* doc) try {
 	if (doc == nullptr) return false;
 	std::vector<int> g;
 	for (size_t i = 0; i < doc->pages.size(); i++) g.push_back((int)i);
 	return submit(doc, "Disconnect All Pages", g);
-}
+} CL_API_CATCH
 
-bool cl_page_connect_to(CLDocument* doc, int page, const bool* with, int count) {
+bool cl_page_connect_to(CLDocument* doc, int page, const bool* with, int count) try {
 	if (doc == nullptr || doc->page(page) == nullptr || with == nullptr || count != (int)doc->pages.size()) return false;
 	const int fresh = freshGroup(doc);
 	std::vector<int> g;
@@ -141,9 +142,9 @@ bool cl_page_connect_to(CLDocument* doc, int page, const bool* with, int count) 
 	for (int i = 0; i < count; i++)
 		if (i == page || with[i]) g[i] = fresh;
 	return submit(doc, "Connect Pages", g);
-}
+} CL_API_CATCH
 
-unsigned long long cl_pages_link_signature(const CLDocument* doc) {
+unsigned long long cl_pages_link_signature(const CLDocument* doc) try {
 	if (doc == nullptr) return 0;
 	// The partition, as each page's first partner: changes when any link does.
 	unsigned long long h = 1469598103934665603ull;
@@ -154,6 +155,6 @@ unsigned long long cl_pages_link_signature(const CLDocument* doc) {
 		h = (h ^ (first + 1)) * 1099511628211ull;
 	}
 	return h;
-}
+} CL_API_CATCH
 
 }  // extern "C"

@@ -1,6 +1,7 @@
 // The gate palette and the minimap (see Palette.h).
 
 #include "Palette.h"
+#include "A11y.h"
 #include "Canvas.h"
 #include "Chrome.h"
 #include "Drawn.h"
@@ -78,7 +79,19 @@ private:
 // Escape to the canvas.
 class PartsNote : public Drawn {
 public:
-	PartsNote(GatePalette* palette, HWND parent) : palette(palette) { create(parent, WS_CHILD | WS_TABSTOP); }
+	PartsNote(GatePalette* palette, HWND parent) : palette(palette) {
+		create(parent, WS_CHILD | WS_TABSTOP);
+		describe();
+	}
+
+	// For a screen reader: a link, Show All Parts, with the note as its
+	// description ("NAND only is on. Build other gates..."). Again when NAND
+	// only becomes NOR only.
+	void describe() {
+		a11y::setRole(hwnd, ROLE_SYSTEM_LINK);
+		a11y::setName(hwnd, kLink);
+		a11y::setDescription(hwnd, title() + ". " + body());
+	}
 
 	bool focused() const { return GetFocus() == hwnd; }
 	// Show All Parts: every part back, the keyboard left in the search box.
@@ -436,6 +449,7 @@ void GatePalette::layout() {
 			const int nw = std::max(10, w - 2 * pad);
 			const int nh = (int)std::ceil(PartsNote::heightFor((float)(nw * 96.0 / dpi)) * dpi / 96.0);
 			MoveWindow(note->widget(), pad, pad, nw, nh, TRUE);
+			note->describe();
 			ShowWindow(note->widget(), SW_SHOWNA);
 			noteSpace = nh + scaled(6, dpi);
 		} else {

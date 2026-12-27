@@ -12,6 +12,7 @@
 #include <deque>
 #include <string>
 #include <vector>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -35,7 +36,7 @@ int matchScore(const std::string& text, const std::string& q) {
 
 extern "C" {
 
-int cl_find(CLDocument* doc, const char* query, CLFindResult* out, int max) {
+int cl_find(CLDocument* doc, const char* query, CLFindResult* out, int max) try {
 	findText.clear();
 	if (doc == nullptr || query == nullptr || out == nullptr || max <= 0) return 0;
 	std::string q = lower(query);
@@ -85,9 +86,9 @@ int cl_find(CLDocument* doc, const char* query, CLFindResult* out, int max) {
 	const int n = std::min((int)hits.size(), max);
 	for (int i = 0; i < n; i++) out[i] = hits[(size_t)i].r;
 	return (int)hits.size();
-}
+} CL_API_CATCH
 
-bool cl_edit_select_gate(CLDocument* doc, int pageIndex, long gate) {
+bool cl_edit_select_gate(CLDocument* doc, int pageIndex, long gate) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return false;
 	guiGate* g = doc->circuit.getGate((unsigned long)gate);
@@ -96,9 +97,9 @@ bool cl_edit_select_gate(CLDocument* doc, int pageIndex, long gate) {
 	page->unselectAllWires();
 	g->select();
 	return true;
-}
+} CL_API_CATCH
 
-const char* cl_gate_find_name(const CLDocument* doc, long gate) {
+const char* cl_gate_find_name(const CLDocument* doc, long gate) try {
 	findText.clear();
 	if (doc == nullptr) return "";
 	guiGate* g = const_cast<CLDocument*>(doc)->circuit.getGate((unsigned long)gate);
@@ -107,6 +108,6 @@ const char* cl_gate_find_name(const CLDocument* doc, long gate) {
 	else if (g->getLibraryGateName() == "DE_TO" || g->getLibraryGateName() == "DA_FROM") findText.push_back(g->getLogicParam("JUNCTION_ID"));
 	else return "";
 	return findText.back().c_str();
-}
+} CL_API_CATCH
 
 }  // extern "C"

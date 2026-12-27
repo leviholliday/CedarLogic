@@ -21,6 +21,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "ApiGuard.h"
 
 using namespace clcheck;   // list() is called clcheck::list(): with MSVC, std::list is in scope too (the gui headers say using namespace std)
 
@@ -982,7 +983,7 @@ struct CLCheckJob {
 
 extern "C" {
 
-CLCheckJob* cl_check_clocked_prepare(CLDocument* doc, int page, const char* key, const char* names) {
+CLCheckJob* cl_check_clocked_prepare(CLDocument* doc, int page, const char* key, const char* names) try {
 	auto* job = new CLCheckJob();
 	job->hasCircuit = doc != nullptr;
 	job->page = page;
@@ -992,11 +993,11 @@ CLCheckJob* cl_check_clocked_prepare(CLDocument* doc, int page, const char* key,
 	const Key k = readKey(job->key);
 	if (doc && (k.kind != CL_KEY_EMPTY || k.options) && k.error.empty()) job->circuit = clSaveText(doc);
 	return job;
-}
+} CL_API_CATCH
 
-void cl_check_job_cancel(CLCheckJob* job) { if (job) job->cancelled = true; }
+void cl_check_job_cancel(CLCheckJob* job) try { if (job) job->cancelled = true; } CL_API_CATCH_VOID
 
-CLCheck* cl_check_clocked_run(CLCheckJob* job) {
+CLCheck* cl_check_clocked_run(CLCheckJob* job) try {
 	auto* c = new CLCheck();
 	if (!job) return c;
 	// The page's switches and lights are read from a copy too: gate ids and
@@ -1014,11 +1015,11 @@ CLCheck* cl_check_clocked_run(CLCheckJob* job) {
 	}
 	if (copy) cl_document_close(copy);
 	return c;
-}
+} CL_API_CATCH
 
-void cl_check_job_free(CLCheckJob* job) { delete job; }
+void cl_check_job_free(CLCheckJob* job) try { delete job; } CL_API_CATCH_VOID
 
-bool cl_check_clocked_page(CLDocument* doc, int page) {
+bool cl_check_clocked_page(CLDocument* doc, int page) try {
 	if (!doc || !doc->page(page)) return false;
 	bool clocked = false;
 	for (size_t p = 0; p < doc->pages.size(); p++)
@@ -1035,13 +1036,13 @@ bool cl_check_clocked_page(CLDocument* doc, int page) {
 		if (p.input && (key(p.name) == "clk" || key(p.name) == "clock")) clocked = true;
 	}
 	return lights > 0 && (switches == 0 || switches > 8) && clocked;
-}
+} CL_API_CATCH
 
-CLCheck* cl_check_clocked(CLDocument* doc, int page, const char* key, const char* names) {
+CLCheck* cl_check_clocked(CLDocument* doc, int page, const char* key, const char* names) try {
 	CLCheckJob* job = cl_check_clocked_prepare(doc, page, key, names);
 	CLCheck* c = cl_check_clocked_run(job);
 	cl_check_job_free(job);
 	return c;
-}
+} CL_API_CATCH
 
 }  // extern "C"

@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include "ApiGuard.h"
 
 namespace clmessage {
 
@@ -162,7 +163,7 @@ char* dup(const std::string& s) {
 extern "C" {
 
 CLAppMessage* cl_message_pick(const char* json, size_t length, const char* today, const char* platform, const char* version,
-                              const char* shown) {
+                              const char* shown) try {
 	if (!json || !today || !platform) return nullptr;
 	clmessage::Message m;
 	if (!clmessage::pick(std::string(json, length), today, platform, shown ? shown : "", m)) return nullptr;
@@ -181,16 +182,16 @@ CLAppMessage* cl_message_pick(const char* json, size_t length, const char* today
 		return nullptr;
 	}
 	return out;
-}
+} CL_API_CATCH
 
-void cl_message_free(CLAppMessage* m) {
+void cl_message_free(CLAppMessage* m) try {
 	if (!m) return;
 	for (char* p : { m->id, m->eyebrow, m->title, m->text, m->note, m->button, m->link }) free(p);
 	free(m);
-}
+} CL_API_CATCH_VOID
 
-char* cl_message_remember(const char* shown, const char* id, const char* today, int laterDays) {
+char* cl_message_remember(const char* shown, const char* id, const char* today, int laterDays) try {
 	return dup(clmessage::remember(shown ? shown : "", id ? id : "", today ? today : "", laterDays));
-}
+} CL_API_CATCH
 
 }  // extern "C"

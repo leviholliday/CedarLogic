@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "ApiGuard.h"
 
 using namespace clcheck;
 
@@ -673,7 +674,7 @@ Key readKey(const std::string& text) {
 
 extern "C" {
 
-CLCheck* cl_check_expected(const CLTruthTable* tt, const char* expected, const char* names) {
+CLCheck* cl_check_expected(const CLTruthTable* tt, const char* expected, const char* names) try {
 	auto* c = new CLCheck();
 	c->kind = CL_KEY_FORMULA;
 	if (!tt) return fail(c, "There's no truth table to check.");
@@ -681,9 +682,9 @@ CLCheck* cl_check_expected(const CLTruthTable* tt, const char* expected, const c
 	std::string error;
 	if (!readSpec(expected, e, error)) return fail(c, error);
 	return compare(tt, e, readNames(names), c);
-}
+} CL_API_CATCH
 
-CLCheck* cl_check_table(const CLTruthTable* tt, const char* table, const char* names) {
+CLCheck* cl_check_table(const CLTruthTable* tt, const char* table, const char* names) try {
 	auto* c = new CLCheck();
 	c->kind = CL_KEY_TABLE;
 	if (!tt) return fail(c, "There's no truth table to check.");
@@ -695,60 +696,60 @@ CLCheck* cl_check_table(const CLTruthTable* tt, const char* table, const char* n
 	compare(tt, e, byHand, c);
 	c->notes.insert(c->notes.end(), notes.begin(), notes.end());
 	return c;
-}
+} CL_API_CATCH
 
-void cl_check_free(CLCheck* c) { delete c; }
-int cl_check_verdict(const CLCheck* c) { return c ? c->verdict : 2; }
-const char* cl_check_summary(const CLCheck* c) { return c ? c->summary.c_str() : ""; }
-int cl_check_note_count(const CLCheck* c) { return c ? (int)c->notes.size() : 0; }
-const char* cl_check_note(const CLCheck* c, int i) {
+void cl_check_free(CLCheck* c) try { delete c; } CL_API_CATCH_VOID
+int cl_check_verdict(const CLCheck* c) try { return c ? c->verdict : 2; } CL_API_CATCH
+const char* cl_check_summary(const CLCheck* c) try { return c ? c->summary.c_str() : ""; } CL_API_CATCH
+int cl_check_note_count(const CLCheck* c) try { return c ? (int)c->notes.size() : 0; } CL_API_CATCH
+const char* cl_check_note(const CLCheck* c, int i) try {
 	return (c && i >= 0 && i < (int)c->notes.size()) ? c->notes[i].second.c_str() : "";
-}
-int cl_check_note_kind(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->notes.size()) ? c->notes[i].first : 0; }
-int cl_check_outputs(const CLCheck* c) { return c ? (int)c->outs.size() : 0; }
-const char* cl_check_output_name(const CLCheck* c, int k) {
+} CL_API_CATCH
+int cl_check_note_kind(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->notes.size()) ? c->notes[i].first : 0; } CL_API_CATCH
+int cl_check_outputs(const CLCheck* c) try { return c ? (int)c->outs.size() : 0; } CL_API_CATCH
+const char* cl_check_output_name(const CLCheck* c, int k) try {
 	return (c && k >= 0 && k < (int)c->outs.size()) ? c->outs[k].name.c_str() : "";
-}
-int cl_check_output_column(const CLCheck* c, int k) { return (c && k >= 0 && k < (int)c->outs.size()) ? c->outs[k].column : -1; }
-int cl_check_output_wrong(const CLCheck* c, int k) { return (c && k >= 0 && k < (int)c->outs.size()) ? c->outs[k].wrong : 0; }
-char cl_check_expected_cell(const CLCheck* c, int r, int k) {
+} CL_API_CATCH
+int cl_check_output_column(const CLCheck* c, int k) try { return (c && k >= 0 && k < (int)c->outs.size()) ? c->outs[k].column : -1; } CL_API_CATCH
+int cl_check_output_wrong(const CLCheck* c, int k) try { return (c && k >= 0 && k < (int)c->outs.size()) ? c->outs[k].wrong : 0; } CL_API_CATCH
+char cl_check_expected_cell(const CLCheck* c, int r, int k) try {
 	if (!c || k < 0 || k >= (int)c->outs.size() || r < 0 || r >= (int)c->outs[k].expected.size()) return ' ';
 	return c->outs[k].expected[r];
-}
-char cl_check_result(const CLCheck* c, int r, int k) {
+} CL_API_CATCH
+char cl_check_result(const CLCheck* c, int r, int k) try {
 	if (!c || k < 0 || k >= (int)c->outs.size() || r < 0 || r >= (int)c->outs[k].result.size()) return '-';
 	return c->outs[k].result[r];
-}
-bool cl_check_row_wrong(const CLCheck* c, int r) { return c && r >= 0 && r < (int)c->rowWrong.size() && c->rowWrong[r]; }
-int cl_check_name_count(const CLCheck* c) { return c ? (int)c->names.size() : 0; }
-const char* cl_check_name(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->names.size()) ? c->names[i].name.c_str() : ""; }
-bool cl_check_name_is_input(const CLCheck* c, int i) { return c && i >= 0 && i < (int)c->names.size() && c->names[i].input; }
-int cl_check_name_column(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->names.size()) ? c->names[i].column : -1; }
-bool cl_check_name_by_hand(const CLCheck* c, int i) { return c && i >= 0 && i < (int)c->names.size() && c->names[i].byHand; }
+} CL_API_CATCH
+bool cl_check_row_wrong(const CLCheck* c, int r) try { return c && r >= 0 && r < (int)c->rowWrong.size() && c->rowWrong[r]; } CL_API_CATCH
+int cl_check_name_count(const CLCheck* c) try { return c ? (int)c->names.size() : 0; } CL_API_CATCH
+const char* cl_check_name(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->names.size()) ? c->names[i].name.c_str() : ""; } CL_API_CATCH
+bool cl_check_name_is_input(const CLCheck* c, int i) try { return c && i >= 0 && i < (int)c->names.size() && c->names[i].input; } CL_API_CATCH
+int cl_check_name_column(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->names.size()) ? c->names[i].column : -1; } CL_API_CATCH
+bool cl_check_name_by_hand(const CLCheck* c, int i) try { return c && i >= 0 && i < (int)c->names.size() && c->names[i].byHand; } CL_API_CATCH
 
-int cl_check_key_kind(const char* text, bool* options) {
+int cl_check_key_kind(const char* text, bool* options) try {
 	bool opts = false;
 	const int kind = detectKey(text ? text : "", &opts);
 	if (options) *options = opts;
 	return kind;
-}
+} CL_API_CATCH
 
-int cl_check_kind(const CLCheck* c) { return c ? c->kind : CL_KEY_EMPTY; }
-const char* cl_check_error(const CLCheck* c) { return c ? c->error.c_str() : ""; }
-int cl_check_port_count(const CLCheck* c) { return c ? (int)c->ports.size() : 0; }
-const char* cl_check_port_name(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->ports.size()) ? c->ports[i].name.c_str() : ""; }
-bool cl_check_port_is_input(const CLCheck* c, int i) { return c && i >= 0 && i < (int)c->ports.size() && c->ports[i].input; }
-int cl_check_signal_count(const CLCheck* c) { return c ? (int)c->signals.size() : 0; }
-const char* cl_check_signal_name(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->signals.size()) ? c->signals[i].name.c_str() : ""; }
-int cl_check_signal_role(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->signals.size()) ? c->signals[i].role : CL_SIGNAL_OUTPUT; }
-int cl_check_signal_port(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->signals.size()) ? c->signals[i].port : -1; }
-int cl_check_step_count(const CLCheck* c) { return c ? (int)c->steps.size() : 0; }
-int cl_check_first_wrong(const CLCheck* c) { return c ? c->firstWrong : -1; }
-int cl_check_step_kind(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->steps.size()) ? c->steps[i].kind : CL_STEP_PULSE; }
-int cl_check_step_pulse(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->steps.size()) ? c->steps[i].pulse : 0; }
-int cl_check_step_row(const CLCheck* c, int i) { return (c && i >= 0 && i < (int)c->steps.size()) ? c->steps[i].row : 0; }
-bool cl_check_step_wrong(const CLCheck* c, int i) { return c && i >= 0 && i < (int)c->steps.size() && c->steps[i].wrong; }
-const char* cl_check_step_text(const CLCheck* c, int i, int what) {
+int cl_check_kind(const CLCheck* c) try { return c ? c->kind : CL_KEY_EMPTY; } CL_API_CATCH
+const char* cl_check_error(const CLCheck* c) try { return c ? c->error.c_str() : ""; } CL_API_CATCH
+int cl_check_port_count(const CLCheck* c) try { return c ? (int)c->ports.size() : 0; } CL_API_CATCH
+const char* cl_check_port_name(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->ports.size()) ? c->ports[i].name.c_str() : ""; } CL_API_CATCH
+bool cl_check_port_is_input(const CLCheck* c, int i) try { return c && i >= 0 && i < (int)c->ports.size() && c->ports[i].input; } CL_API_CATCH
+int cl_check_signal_count(const CLCheck* c) try { return c ? (int)c->signals.size() : 0; } CL_API_CATCH
+const char* cl_check_signal_name(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->signals.size()) ? c->signals[i].name.c_str() : ""; } CL_API_CATCH
+int cl_check_signal_role(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->signals.size()) ? c->signals[i].role : CL_SIGNAL_OUTPUT; } CL_API_CATCH
+int cl_check_signal_port(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->signals.size()) ? c->signals[i].port : -1; } CL_API_CATCH
+int cl_check_step_count(const CLCheck* c) try { return c ? (int)c->steps.size() : 0; } CL_API_CATCH
+int cl_check_first_wrong(const CLCheck* c) try { return c ? c->firstWrong : -1; } CL_API_CATCH
+int cl_check_step_kind(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->steps.size()) ? c->steps[i].kind : CL_STEP_PULSE; } CL_API_CATCH
+int cl_check_step_pulse(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->steps.size()) ? c->steps[i].pulse : 0; } CL_API_CATCH
+int cl_check_step_row(const CLCheck* c, int i) try { return (c && i >= 0 && i < (int)c->steps.size()) ? c->steps[i].row : 0; } CL_API_CATCH
+bool cl_check_step_wrong(const CLCheck* c, int i) try { return c && i >= 0 && i < (int)c->steps.size() && c->steps[i].wrong; } CL_API_CATCH
+const char* cl_check_step_text(const CLCheck* c, int i, int what) try {
 	if (!c || i < 0 || i >= (int)c->steps.size()) return "";
 	const CLCheck::Step& s = c->steps[i];
 	switch (what) {
@@ -758,6 +759,6 @@ const char* cl_check_step_text(const CLCheck* c, int i, int what) {
 		case CL_STEP_GOT: return s.got.c_str();
 		default: return "";
 	}
-}
+} CL_API_CATCH
 
 }  // extern "C"

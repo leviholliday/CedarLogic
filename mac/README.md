@@ -210,6 +210,16 @@ Checks, all without opening the app (`Tools/build-tools.sh` builds them):
   only (the panel's note, the categories and gates offered, Quick Add's
   filter); exits 1 on a failure.
   `palette_order_check <gatedefs>` checks the core's sorts and category order.
+- `CedarLogic --a11y-check` -- what VoiceOver and the keyboard get from the
+  part colours, the side panel's options and the NAND only note
+  (`App/A11yCheck.swift`): the right-click Colour items named, their dots
+  described and the colour in use ticked; the settings sheet's Colour row a
+  group of buttons by colour name, the one in use selected; Settings >
+  Appearance's Sort gates, Parts and Panel side named, the Categories list
+  named with Move Up / Move Down actions on its rows; the note's words and its
+  Show All Parts button; and WCAG AA contrast (4.5:1) of the new text for
+  every app colour, light and dark. Off screen, settings of its own; exits 1
+  on a failure. `CL_A11Y_DUMP=1` prints the accessibility trees it walks
 - `session-check.sh [actions] [seeds...]` -- `CedarLogic --session-check`:
   a long session in a real circuit window that's never shown (default 2000
   actions, a quarter hour of a student's work, about 4 minutes per seed):
