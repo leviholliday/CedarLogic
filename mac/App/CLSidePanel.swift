@@ -27,7 +27,8 @@ struct CLSidePanel: View {
     var body: some View {
         let chrome = CLChrome(dark: prefs.dark)
         VStack(spacing: 0) {
-            Picker("", selection: $categoryIndex) {
+            // The title is VoiceOver's name for it (the label's hidden).
+            Picker("Category", selection: $categoryIndex) {
                 // ⇧1...⇧0 go by place in the list.
                 ForEach(Array(categories.enumerated()), id: \.element.id) { at, c in
                     Text(prefs.showCategoryKeys && at < 10 ? "\(c.title)    ⇧\((at + 1) % 10)" : c.title).tag(c.index)

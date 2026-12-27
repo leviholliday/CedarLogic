@@ -449,7 +449,8 @@ struct CLAppearanceSettings: View {
                 }
             }
             Row("Sort gates", hint: "The order of the gates in each category.") {
-                Picker("", selection: $prefs.paletteSort) {
+                // The title is VoiceOver's name for it (the label's hidden).
+                Picker("Sort gates", selection: $prefs.paletteSort) {
                     Text("Default order").tag(0)
                     Text("By name").tag(1)
                     Text("By number of inputs").tag(2)
@@ -460,7 +461,7 @@ struct CLAppearanceSettings: View {
                 CategoryOrderList()
             }
             Row("Panel side", hint: "Which side of the window the side panel is on.") {
-                Picker("", selection: $prefs.paletteRight) {
+                Picker("Panel side", selection: $prefs.paletteRight) {
                     Text("Left").tag(false)
                     Text("Right").tag(true)
                 }
@@ -731,15 +732,27 @@ struct CLShortcutSettings: View {
 
 /// Settings > Appearance > Categories: the side panel's categories in their
 /// order, to drag or move a place at a time, and Reset.
-private struct CategoryOrderList: View {
+struct CategoryOrderList: View {
     @ObservedObject private var prefs = Prefs.shared
     @State private var selected: Int?
 
+    /// "Move Flip Flops Up": the button says which category it moves, for
+    /// VoiceOver ("Move Up" with nothing selected).
+    static func moveLabel(_ title: String?, up: Bool) -> String {
+        "Move\(title.map { " " + $0 } ?? "") \(up ? "Up" : "Down")"
+    }
+
     var body: some View {
         let list = GateLibrary.categories(order: prefs.paletteCategoryOrder)
+        let title = list.first { $0.index == selected }?.title
         VStack(alignment: .leading, spacing: 6) {
             List(selection: $selected) {
-                ForEach(list) { c in Text(c.title).tag(c.index) }
+                ForEach(list) { c in
+                    Text(c.title).tag(c.index)
+                        // VoiceOver's Actions rotor: moved without a drag.
+                        .accessibilityAction(named: "Move Up") { SidePanelOptions.move(c.index, by: -1) }
+                        .accessibilityAction(named: "Move Down") { SidePanelOptions.move(c.index, by: 1) }
+                }
                     .onMove { from, to in
                         var moved = list
                         moved.move(fromOffsets: from, toOffset: to)
@@ -748,13 +761,17 @@ private struct CategoryOrderList: View {
             }
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             .frame(width: 220, height: CGFloat(list.count) * 24 + 6)
+            .accessibilityLabel("Categories")
             HStack(spacing: 6) {
                 Button("Move Up") { if let selected { SidePanelOptions.move(selected, by: -1) } }
                     .disabled(selected.map { !SidePanelOptions.move($0, by: -1, apply: false) } ?? true)
+                    .accessibilityLabel(Self.moveLabel(title, up: true))
                 Button("Move Down") { if let selected { SidePanelOptions.move(selected, by: 1) } }
                     .disabled(selected.map { !SidePanelOptions.move($0, by: 1, apply: false) } ?? true)
+                    .accessibilityLabel(Self.moveLabel(title, up: false))
                 Button("Reset") { prefs.paletteCategoryOrder = "" }
                     .disabled(prefs.paletteCategoryOrder.isEmpty)
+                    .accessibilityLabel("Reset Category Order")
             }
             .controlSize(.small)
         }
