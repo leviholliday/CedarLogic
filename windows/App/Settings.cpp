@@ -6,6 +6,7 @@
 // close box closes it, and Ctrl+Tab steps through the pages.
 
 #include "Dialogs.h"
+#include "A11y.h"
 #include "Actions.h"
 #include "ActionsList.h"
 #include "Chrome.h"
@@ -166,10 +167,11 @@ void paintSignals(ID2D1RenderTarget* rt, float, float h, int at) {
 
 // Settings > Appearance's Categories: the side panel's categories in their
 // order, the one chosen (to move) marked; Shift+1... beside the first ten
-// when the panel shows them.
+// when the panel shows them. `focused`: tabbed to (the arrows choose), the
+// chosen one ringed.
 const float kCategoryRowH = 21;
 
-void paintCategories(ID2D1RenderTarget* rt, float w, float h, int at) {
+void paintCategories(ID2D1RenderTarget* rt, float w, float h, int at, bool focused) {
 	const FormLook look = formLook();
 	const D2D1_RECT_F box = D2D1::RectF(0.5f, 0.5f, w - 0.5f, h - 0.5f);
 	fillRound(rt, box, 6, look.field);
@@ -179,9 +181,12 @@ void paintCategories(ID2D1RenderTarget* rt, float w, float h, int at) {
 		const float y = 3 + i * kCategoryRowH;
 		const D2D1_RECT_F row = D2D1::RectF(3, y, w - 3, y + kCategoryRowH);
 		if (i == at) fillRound(rt, row, 4, withAlpha(chrome().accent(), 0.22f));
+		if (i == at && focused) strokeRound(rt, row, 4, chrome().accent(), 1.5f);
 		drawText(rt, t[(size_t)i], D2D1::RectF(row.left + 8, row.top, row.right - 70, row.bottom), 12, look.ink, TextAlign::Leading, i == at);
 		if (i < 10 && prefs().showCategoryKeys)
-			drawText(rt, strf("Shift+%d", (i + 1) % 10), D2D1::RectF(row.right - 70, row.top, row.right - 8, row.bottom), 11, look.dim,
+			drawText(rt, strf("Shift+%d", (i + 1) % 10), D2D1::RectF(row.right - 70, row.top, row.right - 8, row.bottom), 11,
+			         // 4.5:1 or more on the field and on the chosen row (look.dim isn't, on the accent's tint).
+			         withAlpha(look.ink, i == at ? 0.85f : 0.7f),
 			         TextAlign::Trailing);
 	}
 }
@@ -834,9 +839,9 @@ void showPreferencesDialog(HWND parent) {
 	                "the rest yourself. Circuits aren't changed."));
 	// The categories in the category menu's order: click one, then move it.
 	const int categoryCount = (int)sidepanel::titles().size();
-	int categoryAt = 0;
+	int categoryAt = 0, categoryField = -1;
 	const int categoryList = f.add(picture("Categories:", (int)(categoryCount * kCategoryRowH + 6),
-	                                       [&](ID2D1RenderTarget* rt, float w, float h) { paintCategories(rt, w, h, categoryAt); },
+	                                       [&](ID2D1RenderTarget* rt, float w, float h) { paintCategories(rt, w, h, categoryAt, focused(categoryField)); },
 	                                       "The order of the side panel's category menu (and of Shift+1…Shift+0). My Parts stays last."));
 	const int categoryUp = f.add(button("Move Up", false));
 	const int categoryDown = f.add(button("Move Down", true));
@@ -850,6 +855,13 @@ void showPreferencesDialog(HWND parent) {
 		form.enable(categoryDown, all && categoryAt < n - 1);
 		form.enable(categoryReset, !sidepanel::isDefaultOrder());
 		form.refresh(categoryList);
+		// For a screen reader: a list, the one chosen as its value.
+		const HWND h = form.fields[(size_t)categoryList].hwnd;
+		const std::vector<std::string> t = sidepanel::titles();
+		a11y::setRole(h, ROLE_SYSTEM_LIST);
+		a11y::setValue(h, n > 0 ? strf("%s, %d of %d", t[(size_t)categoryAt].c_str(), categoryAt + 1, n) : std::string());
+		a11y::setDescription(h, "Up and Down choose a category; Move Up and Move Down move it.");
+		a11y::changed(h);
 	};
 	auto moveCategory = [&, showCategories](Form& form, int by) {
 		const std::vector<std::string> t = sidepanel::titles();
@@ -857,6 +869,17 @@ void showPreferencesDialog(HWND parent) {
 		sidepanel::move(t[(size_t)categoryAt], by);
 		categoryAt += by;
 		showCategories(form);
+		a11y::announce(GetFocus(), strf("%s moved to %d of %d", t[(size_t)categoryAt - by].c_str(), categoryAt + 1, (int)t.size()));
+	};
+	// The keyboard's way to choose one (Tab to the list, then the arrows).
+	categoryField = categoryList;
+	const std::function<void(int)> stepCategory = [&, showCategories](int by) {
+		const int n = (int)sidepanel::titles().size();
+		if (by == 0 || n == 0) return;
+		categoryAt = std::max(0, std::min(n - 1, categoryAt + by));
+		showCategories(f);
+		const std::vector<std::string> t = sidepanel::titles();
+		a11y::announce(f.fields[(size_t)categoryList].hwnd, strf("%s, %d of %d", t[(size_t)categoryAt].c_str(), categoryAt + 1, n));
 	};
 	on[categoryUp] = [moveCategory](Form& form, int) { moveCategory(form, -1); };
 	on[categoryDown] = [moveCategory](Form& form, int) { moveCategory(form, 1); };
@@ -1103,7 +1126,8 @@ void showPreferencesDialog(HWND parent) {
 		actionsList.init(form);
 		form.enable(hoverField, prefs().actionsOn);
 		actionsList.setDisabled(!prefs().actionsOn);
-		for (const auto& picker : { std::make_pair(swatches, &stepAccent), std::make_pair(styles, &stepStyle), std::make_pair(signals, &stepSignal) }) {
+		for (const auto& picker : { std::make_pair(swatches, &stepAccent), std::make_pair(styles, &stepStyle), std::make_pair(signals, &stepSignal),
+		                            std::make_pair(categoryList, &stepCategory) }) {
 			HWND h = form.fields[picker.first].hwnd;
 			SetWindowSubclass(h, arrowPickProc, 2, (DWORD_PTR)picker.second);
 			SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) | WS_TABSTOP);

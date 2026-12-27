@@ -3,6 +3,7 @@
 // open windows.
 
 #include "App.h"
+#include "A11y.h"
 #include "Actions.h"
 #include "Alert.h"
 #include "Canvas.h"
@@ -122,6 +123,7 @@ std::string gRail, gRailLabel;
 bool gRailCheck = false;   // --rail-check (RailCheck.h)
 bool gSearchCheck = false; // --command-search-check (CommandSearch.h)
 int gSearchExit = 1;
+bool gA11yCheck = false;  // --a11y-check (A11y.h; runs as the search check does)
 bool gSidePanelCheck = false; // --side-panel-check (SidePanelCheck.h)
 bool gNandOnlyCheck = false;  // --nand-only-check (the same file)
 int gSidePanelExit = 1;
@@ -1302,6 +1304,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		if (a == "--click-test") { gClickTest = true; continue; }
 		if (a == "--rail-check") { gRailCheck = true; continue; }
 		if (a == "--command-search-check") { gSearchCheck = true; continue; }
+		if (a == "--a11y-check") { gSearchCheck = gA11yCheck = true; continue; }
 		if (a == "--side-panel-check") { gSidePanelCheck = true; continue; }
 		if (a == "--nand-only-check") { gSidePanelCheck = gNandOnlyCheck = true; continue; }
 		if (a == "--palette-parts" && i + 1 < argc) {
@@ -1683,12 +1686,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	else if (gMenuTest) SetTimer(nullptr, 0, 500, menuTestTick);
 	else if (gRailCheck) SetTimer(nullptr, 0, 500, railCheckTimer);
 	else if (gSidePanelCheck) SetTimer(nullptr, 0, 800, sidePanelCheckTimer);
-	else if (gSearchCheck)
-		cmdsearch::startCheck([](const std::string& s) { writeOut(s); }, [](int code) {
+	else if (gSearchCheck) {
+		auto out = [](const std::string& s) { writeOut(s); };
+		auto finish = [](int code) {
 			gSearchExit = code;
 			for (CircuitWindow* c : std::vector<CircuitWindow*>(circuitWindows())) c->destroy();
 			PostQuitMessage(code);
-		});
+		};
+		if (gA11yCheck) a11y::startCheck(out, finish);
+		else cmdsearch::startCheck(out, finish);
+	}
 	else if (gPrivacyCheck) SetTimer(nullptr, 0, 500, privacyCheckTimer);
 	else if (!gFeedbackTest.empty()) SetTimer(nullptr, 0, 1500, feedbackTestStart);
 	else if (gClickTest) {

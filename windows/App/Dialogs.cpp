@@ -9,6 +9,7 @@
 #include "Collections.h"
 #include "Formula.h"
 #include "Fade.h"
+#include "A11y.h"
 #include "Palette.h"
 
 #include <uxtheme.h>
@@ -1135,6 +1136,9 @@ void Form::build() {
 			const int px = x.side.empty() ? margin : ctrlX, pw = x.side.empty() ? fullW : ctrlW;
 			x.hwnd = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | SS_OWNERDRAW | SS_NOTIFY, px, y, pw, h, dialog, id,
 			                         appInstance(), nullptr);
+			// Named for a screen reader by its label ("Categories:" -> Categories),
+			// as Windows names a control by the label before it.
+			if (!x.side.empty()) a11y::setName(x.hwnd, x.side.back() == ':' ? x.side.substr(0, x.side.size() - 1) : x.side);
 			y += h;
 			tipX = px;
 			tipW = pw;
@@ -1782,7 +1786,9 @@ float swatchSize(float w) {
 	return std::max(12.0f, std::min(24.0f, (w - 4 - (n - 1) * kColorGap) / n));
 }
 
-void paintPartColors(ID2D1RenderTarget* rt, float w, bool own, const partcolor::Rgb& c) {
+// `focusAt`: tabbed to, the one the arrows are on (as partColorAt counts:
+// a colour, -2 Default, -1 Custom...; -3 none) ringed in the ink.
+void paintPartColors(ID2D1RenderTarget* rt, float w, bool own, const partcolor::Rgb& c, int focusAt = -3) {
 	const FormLook look = formLook();
 	const D2D1_COLOR_F accent = chrome().accent();
 	const int at = own ? partcolor::presetOf(c) : -2;   // -2 Default, -1 Custom
@@ -1795,6 +1801,7 @@ void paintPartColors(ID2D1RenderTarget* rt, float w, bool own, const partcolor::
 		if (i == at) strokeRound(rt, D2D1::RectF(box.left - 2.5f, box.top - 2.5f, box.right + 2.5f, box.bottom + 2.5f), s / 2 + 2.5f, accent, 2);
 		fillRound(rt, box, s / 2, D2D1::ColorF((float)p.r, (float)p.g, (float)p.b));
 		strokeRound(rt, box, s / 2, withAlpha(look.ink, 0.25f), 1);
+		if (i == focusAt) strokeRound(rt, D2D1::RectF(box.left - 1, box.top - 1, box.right + 1, box.bottom + 1), s / 2 + 1, look.ink, 1.5f);
 	}
 	// Default and Custom..., as small buttons.
 	auto chip = [&](float x, float cw, const char* text, bool on, const partcolor::Rgb* swatch) {
@@ -1809,9 +1816,41 @@ void paintPartColors(ID2D1RenderTarget* rt, float w, bool own, const partcolor::
 			tx += 16;
 		}
 		drawText(rt, text, D2D1::RectF(tx, r.top + 3, r.right, r.bottom), 12, look.ink, TextAlign::Center, on);
+		return r;
 	};
-	chip(2, kDefaultW, "Default", at == -2, nullptr);
-	chip(2 + kDefaultW + 8, kCustomW, "Custom\u2026", at == -1, at == -1 ? &c : nullptr);
+	const D2D1_RECT_F def = chip(2, kDefaultW, "Default", at == -2, nullptr);
+	const D2D1_RECT_F custom = chip(2 + kDefaultW + 8, kCustomW, "Custom\u2026", at == -1, at == -1 ? &c : nullptr);
+	if (focusAt == -2 || focusAt == -1) {
+		const D2D1_RECT_F r = focusAt == -2 ? def : custom;
+		strokeRound(rt, D2D1::RectF(r.left + 2.5f, r.top + 2.5f, r.right - 2.5f, r.bottom - 2.5f), 4, look.ink, 1.5f);
+	}
+}
+
+// The Colour row by keyboard: Tab to it, Left and Right (Up and Down, Home
+// and End) choose, Space applies. `data`: what's done with a step (+-1, a
+// large one for Home and End; 0 for Space).
+LRESULT CALLBACK partColorKeysProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data) {
+	const std::function<void(int)>* step = reinterpret_cast<const std::function<void(int)>*>(data);
+	switch (msg) {
+	case WM_GETDLGCODE: return DLGC_WANTARROWS | DLGC_WANTCHARS;
+	case WM_KEYDOWN: {
+		const int by = wp == VK_LEFT || wp == VK_UP ? -1 : wp == VK_RIGHT || wp == VK_DOWN ? 1 : wp == VK_HOME ? -1000
+		             : wp == VK_END ? 1000 : wp == VK_SPACE ? 0 : 2;
+		if (by != 2) {
+			guarded("a colour", [&] { (*step)(by); });
+			return 0;
+		}
+		break;
+	}
+	case WM_CHAR:
+		if (wp == ' ') return 0;   // no beep
+		break;
+	case WM_SETFOCUS:
+	case WM_KILLFOCUS:
+		InvalidateRect(h, nullptr, FALSE);
+		break;
+	}
+	return DefSubclassProc(h, msg, wp, lp);
 }
 
 // What a click there picks: a ready-made colour (0...), Default (-2),
@@ -1931,12 +1970,15 @@ void showGateSettings(CircuitWindow* w, long gate) {
 	colorRow.kind = FormField::Picture;
 	colorRow.side = "Colour";
 	colorRow.height = (int)kColorRowH + 30;
+	// The one the keyboard's on (as partColorAt counts), shown while it's tabbed to.
+	int colorFocus = -3, colorField = -1;
 	colorRow.paint = [&](ID2D1RenderTarget* rt, float pw, float) {
 		partcolor::Rgb c;
 		const bool own = ownColor(c);
-		paintPartColors(rt, pw, own, c);
+		const bool focused = colorField >= 0 && GetFocus() == f.fields[(size_t)colorField].hwnd;
+		paintPartColors(rt, pw, own, c, focused ? colorFocus : -3);
 	};
-	const int colorField = f.add(colorRow);
+	colorField = f.add(colorRow);
 	// Apply to All: every part of this type on the page, this one's colour.
 	const int sameType = cl_document_count_same_type(doc, page, gate);
 	int applyField = -1;
@@ -1949,17 +1991,42 @@ void showGateSettings(CircuitWindow* w, long gate) {
 		x.tipLines = 2;
 		applyField = f.add(x);
 	}
+	// For a screen reader: the colour it has now, and the one the keyboard's on.
+	auto colorName = [](int at, const partcolor::Rgb* own) {
+		if (at >= 0) return partcolor::name(at, nullptr);
+		if (at == -2) return std::string("Default");
+		if (own) {
+			const int r = (int)std::lround(own->r * 255), g = (int)std::lround(own->g * 255), b = (int)std::lround(own->b * 255);
+			return strf("Custom (#%02X%02X%02X)", r, g, b);
+		}
+		return std::string("Custom\u2026");
+	};
+	auto currentAt = [&](partcolor::Rgb& c) { return ownColor(c) ? partcolor::presetOf(c) : -2; };
+	auto describeColors = [&](Form& form) {
+		const HWND h = form.fields[(size_t)colorField].hwnd;
+		partcolor::Rgb c;
+		const int now = currentAt(c);
+		const int n = partcolor::count();
+		// Each choice's place: the colours, then Default, then Custom...
+		const int place = colorFocus >= 0 ? colorFocus + 1 : colorFocus == -2 ? n + 1 : n + 2;
+		std::string v = colorName(colorFocus, nullptr);
+		if (colorFocus == now) v += ", current";
+		a11y::setName(h, "Colour: " + colorName(now, now == -1 ? &c : nullptr));
+		a11y::setValue(h, strf("%s, %d of %d", v.c_str(), place, n + 2));
+		a11y::changed(h);
+	};
 	auto setColor = [&](Form& form, bool own, const partcolor::Rgb& c) {
 		cl_edit_select_gate(doc, page, gate);
 		if (cl_edit_color_selection(doc, page, own, c.r, c.g, c.b) > 0) w->edited();
 		form.refresh(colorField);
 		if (applyField >= 0) form.setTip(applyField, applyTip);
+		partcolor::Rgb now;
+		const int at = currentAt(now);
+		describeColors(form);
+		a11y::announce(GetFocus(), "Colour: " + colorName(at, at == -1 ? &now : nullptr));
 	};
-	f.onClick = [&](Form& form, int field, float x, float y) {
-		if (field != colorField) return;
-		RECT r;
-		GetClientRect(form.fields[field].hwnd, &r);
-		const int at = partColorAt((r.right - r.left) / (dpiOf(form.fields[field].hwnd) / 96.0f), x, y);
+	// A choice by keyboard, as a click on it would be (Custom... opens the picker).
+	auto pickColor = [&](Form& form, int at) {
 		partcolor::Rgb c;
 		if (at >= 0) {
 			partcolor::name(at, &c);
@@ -1970,6 +2037,36 @@ void showGateSettings(CircuitWindow* w, long gate) {
 			if (!ownColor(c)) partcolor::name(0, &c);
 			if (partcolor::pick(form.dialog, c)) setColor(form, true, c);
 		}
+	};
+	const std::function<void(int)> stepColor = [&](int by) {
+		const int n = partcolor::count();
+		// In order along the row: 0..n-1, then Default (n), Custom... (n+1).
+		int k = colorFocus >= 0 ? colorFocus : colorFocus == -2 ? n : n + 1;
+		if (by == 0) { pickColor(f, colorFocus); return; }
+		k = std::max(0, std::min(n + 1, k + by));
+		colorFocus = k < n ? k : k == n ? -2 : -1;
+		f.refresh(colorField);
+		describeColors(f);
+		const std::string v = colorName(colorFocus, nullptr);
+		a11y::announce(f.fields[(size_t)colorField].hwnd, strf("%s, %d of %d", v.c_str(), k + 1, n + 2));
+	};
+	f.onInit = [&](Form& form) {
+		const HWND h = form.fields[(size_t)colorField].hwnd;
+		SetWindowSubclass(h, partColorKeysProc, 7, (DWORD_PTR)&stepColor);
+		SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) | WS_TABSTOP);
+		partcolor::Rgb c;
+		colorFocus = currentAt(c);
+		a11y::setRole(h, ROLE_SYSTEM_LIST);
+		a11y::setDescription(h, "Left and Right choose a colour, Space applies it. Ctrl+Z undoes.");
+		describeColors(form);
+	};
+	f.onClick = [&](Form& form, int field, float x, float y) {
+		if (field != colorField) return;
+		RECT r;
+		GetClientRect(form.fields[field].hwnd, &r);
+		const int at = partColorAt((r.right - r.left) / (dpiOf(form.fields[field].hwnd) / 96.0f), x, y);
+		if (at != -3) colorFocus = at;
+		pickColor(form, at);
 	};
 	// A number is checked against the library's range, as the wx dialog does.
 	// A whole number is just digits: the engine would read 1e3 as 1 and 0x20
