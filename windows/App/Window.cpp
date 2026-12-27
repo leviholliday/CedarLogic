@@ -1608,6 +1608,8 @@ void CircuitWindow::prefsChanged() {
 }
 
 void CircuitWindow::showPaletteCategory(int index) {
+	// The library categories listed now (NAND only lists three): past them, nothing.
+	if (palette == nullptr || !palette->hasLibraryCategory(index)) return;
 	if (!prefs().showPalette || focusOn) togglePalette();
 	palette->showCategory(index);
 }

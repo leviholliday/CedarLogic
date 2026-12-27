@@ -6,6 +6,7 @@
 #include "Commands.h"
 #include "Palette.h"
 #include "Rail.h"
+#include "Welcome.h"
 #include "Window.h"
 
 #include <algorithm>
@@ -489,6 +490,10 @@ int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out) {
 	w->showPaletteCategory(1);
 	check(pal->shownLibraryCategory() == nandTitles[1], "  Shift+2 follows the list shown: " + pal->shownLibraryCategory());
 	w->showPaletteCategory(0);
+	w->showPaletteCategory(3);
+	w->showPaletteCategory(9);
+	check(pal->shownLibraryCategory() == nandTitles[0], "  Shift+4 and Shift+0, past the three listed, do nothing (not My Parts): " +
+	                                                        (pal->shownLibraryCategory().empty() ? std::string("My Parts") : pal->shownLibraryCategory()));
 	pal->setSearch("nand");
 	pump(0.05);
 	const std::vector<std::string> foundNand = pal->shownGates();
@@ -631,6 +636,39 @@ int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out) {
 		pump(0.2);
 		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && !pal->noteShown() && everyGateShown(pal) == defaultGates,
 		      "View > Side Panel > All Parts: every gate back, no note");
+	}
+
+	// ---- The Guided Tour adds an AND gate: all parts while it runs, said on
+	// its first card, and NOR only back when it ends (a choice made during it kept).
+	{
+		w->run(CMD_PARTS_NOR);
+		pump(0.1);
+		welcome::startTour(w);
+		pump(0.2);
+		const std::string first = welcome::tourStepText(0);
+		check(welcome::tourWindow() != nullptr && prefs().paletteParts == CL_PALETTE_PARTS_ALL && !pal->noteShown() &&
+		          sidepanel::offered("AA_AND2") && settingsLine("sidePanelPartsTour") == "sidePanelPartsTour=2",
+		      "Guided Tour with NOR only on: all parts while it runs (" + settingsLine("sidePanelParts") + ", " + settingsLine("sidePanelPartsTour") + ")");
+		check(first.find("all parts for the tour; NOR Only comes back after") != std::string::npos, "  and its first card says so: " + first);
+		welcome::stopTour();
+		pump(0.2);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NOR && pal->noteShown() && settingsLine("sidePanelParts") == "sidePanelParts=2" &&
+		          settingsLine("sidePanelPartsTour").empty(),
+		      "  closed: NOR only back, saved");
+		welcome::startTour(w);
+		pump(0.1);
+		w->run(CMD_PARTS_NAND);
+		welcome::stopTour();
+		pump(0.1);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND, "  NAND only picked during it: kept");
+		w->run(CMD_PARTS_ALL);
+		welcome::startTour(w);
+		pump(0.1);
+		check(welcome::tourStepText(0).find("for the tour") == std::string::npos && settingsLine("sidePanelPartsTour").empty(),
+		      "  with all parts on: nothing changed, nothing said");
+		welcome::stopTour();
+		pump(0.1);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL, "  and all parts after it");
 	}
 
 	gOut(gFailed ? strf("nand only check: %d of %d failed\n", gFailed, gPassed + gFailed)

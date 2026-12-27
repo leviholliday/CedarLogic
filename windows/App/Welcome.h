@@ -65,6 +65,8 @@ HWND tourWindow();
 bool isOpen();
 // The lesson put away (Show Me Around starting).
 void stopTour();
+// A step's words (--nand-only-check).
+std::string tourStepText(int step);
 // --rail-check: the welcome closed the way `exit` says (without opening
 // what that way opens next, a template's sheet or the shortcut list).
 void finishForTest(showme::WelcomeExit exit);
