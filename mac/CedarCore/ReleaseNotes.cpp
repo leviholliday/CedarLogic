@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include "ApiGuard.h"
 
 namespace clnotes {
 
@@ -217,6 +218,6 @@ std::string promptText(const Highlights& h) {
 }  // namespace clnotes
 
 // For the Mac app (CedarCore.h): versionNotesLink, malloc'd.
-extern "C" char* cl_release_notes_link(const char* version) {
+extern "C" char* cl_release_notes_link(const char* version) try {
 	return strdup(clnotes::versionNotesLink(version ? version : "").c_str());
-}
+} CL_API_CATCH

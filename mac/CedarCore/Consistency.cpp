@@ -17,6 +17,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -40,7 +41,7 @@ bool reaches(const wireSegment& s, float px, float py) {
 
 }  // namespace
 
-bool cl_document_check(const CLDocument* constDoc, char* why, int whyLen) {
+bool cl_document_check(const CLDocument* constDoc, char* why, int whyLen) try {
 	if (why != nullptr && whyLen > 0) why[0] = 0;
 	if (constDoc == nullptr) return true;
 	CLDocument* doc = const_cast<CLDocument*>(constDoc);   // the engine's getters aren't const
@@ -114,4 +115,8 @@ bool cl_document_check(const CLDocument* constDoc, char* why, int whyLen) {
 		}
 	}
 	return true;
-}
+} CL_API_CATCH
+
+long cl_api_errors_caught(void) try {
+	return cl::apiErrorsCaught.load();
+} CL_API_CATCH

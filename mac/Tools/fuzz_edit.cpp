@@ -993,7 +993,10 @@ int main(int argc, char** argv) {
 		const unsigned long long seed = first + i;
 		const char* start = starts.empty() ? nullptr : starts[seed % starts.size()];
 		if (getenv("CL_FUZZ_SAYSEED")) { printf("seed %llu from %s\n", seed, chain && !carry.empty() ? "the previous seed" : start ? start : "new"); fflush(stdout); }
+		const long caught = cl_api_errors_caught();
 		if (!oneSeed(seed, ops, start, chain ? &carry : nullptr)) bad++;
+		// ApiGuard.h stops C++ exceptions at the C API; one there is a failure too.
+		else if (cl_api_errors_caught() != caught) { printf("seed %llu: a call into the engine stopped on a C++ exception (see stderr)\n", seed); bad++; }
 		if ((i + 1) % 25 == 0) { printf("%d/%d seeds, %d failed\n", i + 1, count, bad); fflush(stdout); }
 	}
 	printf("%d seeds, %d failed\n", count, bad);

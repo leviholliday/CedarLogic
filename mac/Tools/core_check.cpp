@@ -7,6 +7,8 @@
 #include "guiWire.h"
 #include "route/WireRoute.h"
 #include "Formula.h"
+#include "ApiGuard.h"
+#include <stdexcept>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -1442,6 +1444,47 @@ static void formulaCases() {
 #endif
 }
 
+// ---- No C++ exception reaches the app -------------------------------------------
+
+// Next tier of the 2026-11 review: no cl_* function caught exceptions (one
+// catch in Document.cpp), so any std::out_of_range, bad_alloc or the like
+// unwound into Swift, Win32 or GTK frames: undefined behaviour, in practice
+// the app quitting. Every one is now a function-try-block (ApiGuard.h);
+// api-guard.py (ctest api_guard_check) checks none is missing. These calls
+// stand in for an engine call that throws, one per kind of return value.
+struct GuardRect { double x, y; int n; };
+static bool throwNow = true;
+static int guardedInt() try { if (throwNow) throw std::out_of_range("test"); return 7; } CL_API_CATCH
+static bool guardedBool() try { if (throwNow) throw std::bad_alloc(); return true; } CL_API_CATCH
+static CLDocument* guardedPointer() try { if (throwNow) throw 42; return reinterpret_cast<CLDocument*>(8); } CL_API_CATCH
+static const char* guardedText() try { if (throwNow) throw std::runtime_error("test"); return "text"; } CL_API_CATCH
+static char* guardedOwnedText() try { if (throwNow) throw std::runtime_error("test"); static char t[] = "x"; return t; } CL_API_CATCH
+static double guardedDouble() try { if (throwNow) throw std::logic_error("test"); return 2.5; } CL_API_CATCH
+static GuardRect guardedStruct() try { if (throwNow) throw std::logic_error("test"); return { 1, 2, 3 }; } CL_API_CATCH
+static int voidRan = 0;
+static void guardedVoid() try { voidRan++; if (throwNow) throw std::logic_error("test"); voidRan++; } CL_API_CATCH_VOID
+
+static void apiGuardCases() {
+	printf("a C++ exception stops at the C API\n");
+	// Everything before this ran hostile files, pastes and edits through the
+	// real C API: none of it may have needed the guard.
+	CHECK(cl_api_errors_caught() == 0, "no real call in core_check stopped on an exception");
+	const long before = cl_api_errors_caught();
+	throwNow = true;
+	const GuardRect r = guardedStruct();
+	const char* text = guardedText();
+	CHECK(guardedInt() == 0 && !guardedBool() && guardedPointer() == nullptr && guardedOwnedText() == nullptr
+	      && guardedDouble() == 0.0 && r.x == 0 && r.y == 0 && r.n == 0 && text != nullptr && text[0] == 0,
+	      "a call that throws returns 0, false, NULL, an empty struct, or \"\" for text");
+	guardedVoid();
+	CHECK(voidRan == 1, "a void call that throws stops there, and returns");
+	CHECK(cl_api_errors_caught() == before + 8, "... and each is counted (cl_api_errors_caught)");
+	throwNow = false;
+	CHECK(guardedInt() == 7 && guardedBool() && std::strcmp(guardedText(), "text") == 0 && guardedDouble() == 2.5
+	      && guardedStruct().n == 3, "calls that don't throw return what they return");
+	CHECK(cl_api_errors_caught() == before + 8, "... and aren't counted");
+}
+
 int main(int argc, char** argv) {
 	if (argc < 2 || !cl_library_load(argv[1])) { fprintf(stderr, "usage: core_check gatedefs [fixtures-dir]\n"); return 2; }
 	if (argc > 2) fixtures = argv[2];
@@ -1464,6 +1507,7 @@ int main(int argc, char** argv) {
 	unknownGateCases();
 	touchingPinsCases();
 	formulaCases();
+	apiGuardCases();
 
 	printf(fails ? "%d FAILED\n" : "all passed\n", fails);
 	return fails ? 1 : 0;

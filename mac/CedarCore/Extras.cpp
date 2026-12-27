@@ -23,6 +23,7 @@
 #include <map>
 #include <queue>
 #include <sstream>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -77,15 +78,15 @@ static void drawEx(CLDocument* doc, int page, CLContext ctx, double backingScale
 
 void cl_document_draw_ex(CLDocument* doc, int page, CLContext ctx, double backingScale,
                          double originX, double originY, double unitsPerPoint,
-                         const CLDrawOptions* o) {
+                         const CLDrawOptions* o) try {
 	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, false, false);
-}
+} CL_API_CATCH_VOID
 
 void cl_document_draw_picture(CLDocument* doc, int page, CLContext ctx, double backingScale,
                               double originX, double originY, double unitsPerPoint,
-                              const CLDrawOptions* o, bool classic) {
+                              const CLDrawOptions* o, bool classic) try {
 	drawEx(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, o, classic, true);
-}
+} CL_API_CATCH_VOID
 
 // What a move in progress on a page moves: its gates, and the wires that go
 // with them (selected ones moving whole, and those that end on a moving part
@@ -132,7 +133,7 @@ static void splitRigid(const ClMovingSet& all, ClMovingSet& rigid, ClMovingSet& 
 
 bool cl_document_draw_layer(CLDocument* doc, int page, CLContext ctx, double backingScale,
                             double originX, double originY, double unitsPerPoint,
-                            const CLDrawOptions* o, int layer) {
+                            const CLDrawOptions* o, int layer) try {
 	if (o == nullptr || o->thumbnail) return false;
 	if (layer != CL_LAYER_STATIC && layer != CL_LAYER_MOVING && layer != CL_LAYER_MOVING_RIGID && layer != CL_LAYER_MOVING_LIVE)
 		return false;
@@ -156,10 +157,10 @@ bool cl_document_draw_layer(CLDocument* doc, int page, CLContext ctx, double bac
 	const int look = o->ink == CL_INK_ALWAYS_PRINT ? kInkLookPrint : (o->dark || o->simView) ? kInkLookDark : kInkLookLight;
 	clDrawPageLayer(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, s, o->ink, look, &moving, layer);
 	return true;
-}
+} CL_API_CATCH
 
 bool cl_document_moving_rigid(const CLDocument* doc, int page, double* dx, double* dy,
-                              double* left, double* bottom, double* right, double* top) {
+                              double* left, double* bottom, double* right, double* top) try {
 	ClMovingSet moving, rigid, live;
 	if (!movingSet(doc, page, moving)) return false;
 	splitRigid(moving, rigid, live);
@@ -184,9 +185,9 @@ bool cl_document_moving_rigid(const CLDocument* doc, int page, double* dx, doubl
 	if (bottom) *bottom = box.getBottom();
 	if (top) *top = box.getTop();
 	return true;
-}
+} CL_API_CATCH
 
-unsigned long long cl_document_moving_signature(const CLDocument* doc, int page) {
+unsigned long long cl_document_moving_signature(const CLDocument* doc, int page) try {
 	ClMovingSet moving;
 	if (!movingSet(doc, page, moving)) return 0;
 	// FNV-1a over the ids, gates then wires, and where the move started.
@@ -202,9 +203,9 @@ unsigned long long cl_document_moving_signature(const CLDocument* doc, int page)
 	mix(bx);
 	mix(by);
 	return h ? h : 1;
-}
+} CL_API_CATCH
 
-void cl_accent_color(int index, bool dark, double* r, double* g, double* b) {
+void cl_accent_color(int index, bool dark, double* r, double* g, double* b) try {
 	cl::render::RenderStyle s;
 	s.darkMode = dark;
 	s.accentIndex = index;
@@ -212,23 +213,23 @@ void cl_accent_color(int index, bool dark, double* r, double* g, double* b) {
 	if (r) *r = c.r;
 	if (g) *g = c.g;
 	if (b) *b = c.b;
-}
+} CL_API_CATCH_VOID
 
-void cl_set_wire_dots(bool atBends, double radius) {
+void cl_set_wire_dots(bool atBends, double radius) try {
 	appConfig().appSettings.wireConnVisible = atBends;
 	appConfig().appSettings.wireConnRadius = (float)radius;
-}
+} CL_API_CATCH_VOID
 
-void cl_set_low_wire_color(bool on, double r, double g, double b) {
+void cl_set_low_wire_color(bool on, double r, double g, double b) try {
 	cl::render::SignalColors& c = cl::render::signalColors(true);
 	c.lowOnDark = on;
 	c.lowDark = cl::render::Color((float)r, (float)g, (float)b, 1);
-}
+} CL_API_CATCH_VOID
 
-int cl_document_gate_count(const CLDocument* doc, int page) {
+int cl_document_gate_count(const CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	return p ? (int)p->getGateList()->size() : 0;
-}
+} CL_API_CATCH
 
 // ---- Simulation View ------------------------------------------------------------
 // GUICanvas::drawSignalFlowInto: dashes cover wherever (distance from the
@@ -237,7 +238,7 @@ int cl_document_gate_count(const CLDocument* doc, int page) {
 
 void cl_simview_draw_flow(CLDocument* doc, int pageIndex, CLContext ctx, double backingScale,
                           double originX, double originY, double unitsPerPoint, double phasePoints,
-                          double wireScale) {
+                          double wireScale) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr || ctx == nullptr || unitsPerPoint <= 0) return;
 	using cl::render::Color;
@@ -354,9 +355,9 @@ void cl_simview_draw_flow(CLDocument* doc, int pageIndex, CLContext ctx, double 
 		scene.lines(&pts[0], pts.size(), glow);
 		scene.lines(&pts[0], pts.size(), core);
 	}
-}
+} CL_API_CATCH_VOID
 
-int cl_simview_chips(CLDocument* doc, int pageIndex, CLSimChip* out, int max) {
+int cl_simview_chips(CLDocument* doc, int pageIndex, CLSimChip* out, int max) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	struct Chip { float y, x; bool in, lit; };
@@ -382,12 +383,12 @@ int cl_simview_chips(CLDocument* doc, int pageIndex, CLSimChip* out, int max) {
 			n++;
 		}
 	return n;
-}
+} CL_API_CATCH
 
 // ---- Simulation View in a classroom: projector mode, Predict, then reveal ----------
 
 void cl_simview_draw_page(CLDocument* doc, int page, CLContext ctx, double backingScale,
-                          double originX, double originY, double unitsPerPoint, const CLSimViewStyle* o) {
+                          double originX, double originY, double unitsPerPoint, const CLSimViewStyle* o) try {
 	if (o == nullptr) return;
 	cl::render::RenderStyle s = cl::render::RenderStyle::screen(true);
 	s.simView = true;
@@ -398,11 +399,11 @@ void cl_simview_draw_page(CLDocument* doc, int page, CLContext ctx, double backi
 	s.coverOutputs = o->predict;
 	// The theme's colours (Simulation View is dark); Predict's covers go on top.
 	clDrawPage(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, s, o->ink, kInkLookDark);
-}
+} CL_API_CATCH_VOID
 
 void cl_simview_draw_page_covering(CLDocument* doc, int page, CLContext ctx, double backingScale,
                                    double originX, double originY, double unitsPerPoint, const CLSimViewStyle* o,
-                                   const long* gates, int count) {
+                                   const long* gates, int count) try {
 	if (o == nullptr) return;
 	cl::render::RenderStyle s = cl::render::RenderStyle::screen(true);
 	s.simView = true;
@@ -415,7 +416,7 @@ void cl_simview_draw_page_covering(CLDocument* doc, int page, CLContext ctx, dou
 	for (int i = 0; gates && i < count; i++) only.push_back((unsigned long)gates[i]);
 	s.coverOnly = &only;
 	clDrawPage(doc, page, ctx, backingScale, originX, originY, unitsPerPoint, s, o->ink, kInkLookDark);
-}
+} CL_API_CATCH_VOID
 
 }  // extern "C"
 
@@ -502,7 +503,7 @@ std::string hexText(int value, int digits) {
 
 extern "C" {
 
-int cl_simview_lights(CLDocument* doc, int pageIndex, CLSimLight* out, int max) {
+int cl_simview_lights(CLDocument* doc, int pageIndex, CLSimLight* out, int max) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	std::vector<std::pair<std::pair<float, float>, guiGate*>> found;
@@ -522,9 +523,9 @@ int cl_simview_lights(CLDocument* doc, int pageIndex, CLSimLight* out, int max) 
 		n++;
 	}
 	return n;
-}
+} CL_API_CATCH
 
-long cl_simview_light_at(CLDocument* doc, int pageIndex, double x, double y, int* digit) {
+long cl_simview_light_at(CLDocument* doc, int pageIndex, double x, double y, int* digit) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (digit) *digit = 0;
 	if (page == nullptr) return -1;
@@ -544,9 +545,9 @@ long cl_simview_light_at(CLDocument* doc, int pageIndex, double x, double y, int
 		return (long)g->getID();
 	}
 	return -1;
-}
+} CL_API_CATCH
 
-int cl_simview_light_name(CLDocument* doc, int pageIndex, long gate, char* buf, int len) {
+int cl_simview_light_name(CLDocument* doc, int pageIndex, long gate, char* buf, int len) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	std::string name;
 	if (page != nullptr) {
@@ -611,11 +612,11 @@ int cl_simview_light_name(CLDocument* doc, int pageIndex, long gate, char* buf, 
 		buf[len - 1] = 0;
 	}
 	return (int)name.size();
-}
+} CL_API_CATCH
 
 void cl_simview_draw_predict(CLDocument* doc, int pageIndex, CLContext ctx, double backingScale,
                              double originX, double originY, double unitsPerPoint,
-                             const CLPredictMark* marks, int count, bool projector) {
+                             const CLPredictMark* marks, int count, bool projector) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr || ctx == nullptr || unitsPerPoint <= 0 || marks == nullptr) return;
 	using cl::render::Color;
@@ -687,7 +688,7 @@ void cl_simview_draw_predict(CLDocument* doc, int pageIndex, CLContext ctx, doub
 		               Color(0.05f, 0.07f, 0.09f, 0.92f));
 		centred(tag, cx, ty, th, c);
 	}
-}
+} CL_API_CATCH_VOID
 
 }  // extern "C"
 
@@ -756,20 +757,20 @@ void resetForPageChange(CLDocument* doc) {
 
 extern "C" {
 
-bool cl_document_close_page(CLDocument* doc, int page) {
+bool cl_document_close_page(CLDocument* doc, int page) try {
 	if (doc == nullptr || page < 0 || page >= (int)doc->pages.size() || doc->pages.size() < 2) return false;
 	resetForPageChange(doc);
 	doc->edited = true;
 	return doc->circuit.GetCommandProcessor()->Submit(new ClosePageCommand(doc, page));
-}
+} CL_API_CATCH
 
-bool cl_edit_undo_is_close_page(const CLDocument* doc) {
+bool cl_edit_undo_is_close_page(const CLDocument* doc) try {
 	return doc && const_cast<CLDocument*>(doc)->circuit.GetCommandProcessor()->GetUndoName() == "Close Page";
-}
+} CL_API_CATCH
 
-int cl_document_page_to_show(const CLDocument* doc) { return doc ? doc->pageToShow : -1; }
+int cl_document_page_to_show(const CLDocument* doc) try { return doc ? doc->pageToShow : -1; } CL_API_CATCH
 
-void cl_document_move_page(CLDocument* doc, int from, int to) {
+void cl_document_move_page(CLDocument* doc, int from, int to) try {
 	if (doc == nullptr) return;
 	const int n = (int)doc->pages.size();
 	if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
@@ -778,19 +779,19 @@ void cl_document_move_page(CLDocument* doc, int from, int to) {
 	doc->pages.erase(doc->pages.begin() + from);
 	doc->pages.insert(doc->pages.begin() + to, std::move(p));
 	doc->edited = true;
-}
+} CL_API_CATCH_VOID
 
-unsigned long long cl_document_page_id(const CLDocument* doc, int page) {
+unsigned long long cl_document_page_id(const CLDocument* doc, int page) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;
 	return p ? p->uid : 0;
-}
+} CL_API_CATCH
 
-int cl_document_page_index(const CLDocument* doc, unsigned long long id) {
+int cl_document_page_index(const CLDocument* doc, unsigned long long id) try {
 	if (doc == nullptr || id == 0) return -1;
 	for (size_t i = 0; i < doc->pages.size(); i++)
 		if (doc->pages[i] && doc->pages[i]->uid == id) return (int)i;
 	return -1;
-}
+} CL_API_CATCH
 
 // ---- Memory (RamPopupDialog) -------------------------------------------------------
 
@@ -799,7 +800,7 @@ static guiGateRAM* ramGate(const CLDocument* doc, long gate) {
 	return dynamic_cast<guiGateRAM*>(const_cast<CLDocument*>(doc)->circuit.getGate((unsigned long)gate));
 }
 
-bool cl_ram_info(const CLDocument* doc, long gate, int* addressBits, int* dataBits) {
+bool cl_ram_info(const CLDocument* doc, long gate, int* addressBits, int* dataBits) try {
 	guiGateRAM* g = ramGate(doc, gate);
 	if (g == nullptr) return false;
 	int a = 0, d = 0;
@@ -808,24 +809,24 @@ bool cl_ram_info(const CLDocument* doc, long gate, int* addressBits, int* dataBi
 	if (addressBits) *addressBits = a;
 	if (dataBits) *dataBits = d;
 	return a > 0 && d > 0;
-}
+} CL_API_CATCH
 
-unsigned long cl_ram_value(CLDocument* doc, long gate, unsigned long address) {
+unsigned long cl_ram_value(CLDocument* doc, long gate, unsigned long address) try {
 	guiGateRAM* g = ramGate(doc, gate);
 	return g ? g->getValueAt(address) : 0;
-}
+} CL_API_CATCH
 
-long cl_ram_last_read(CLDocument* doc, long gate) {
+long cl_ram_last_read(CLDocument* doc, long gate) try {
 	guiGateRAM* g = ramGate(doc, gate);
 	return g ? g->getLastRead() : -1;
-}
+} CL_API_CATCH
 
-long cl_ram_last_written(CLDocument* doc, long gate) {
+long cl_ram_last_written(CLDocument* doc, long gate) try {
 	guiGateRAM* g = ramGate(doc, gate);
 	return g ? g->getLastWritten() : -1;
-}
+} CL_API_CATCH
 
-void cl_ram_set(CLDocument* doc, long gate, unsigned long address, unsigned long value) {
+void cl_ram_set(CLDocument* doc, long gate, unsigned long address, unsigned long value) try {
 	if (ramGate(doc, gate) == nullptr) return;
 	std::ostringstream name;
 	name << "Address:" << address;
@@ -835,25 +836,25 @@ void cl_ram_set(CLDocument* doc, long gate, unsigned long address, unsigned long
 		new klsMessage::Message_SET_GATE_PARAM((unsigned long)gate, name.str(), v.str())));
 	doc->circuit.sendMessageToCore(klsMessage::Message(klsMessage::MT_UPDATE_GATES));
 	doc->edited = true;
-}
+} CL_API_CATCH_VOID
 
-void cl_ram_load_file(CLDocument* doc, long gate, const char* path) {
+void cl_ram_load_file(CLDocument* doc, long gate, const char* path) try {
 	if (ramGate(doc, gate) == nullptr || path == nullptr) return;
 	doc->circuit.sendMessageToCore(klsMessage::Message(klsMessage::MT_SET_GATE_PARAM,
 		new klsMessage::Message_SET_GATE_PARAM((unsigned long)gate, "READ_FILE", std::string(path))));
 	doc->circuit.sendMessageToCore(klsMessage::Message(klsMessage::MT_UPDATE_GATES));
 	doc->edited = true;
-}
+} CL_API_CATCH_VOID
 
-void cl_ram_save_file(CLDocument* doc, long gate, const char* path) {
+void cl_ram_save_file(CLDocument* doc, long gate, const char* path) try {
 	if (ramGate(doc, gate) == nullptr || path == nullptr) return;
 	doc->circuit.sendMessageToCore(klsMessage::Message(klsMessage::MT_SET_GATE_PARAM,
 		new klsMessage::Message_SET_GATE_PARAM((unsigned long)gate, "WRITE_FILE", std::string(path))));
-}
+} CL_API_CATCH_VOID
 
 // ---- The guided tour (Welcome.cpp's Circuit) ---------------------------------------
 
-void cl_tour_status(CLDocument* doc, int pageIndex, CLTourStatus* out) {
+void cl_tour_status(CLDocument* doc, int pageIndex, CLTourStatus* out) try {
 	if (out == nullptr) return;
 	*out = CLTourStatus();
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
@@ -885,6 +886,6 @@ void cl_tour_status(CLDocument* doc, int pageIndex, CLTourStatus* out) {
 	for (guiGate* l : lights)
 		for (const auto& c : l->getConnections())
 			if (c.second && !c.second->getState().empty() && c.second->getState()[0] == ONE) out->lightOn = true;
-}
+} CL_API_CATCH_VOID
 
 }  // extern "C"

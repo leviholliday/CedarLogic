@@ -34,6 +34,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <sstream>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -558,7 +559,7 @@ void settleGesture(CLDocument* doc) { clEndGesture(doc, true); }
 
 extern "C" {
 
-int cl_edit_press(CLDocument* doc, int pageIndex, double x, double y, int modifiers, double unitsPerPoint) {
+int cl_edit_press(CLDocument* doc, int pageIndex, double x, double y, int modifiers, double unitsPerPoint) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return CL_PRESS_NOTHING;
 	EditGesture& g = doc->gesture;
@@ -658,9 +659,9 @@ int cl_edit_press(CLDocument* doc, int pageIndex, double x, double y, int modifi
 	g.mode = EditGesture::BoxSelect;
 	g.box.reset();
 	return CL_PRESS_BOX;
-}
+} CL_API_CATCH
 
-void cl_edit_drag(CLDocument* doc, double x, double y) {
+void cl_edit_drag(CLDocument* doc, double x, double y) try {
 	if (doc == nullptr) return;
 	EditGesture& g = doc->gesture;
 	GUICanvas* page = doc->page(g.page);
@@ -729,11 +730,11 @@ void cl_edit_drag(CLDocument* doc, double x, double y) {
 			if (g.box.overlaps(e.second->getBBox())) e.second->select(); else e.second->unselect();
 		}
 	}
-}
+} CL_API_CATCH_VOID
 
-void cl_edit_release(CLDocument* doc, double x, double y) { cl_edit_release_ex(doc, x, y, true); }
+void cl_edit_release(CLDocument* doc, double x, double y) try { cl_edit_release_ex(doc, x, y, true); } CL_API_CATCH_VOID
 
-int cl_edit_release_ex(CLDocument* doc, double x, double y, bool stepClock) {
+int cl_edit_release_ex(CLDocument* doc, double x, double y, bool stepClock) try {
 	if (doc == nullptr) return CL_CLICK_NONE;
 	int clicked = CL_CLICK_NONE;
 	EditGesture& g = doc->gesture;
@@ -783,9 +784,9 @@ int cl_edit_release_ex(CLDocument* doc, double x, double y, bool stepClock) {
 	}
 	g = EditGesture();
 	return clicked;
-}
+} CL_API_CATCH
 
-void cl_edit_cancel(CLDocument* doc) {
+void cl_edit_cancel(CLDocument* doc) try {
 	if (doc == nullptr) return;
 	EditGesture& g = doc->gesture;
 	discardPendingConnects(doc, g);
@@ -800,47 +801,47 @@ void cl_edit_cancel(CLDocument* doc) {
 	}
 	if (GUICanvas* page = doc->page(g.page)) page->collisionUpdate();
 	g = EditGesture();
-}
+} CL_API_CATCH_VOID
 
-bool cl_edit_box(const CLDocument* doc, double* left, double* bottom, double* right, double* top) {
+bool cl_edit_box(const CLDocument* doc, double* left, double* bottom, double* right, double* top) try {
 	if (doc == nullptr || doc->gesture.mode != EditGesture::BoxSelect) return false;
 	klsBBox b = doc->gesture.box;
 	if (b.empty()) return false;
 	*left = b.getLeft(); *right = b.getRight(); *bottom = b.getBottom(); *top = b.getTop();
 	return true;
-}
+} CL_API_CATCH
 
-void cl_edit_select_all(CLDocument* doc, int pageIndex) {
+void cl_edit_select_all(CLDocument* doc, int pageIndex) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return;
 	for (auto& g : *page->getGateList()) if (g.second) g.second->select();
 	for (auto& w : *page->getWireList()) if (w.second) w.second->select();
-}
+} CL_API_CATCH_VOID
 
-void cl_edit_select_none(CLDocument* doc, int pageIndex) {
+void cl_edit_select_none(CLDocument* doc, int pageIndex) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return;
 	page->unselectAllGates();
 	page->unselectAllWires();
-}
+} CL_API_CATCH_VOID
 
-int cl_edit_selected_gate_count(const CLDocument* doc, int pageIndex) {
+int cl_edit_selected_gate_count(const CLDocument* doc, int pageIndex) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	int n = 0;
 	for (auto& g : *page->getGateList()) if (g.second && g.second->isSelected()) n++;
 	return n;
-}
+} CL_API_CATCH
 
-int cl_edit_selected_wire_count(const CLDocument* doc, int pageIndex) {
+int cl_edit_selected_wire_count(const CLDocument* doc, int pageIndex) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	int n = 0;
 	for (auto& w : *page->getWireList()) if (w.second && w.second->isSelected()) n++;
 	return n;
-}
+} CL_API_CATCH
 
-void cl_edit_delete(CLDocument* doc, int pageIndex) {
+void cl_edit_delete(CLDocument* doc, int pageIndex) try {
 	settleGesture(doc);
 	settleTidy(doc);
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
@@ -858,9 +859,9 @@ void cl_edit_delete(CLDocument* doc, int pageIndex) {
 	if (gates.empty() && wires.empty()) return;
 	submit(doc, page, new cmdDeleteSelection(&doc->circuit, page, gates, wires));
 	page->collisionUpdate();
-}
+} CL_API_CATCH_VOID
 
-void cl_edit_rotate(CLDocument* doc, int pageIndex) {
+void cl_edit_rotate(CLDocument* doc, int pageIndex) try {
 	settleGesture(doc);
 	settleTidy(doc);
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
@@ -890,9 +891,9 @@ void cl_edit_rotate(CLDocument* doc, int pageIndex) {
 	// Applied above; the block's first Do is a no-op, so this only records it.
 	submit(doc, page, new cmdPasteBlock(steps, "Rotate"));
 	page->collisionUpdate();
-}
+} CL_API_CATCH_VOID
 
-void cl_edit_nudge(CLDocument* doc, int pageIndex, double dx, double dy) {
+void cl_edit_nudge(CLDocument* doc, int pageIndex, double dx, double dy) try {
 	settleGesture(doc);
 	settleTidy(doc);
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
@@ -907,9 +908,9 @@ void cl_edit_nudge(CLDocument* doc, int pageIndex, double dx, double dy) {
 	for (auto& ws : movedWires) if (guiWire* w = doc->circuit.getWire(ws.id)) w->move(ws.point, d);
 	for (auto& gs : moved) if (guiGate* g = doc->circuit.getGate(gs.id)) g->setGLcoords(gs.x + d.x, gs.y + d.y);
 	commitMove(doc, page, moved, movedWires, attached, d);
-}
+} CL_API_CATCH_VOID
 
-bool cl_edit_add_gate(CLDocument* doc, int pageIndex, const char* libGateName, double x, double y) {
+bool cl_edit_add_gate(CLDocument* doc, int pageIndex, const char* libGateName, double x, double y) try {
 	settleGesture(doc);
 	settleTidy(doc);
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
@@ -928,9 +929,9 @@ bool cl_edit_add_gate(CLDocument* doc, int pageIndex, const char* libGateName, d
 	created->select();
 	page->collisionUpdate();
 	return true;
-}
+} CL_API_CATCH
 
-const char* cl_edit_copy(CLDocument* doc, int pageIndex) {
+const char* cl_edit_copy(CLDocument* doc, int pageIndex) try {
 	scratch.clear();
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return "";
@@ -940,10 +941,10 @@ const char* cl_edit_copy(CLDocument* doc, int pageIndex) {
 	klsClipboard cb;
 	scratch = cb.serializeBlock(&doc->circuit, page, gates, wires);
 	return scratch.c_str();
-}
+} CL_API_CATCH
 
 bool cl_edit_paste(CLDocument* doc, int pageIndex, const char* text, double x, double y, bool shift,
-                   const char** clipboardOut) {
+                   const char** clipboardOut) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (clipboardOut) *clipboardOut = "";
 	if (page == nullptr || text == nullptr) return false;
@@ -997,15 +998,15 @@ bool cl_edit_paste(CLDocument* doc, int pageIndex, const char* text, double x, d
 	scratch = klsClipboard::rewrittenText;
 	if (clipboardOut) *clipboardOut = scratch.c_str();
 	return true;
-}
+} CL_API_CATCH
 
-int cl_edit_undo_count(const CLDocument* doc) {
+int cl_edit_undo_count(const CLDocument* doc) try {
 	return doc ? (int)const_cast<GUICircuit&>(doc->circuit).GetCommandProcessor()->UndoCount() : 0;
-}
+} CL_API_CATCH
 
-long cl_edit_steps_made(const CLDocument* doc) {
+long cl_edit_steps_made(const CLDocument* doc) try {
 	return doc ? (long)const_cast<GUICircuit&>(doc->circuit).GetCommandProcessor()->StepsMade() : 0;
-}
+} CL_API_CATCH
 
 // The page a drawing step was on, after it's undone or redone, for the
 // window to show (other steps: -1).
@@ -1017,7 +1018,7 @@ static void noteInkHistory(CLDocument* doc, wxCommand* done) {
 		if (doc->pages[i].get() == c->getCanvas()) doc->inkHistoryPage = (int)i;
 }
 
-bool cl_edit_undo(CLDocument* doc) {
+bool cl_edit_undo(CLDocument* doc) try {
 	if (doc == nullptr) return false;
 	clEndGesture(doc, false);   // a paste still on the pointer is put back, then taken back
 	settleTidy(doc);
@@ -1026,9 +1027,9 @@ bool cl_edit_undo(CLDocument* doc) {
 	if (ok) doc->edited = true;
 	for (auto& p : doc->pages) p->collisionUpdate();
 	return ok;
-}
+} CL_API_CATCH
 
-bool cl_edit_redo(CLDocument* doc) {
+bool cl_edit_redo(CLDocument* doc) try {
 	if (doc == nullptr) return false;
 	clEndGesture(doc, false);
 	settleTidy(doc);
@@ -1037,39 +1038,39 @@ bool cl_edit_redo(CLDocument* doc) {
 	if (ok) doc->edited = true;
 	for (auto& p : doc->pages) p->collisionUpdate();
 	return ok;
-}
+} CL_API_CATCH
 
-bool cl_edit_take_back_float(CLDocument* doc) {
+bool cl_edit_take_back_float(CLDocument* doc) try {
 	if (doc == nullptr || !cl_edit_is_floating(doc)) return false;
 	cl_edit_cancel(doc);
 	if (!cl_edit_undo(doc)) return false;
 	doc->circuit.GetCommandProcessor()->DropRedo();
 	return true;
-}
+} CL_API_CATCH
 
-bool cl_edit_can_undo(const CLDocument* doc) {
+bool cl_edit_can_undo(const CLDocument* doc) try {
 	return doc && const_cast<GUICircuit&>(doc->circuit).GetCommandProcessor()->CanUndo();
-}
+} CL_API_CATCH
 
-bool cl_edit_can_redo(const CLDocument* doc) {
+bool cl_edit_can_redo(const CLDocument* doc) try {
 	return doc && const_cast<GUICircuit&>(doc->circuit).GetCommandProcessor()->CanRedo();
-}
+} CL_API_CATCH
 
-const char* cl_edit_undo_name(const CLDocument* doc) {
+const char* cl_edit_undo_name(const CLDocument* doc) try {
 	scratch = doc ? const_cast<GUICircuit&>(doc->circuit).GetCommandProcessor()->GetUndoName() : "";
 	return scratch.c_str();
-}
+} CL_API_CATCH
 
-const char* cl_edit_redo_name(const CLDocument* doc) {
+const char* cl_edit_redo_name(const CLDocument* doc) try {
 	scratch = doc ? const_cast<GUICircuit&>(doc->circuit).GetCommandProcessor()->GetRedoName() : "";
 	return scratch.c_str();
-}
+} CL_API_CATCH
 
-bool cl_document_is_edited(const CLDocument* doc) { return doc && doc->edited; }
+bool cl_document_is_edited(const CLDocument* doc) try { return doc && doc->edited; } CL_API_CATCH
 
 // ---- Gate settings ---------------------------------------------------------
 
-long cl_edit_single_gate(const CLDocument* doc, int pageIndex) {
+long cl_edit_single_gate(const CLDocument* doc, int pageIndex) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return -1;
 	long found = -1;
@@ -1079,7 +1080,7 @@ long cl_edit_single_gate(const CLDocument* doc, int pageIndex) {
 		found = (long)g.first;
 	}
 	return found;
-}
+} CL_API_CATCH
 
 static const LibraryGate* libraryGateOf(const CLDocument* doc, long gate) {
 	guiGate* g = doc ? doc->circuit.getGate((unsigned long)gate) : nullptr;
@@ -1090,19 +1091,19 @@ static const LibraryGate* libraryGateOf(const CLDocument* doc, long gate) {
 	return def == lib->second.end() ? nullptr : &def->second;
 }
 
-const char* cl_gate_caption(const CLDocument* doc, long gate) {
+const char* cl_gate_caption(const CLDocument* doc, long gate) try {
 	const LibraryGate* lg = libraryGateOf(doc, gate);
 	scratch = lg ? (lg->caption.empty() ? lg->gateName : lg->caption) : "";
 	return scratch.c_str();
-}
+} CL_API_CATCH
 
-const char* cl_gate_library_name(const CLDocument* doc, long gate) {
+const char* cl_gate_library_name(const CLDocument* doc, long gate) try {
 	const LibraryGate* lg = libraryGateOf(doc, gate);
 	scratch = lg ? lg->gateName : "";
 	return scratch.c_str();
-}
+} CL_API_CATCH
 
-bool cl_gate_position(const CLDocument* doc, long gate, double* x, double* y) {
+bool cl_gate_position(const CLDocument* doc, long gate, double* x, double* y) try {
 	guiGate* g = doc && gate >= 0 ? doc->circuit.getGate((unsigned long)gate) : nullptr;
 	if (g == nullptr) return false;
 	float gx = 0, gy = 0;
@@ -1110,14 +1111,14 @@ bool cl_gate_position(const CLDocument* doc, long gate, double* x, double* y) {
 	if (x) *x = gx;
 	if (y) *y = gy;
 	return true;
-}
+} CL_API_CATCH
 
-int cl_gate_setting_count(const CLDocument* doc, long gate) {
+int cl_gate_setting_count(const CLDocument* doc, long gate) try {
 	const LibraryGate* lg = libraryGateOf(doc, gate);
 	return lg ? (int)lg->dlgParams.size() : 0;
-}
+} CL_API_CATCH
 
-bool cl_gate_setting(const CLDocument* doc, long gate, int index, CLGateSetting* out) {
+bool cl_gate_setting(const CLDocument* doc, long gate, int index, CLGateSetting* out) try {
 	static std::string label, name, type, value;
 	const LibraryGate* lg = libraryGateOf(doc, gate);
 	if (lg == nullptr || out == nullptr || index < 0 || index >= (int)lg->dlgParams.size()) return false;
@@ -1132,9 +1133,9 @@ bool cl_gate_setting(const CLDocument* doc, long gate, int index, CLGateSetting*
 	out->min = p.Rmin;
 	out->max = p.Rmax;
 	return true;
-}
+} CL_API_CATCH
 
-bool cl_gate_set_setting(CLDocument* doc, long gate, const char* name, const char* value) {
+bool cl_gate_set_setting(CLDocument* doc, long gate, const char* name, const char* value) try {
 	const LibraryGate* lg = libraryGateOf(doc, gate);
 	if (lg == nullptr || name == nullptr || value == nullptr) return false;
 	for (const lgDlgParam& p : lg->dlgParams) {
@@ -1153,11 +1154,11 @@ bool cl_gate_set_setting(CLDocument* doc, long gate, const char* name, const cha
 		return true;
 	}
 	return false;
-}
+} CL_API_CATCH
 
 // ---- Wires -------------------------------------------------------------------
 
-bool cl_edit_hover(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) {
+bool cl_edit_hover(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return false;
 	EditGesture& g = doc->gesture;
@@ -1190,9 +1191,9 @@ bool cl_edit_hover(CLDocument* doc, int pageIndex, double x, double y, double un
 	if (g.mode == EditGesture::None && !onPin) redraw |= cl_edit_hover_wire(doc, pageIndex, x, y, unitsPerPoint);
 	else if (doc->hoverWire) { doc->hoverWire = 0; redraw = true; }
 	return redraw;
-}
+} CL_API_CATCH
 
-bool cl_edit_hover_wire(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) {
+bool cl_edit_hover_wire(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return false;
 	guiWire* w = wireAt(page, (float)x, (float)y, (float)(kHoverPoints * unitsPerPoint));
@@ -1201,17 +1202,17 @@ bool cl_edit_hover_wire(CLDocument* doc, int pageIndex, double x, double y, doub
 	doc->hoverWire = id;
 	doc->hoverWirePage = pageIndex;
 	return changed;
-}
+} CL_API_CATCH
 
-bool cl_edit_hover_clear(CLDocument* doc) {
+bool cl_edit_hover_clear(CLDocument* doc) try {
 	if (doc == nullptr) return false;
 	const bool had = doc->hoverWire != 0 || doc->hoverPin;
 	doc->hoverWire = 0;
 	doc->hoverPin = false;
 	return had;
-}
+} CL_API_CATCH
 
-int cl_edit_hover_wire_state(const CLDocument* doc, int pageIndex, char* out, int len) {
+int cl_edit_hover_wire_state(const CLDocument* doc, int pageIndex, char* out, int len) try {
 	if (doc == nullptr || out == nullptr || len < 2 || !doc->hoverWire || doc->hoverWirePage != pageIndex) return 0;
 	guiWire* w = const_cast<CLDocument*>(doc)->circuit.getWire(doc->hoverWire);
 	if (w == nullptr) return 0;
@@ -1229,9 +1230,9 @@ int cl_edit_hover_wire_state(const CLDocument* doc, int pageIndex, char* out, in
 	}
 	out[bits] = 0;
 	return bits;
-}
+} CL_API_CATCH
 
-bool cl_edit_float_begin(CLDocument* doc, int pageIndex, double x, double y) {
+bool cl_edit_float_begin(CLDocument* doc, int pageIndex, double x, double y) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return false;
 	EditGesture& g = doc->gesture;
@@ -1253,13 +1254,13 @@ bool cl_edit_float_begin(CLDocument* doc, int pageIndex, double x, double y) {
 	g.mode = EditGesture::Moving;
 	g.floating = true;
 	return true;
-}
+} CL_API_CATCH
 
-bool cl_edit_is_floating(const CLDocument* doc) {
+bool cl_edit_is_floating(const CLDocument* doc) try {
 	return doc && doc->gesture.mode == EditGesture::Moving && doc->gesture.floating;
-}
+} CL_API_CATCH
 
-int cl_edit_connect_while_moving(CLDocument* doc, int pageIndex, double unitsPerPoint) {
+int cl_edit_connect_while_moving(CLDocument* doc, int pageIndex, double unitsPerPoint) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	EditGesture* g = doc ? &doc->gesture : nullptr;
 	if (page == nullptr || g->mode != EditGesture::Moving || g->page != pageIndex) return -1;
@@ -1275,36 +1276,36 @@ int cl_edit_connect_while_moving(CLDocument* doc, int pageIndex, double unitsPer
 	}
 	if (made > 0) page->collisionUpdate();
 	return made;
-}
+} CL_API_CATCH
 
-int cl_edit_take_back_connects(CLDocument* doc) {
+int cl_edit_take_back_connects(CLDocument* doc) try {
 	return doc ? discardPendingConnects(doc, doc->gesture) : 0;
-}
+} CL_API_CATCH
 
-int cl_edit_connect_nearby(CLDocument* doc, int pageIndex, double unitsPerPoint) {
+int cl_edit_connect_nearby(CLDocument* doc, int pageIndex, double unitsPerPoint) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	settleGesture(doc);
 	settleTidy(doc);
 	return connectNearby(doc, page, (float)unitsPerPoint, false);
-}
+} CL_API_CATCH
 
 // ---- Parts locked in place ---------------------------------------------------
 
-bool cl_gate_is_locked(const CLDocument* doc, long gate) {
+bool cl_gate_is_locked(const CLDocument* doc, long gate) try {
 	guiGate* g = doc ? const_cast<CLDocument*>(doc)->circuit.getGate((unsigned long)gate) : nullptr;
 	return g && g->isLocked();
-}
+} CL_API_CATCH
 
-int cl_edit_selected_locked_count(const CLDocument* doc, int pageIndex, bool locked) {
+int cl_edit_selected_locked_count(const CLDocument* doc, int pageIndex, bool locked) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	int n = 0;
 	for (auto& g : *page->getGateList()) if (g.second && g.second->isSelected() && g.second->isLocked() == locked) n++;
 	return n;
-}
+} CL_API_CATCH
 
-int cl_edit_lock_selection(CLDocument* doc, int pageIndex, bool lock) {
+int cl_edit_lock_selection(CLDocument* doc, int pageIndex, bool lock) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	settleGesture(doc);
@@ -1317,17 +1318,17 @@ int cl_edit_lock_selection(CLDocument* doc, int pageIndex, bool lock) {
 	const int n = (int)ids.size();
 	submit(doc, page, new LockCommand(&doc->circuit, std::move(ids), lock, lock ? "Lock in Place" : (n == 1 ? "Unlock Part" : "Unlock Parts")));
 	return n;
-}
+} CL_API_CATCH
 
-int cl_document_locked_count(const CLDocument* doc) {
+int cl_document_locked_count(const CLDocument* doc) try {
 	if (doc == nullptr) return 0;
 	int n = 0;
 	for (auto& p : doc->pages)
 		for (auto& g : *p->getGateList()) if (g.second && g.second->isLocked()) n++;
 	return n;
-}
+} CL_API_CATCH
 
-int cl_edit_unlock_all(CLDocument* doc, int pageIndex) {
+int cl_edit_unlock_all(CLDocument* doc, int pageIndex) try {
 	if (doc == nullptr) return 0;
 	settleGesture(doc);
 	settleTidy(doc);
@@ -1339,9 +1340,9 @@ int cl_edit_unlock_all(CLDocument* doc, int pageIndex) {
 	const int n = (int)ids.size();
 	submit(doc, doc->page(pageIndex), new LockCommand(&doc->circuit, std::move(ids), false, "Unlock All Parts"));
 	return n;
-}
+} CL_API_CATCH
 
-int cl_edit_deselect_locked(CLDocument* doc, int pageIndex) {
+int cl_edit_deselect_locked(CLDocument* doc, int pageIndex) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	int n = 0;
@@ -1352,15 +1353,15 @@ int cl_edit_deselect_locked(CLDocument* doc, int pageIndex) {
 		for (auto& w : *page->getWireList())
 			if (w.second && w.second->isSelected() && touchesLocked(doc, w.second)) w.second->unselect();
 	return n;
-}
+} CL_API_CATCH
 
-bool cl_edit_locked_held(const CLDocument* doc) { return doc && doc->lockedHeld; }
+bool cl_edit_locked_held(const CLDocument* doc) try { return doc && doc->lockedHeld; } CL_API_CATCH
 
-bool cl_edit_is_connecting(const CLDocument* doc) {
+bool cl_edit_is_connecting(const CLDocument* doc) try {
 	return doc && doc->gesture.mode == EditGesture::Connect && doc->gesture.sticky;
-}
+} CL_API_CATCH
 
-int cl_edit_context(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) {
+int cl_edit_context(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return CL_CONTEXT_NOTHING;
 	settleGesture(doc);
@@ -1385,9 +1386,9 @@ int cl_edit_context(CLDocument* doc, int pageIndex, double x, double y, double u
 		return CL_CONTEXT_GATE;
 	}
 	return CL_CONTEXT_NOTHING;
-}
+} CL_API_CATCH
 
-void cl_edit_disconnect_pin(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) {
+void cl_edit_disconnect_pin(CLDocument* doc, int pageIndex, double x, double y, double unitsPerPoint) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return;
 	unsigned long gate = 0;
@@ -1408,9 +1409,9 @@ void cl_edit_disconnect_pin(CLDocument* doc, int pageIndex, double x, double y, 
 	if (w->numConnections() - leaving >= 2) submit(doc, page, new cmdDisconnectWire(&doc->circuit, w->getID(), gate, pin));
 	else submit(doc, page, new cmdDeleteWire(&doc->circuit, page, w->getID()));
 	page->collisionUpdate();
-}
+} CL_API_CATCH_VOID
 
-void cl_edit_straighten(CLDocument* doc, int pageIndex) {
+void cl_edit_straighten(CLDocument* doc, int pageIndex) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return;
 	settleGesture(doc);
@@ -1432,9 +1433,9 @@ void cl_edit_straighten(CLDocument* doc, int pageIndex) {
 	if (steps.size() == 1) submit(doc, page, steps[0]);
 	else if (!steps.empty()) submit(doc, page, new cmdPasteBlock(steps, "Straighten Wires"));
 	page->collisionUpdate();
-}
+} CL_API_CATCH_VOID
 
-bool cl_edit_tidy_begin(CLDocument* doc, int pageIndex, int mode) {
+bool cl_edit_tidy_begin(CLDocument* doc, int pageIndex, int mode) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return false;
 	if (doc->tidy.active) cl_edit_tidy_end(doc, false);
@@ -1447,9 +1448,9 @@ bool cl_edit_tidy_begin(CLDocument* doc, int pageIndex, int mode) {
 	doc->tidy.page = pageIndex;
 	doc->tidy.plan = std::move(plan);
 	return true;
-}
+} CL_API_CATCH
 
-void cl_edit_tidy_end(CLDocument* doc, bool keep) {
+void cl_edit_tidy_end(CLDocument* doc, bool keep) try {
 	if (doc == nullptr || !doc->tidy.active) return;
 	GUICanvas* page = doc->page(doc->tidy.page);
 	edits::TidyPlan plan = std::move(doc->tidy.plan);
@@ -1457,14 +1458,14 @@ void cl_edit_tidy_end(CLDocument* doc, bool keep) {
 	if (keep) submit(doc, page, new cmdTidy(&doc->circuit, page, plan.moves, plan.wires));
 	else edits::revertTidy(&doc->circuit, plan);
 	if (page) page->collisionUpdate();
-}
+} CL_API_CATCH_VOID
 
-bool cl_edit_tidy_active(const CLDocument* doc) { return doc && doc->tidy.active; }
-int cl_edit_tidy_mode(const CLDocument* doc) { return doc ? doc->tidy.mode : 0; }
+bool cl_edit_tidy_active(const CLDocument* doc) try { return doc && doc->tidy.active; } CL_API_CATCH
+int cl_edit_tidy_mode(const CLDocument* doc) try { return doc ? doc->tidy.mode : 0; } CL_API_CATCH
 
 void cl_edit_draw_overlay(CLDocument* doc, int pageIndex, CLContext ctx, double backingScale,
                           double originX, double originY, double unitsPerPoint,
-                          double ar, double ag, double ab) {
+                          double ar, double ag, double ab) try {
 	if (doc == nullptr || ctx == nullptr || unitsPerPoint <= 0) return;
 	using cl::render::Color;
 	using cl::render::Point;
@@ -1525,7 +1526,7 @@ void cl_edit_draw_overlay(CLDocument* doc, int pageIndex, CLContext ctx, double 
 		Point pts[4] = { Point(c.x - r, c.y + r), Point(c.x + r, c.y + r), Point(c.x + r, c.y - r), Point(c.x - r, c.y - r) };
 		scene.polyline(pts, 4, Stroke(Color(1.0f, 0.0f, 0.0f, 1.0f), px), true);
 	}
-}
+} CL_API_CATCH_VOID
 
 // ---- Part colours (CedarCore.h) ---------------------------------------------------
 
@@ -1552,7 +1553,7 @@ static int colorGates(CLDocument* doc, GUICanvas* page, const std::vector<guiGat
 
 static std::string hexOf(bool own, double r, double g, double b) { return own ? guiGate::colorHex(r, g, b) : std::string(); }
 
-bool cl_gate_color(const CLDocument* doc, long gate, double* r, double* g, double* b) {
+bool cl_gate_color(const CLDocument* doc, long gate, double* r, double* g, double* b) try {
 	guiGate* p = doc && gate >= 0 ? doc->circuit.getGate((unsigned long)gate) : nullptr;
 	float x, y, z;
 	if (p == nullptr || !p->ownColor(x, y, z)) return false;
@@ -1560,9 +1561,9 @@ bool cl_gate_color(const CLDocument* doc, long gate, double* r, double* g, doubl
 	if (g) *g = y;
 	if (b) *b = z;
 	return true;
-}
+} CL_API_CATCH
 
-int cl_edit_selection_color(const CLDocument* doc, int pageIndex, double* r, double* g, double* b) {
+int cl_edit_selection_color(const CLDocument* doc, int pageIndex, double* r, double* g, double* b) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return CL_COLOR_NONE;
 	bool any = false, mixed = false;
@@ -1582,9 +1583,9 @@ int cl_edit_selection_color(const CLDocument* doc, int pageIndex, double* r, dou
 	if (g) *g = ((v >> 8) & 255) / 255.0;
 	if (b) *b = (v & 255) / 255.0;
 	return CL_COLOR_OWN;
-}
+} CL_API_CATCH
 
-int cl_edit_selected_gates(const CLDocument* doc, int pageIndex, long* out, int max) {
+int cl_edit_selected_gates(const CLDocument* doc, int pageIndex, long* out, int max) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	std::vector<long> ids;
@@ -1592,9 +1593,9 @@ int cl_edit_selected_gates(const CLDocument* doc, int pageIndex, long* out, int 
 	std::sort(ids.begin(), ids.end());
 	for (int i = 0; out != nullptr && i < max && i < (int)ids.size(); i++) out[i] = ids[i];
 	return (int)ids.size();
-}
+} CL_API_CATCH
 
-int cl_edit_color_selection(CLDocument* doc, int pageIndex, bool own, double r, double g, double b) {
+int cl_edit_color_selection(CLDocument* doc, int pageIndex, bool own, double r, double g, double b) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	settleGesture(doc);
@@ -1603,7 +1604,7 @@ int cl_edit_color_selection(CLDocument* doc, int pageIndex, bool own, double r, 
 	for (auto& e : *page->getGateList()) if (e.second && e.second->isSelected()) gates.push_back(e.second);
 	const char* name = own ? (gates.size() == 1 ? "Colour Part" : "Colour Parts") : (gates.size() == 1 ? "Default Colour" : "Default Colours");
 	return colorGates(doc, page, gates, hexOf(own, r, g, b), name);
-}
+} CL_API_CATCH
 
 // Every part on the page of the gate's type (its library name).
 static std::vector<guiGate*> sameType(const CLDocument* doc, GUICanvas* page, long gate) {
@@ -1615,11 +1616,11 @@ static std::vector<guiGate*> sameType(const CLDocument* doc, GUICanvas* page, lo
 	return out;
 }
 
-int cl_document_count_same_type(const CLDocument* doc, int pageIndex, long gate) {
+int cl_document_count_same_type(const CLDocument* doc, int pageIndex, long gate) try {
 	return (int)sameType(doc, doc ? doc->page(pageIndex) : nullptr, gate).size();
-}
+} CL_API_CATCH
 
-int cl_edit_color_same_type(CLDocument* doc, int pageIndex, long gate, bool own, double r, double g, double b) {
+int cl_edit_color_same_type(CLDocument* doc, int pageIndex, long gate, bool own, double r, double g, double b) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr) return 0;
 	settleGesture(doc);
@@ -1630,7 +1631,7 @@ int cl_edit_color_same_type(CLDocument* doc, int pageIndex, long gate, bool own,
 	static std::string name;
 	name = std::string(own ? "Colour All " : "Default Colour for All ") + (lg ? (lg->caption.empty() ? lg->gateName : lg->caption) : std::string("Parts"));
 	return colorGates(doc, page, gates, hexOf(own, r, g, b), name.c_str());
-}
+} CL_API_CATCH
 
 // Ten colours that read on the light canvas, the dark one and Simulation View
 // alike (3:1 or better against each, so partColor draws them as they are).
@@ -1639,16 +1640,16 @@ static const struct { const char* name; const char* hex; } kPartColors[] = {
 	{ "Blue", "3B6FE0" }, { "Purple", "8B5CF6" }, { "Pink", "D6336C" }, { "Brown", "A0662E" }, { "Grey", "808890" },
 };
 
-int cl_part_color_count(void) { return (int)(sizeof kPartColors / sizeof kPartColors[0]); }
+int cl_part_color_count(void) try { return (int)(sizeof kPartColors / sizeof kPartColors[0]); } CL_API_CATCH
 
-const char* cl_part_color(int index, double* r, double* g, double* b) {
+const char* cl_part_color(int index, double* r, double* g, double* b) try {
 	if (index < 0 || index >= cl_part_color_count()) return "";
 	const long v = std::strtol(kPartColors[index].hex, nullptr, 16);
 	if (r) *r = ((v >> 16) & 255) / 255.0;
 	if (g) *g = ((v >> 8) & 255) / 255.0;
 	if (b) *b = (v & 255) / 255.0;
 	return kPartColors[index].name;
-}
+} CL_API_CATCH
 
 }  // extern "C"
 
@@ -1658,7 +1659,7 @@ const char* cl_part_color(int index, double* r, double* g, double* b) {
 // wires routed together. One undo step takes the lot back. The new gates are
 // left selected.
 int cl_edit_build(CLDocument* doc, int pageIndex, const CLBuildGate* gates, int gateCount,
-                  const CLBuildWire* wires, int wireCount, const char* undoName) {
+                  const CLBuildWire* wires, int wireCount, const char* undoName) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
 	if (page == nullptr || gates == nullptr || gateCount <= 0) return -1;
 	settleGesture(doc);
@@ -1718,4 +1719,4 @@ int cl_edit_build(CLDocument* doc, int pageIndex, const CLBuildGate* gates, int 
 		if (guiGate* g = id ? doc->circuit.getGate(id) : nullptr) { g->select(); made++; }
 	page->collisionUpdate();
 	return made;
-}
+} CL_API_CATCH

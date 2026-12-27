@@ -142,6 +142,7 @@ the numbers section.
 | # | Seen as | Cause | Fix |
 |---|---|---|---|
 | 47 | App quits while typing or pasting a formula (Build from Formula, the truth table's formula check) with a long run of `(`, `NOT`/`~`, or `'` | The formula reader (`Formula.cpp`) recursed once per `(` and per NOT with no limit, and each `'` made the tree a level deeper, which `eval`, the circuit planner and the tree's own destructor walk by recursion: a stack overflow. Windows and Linux read the formula on every key press | Brackets and NOTs held to 64 inside each other, and the tree to 64 levels (`formula::kMaxNesting`); past that the formula is refused with a message. Length is not limited, only depth. core_check cases (200,000 `(`, `'`, `~`, `NOT`; the deepest allowed read on a 512 KB stack) |
+| 48 | App quits (or worse, undefined behaviour) when anything inside the engine throws a C++ exception (`std::out_of_range` from a `substr`, `bad_alloc`, a parser's `runtime_error`) | The C API (`mac/CedarCore`'s `cl_*` functions) is called from Swift, Win32 and GTK code, and only one place (`Document.cpp`) caught anything: an exception unwound into the app's frames | Every `cl_*` function in `CedarCore.h` and `CedarMessage.h` (257) is a function-try-block ending in `CL_API_CATCH` (`ApiGuard.h`): the call stops, returns 0, false, NULL, an empty struct or `""` for `const char*`, writes the error to stderr and counts it (`cl_api_errors_caught`, new). `mac/Tools/api-guard.py` checks none is missing (ctest `api_guard_check`) and adds it with `--fix`. The fuzzers now fail a seed whose calls needed the guard, so a caught exception is still a bug found. core_check case (each kind of return value). Sync and Classroom's own C APIs (`CedarSync.h`, `CedarClassroom.h`) are not covered |
 
 ### Already fixed before this round
 
@@ -304,7 +305,7 @@ CL_FUZZ_WIDE=1 CL_FUZZ_SIM=1 CL_FUZZ_UNDOSTEP=1 CL_FUZZ_REOPEN=25 CL_FUZZ_UNDOAL
 ## For the front ends
 
 No changes are needed in the Mac, Windows or Linux apps. Added, not changed:
-`cl_document_check` in `CedarCore.h` (for tests; apps need not call it), and
+`cl_document_check` and `cl_api_errors_caught` in `CedarCore.h` (for tests; apps need not call them), and
 `CL_HEADLESS` builds, which the apps don't use. New engine files
 (`Consistency.cpp`, `NullScene.cpp`, `NullScene.h`, `logic_params.h`) are
 picked up by each app's existing globs; `NullScene.cpp` is empty unless
