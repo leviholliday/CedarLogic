@@ -69,6 +69,35 @@ enum RenderUI {
         let old = Prefs.wireColorsMoved("D55C03,64626B,14A87E,B383C1,A407CC", darkNow: false)
         check(old == (String(cString: cl_signal_colors_colorblind(false)), String(cString: cl_signal_colors_colorblind(true))),
               "the old colour-blind set: each theme's own")
+        // The whole move, on a settings store of its own, from what each
+        // version left behind ("-" for nothing saved).
+        let suite = "com.leviholliday.cedarlogic.render-wire-colors.move"
+        func after(_ saved: [String: Any], darkNow: Bool = false, launches: Int = 1) -> [String] {
+            guard let d = UserDefaults(suiteName: suite) else { return ["no store"] }
+            d.removePersistentDomain(forName: suite)
+            defer { d.removePersistentDomain(forName: suite) }
+            for (k, v) in saved { d.set(v, forKey: k) }
+            for _ in 0..<launches { _ = Prefs.moveWireColors(d, darkNow: darkNow) }
+            return [d.string(forKey: "cl.wireColorsLight") ?? "-", d.string(forKey: "cl.wireColorsDark") ?? "-"]
+        }
+        let mine = "FF0000,,00AA44,,"
+        check(after(["cl.wireColors": mine]) == [mine, ""], "from 4.1.2: moved to light")
+        check(after(["cl.wireColors": mine], darkNow: true) == ["", mine], "from 4.1.2: moved to dark")
+        check(after(["cl.wireColors": mine, "cl.wireColorsLight": "", "cl.wireColorsDark": ""]) == [mine, ""],
+              "wiped by 4.1.3 (both empty): repaired")
+        check(after(["cl.wireColors": mine, "cl.wireColorsLight": "\u{1}\u{7f}zz", "cl.wireColorsDark": ""], darkNow: true) == ["", mine],
+              "wiped by 4.1.3 (garbage): repaired")
+        check(after(["cl.wireColors": mine, "cl.wireColorsLight": "", "cl.wireColorsDark": "0000FF,,,,"]) == ["", "0000FF,,,,"],
+              "colours picked after 4.1.3: kept")
+        check(after(["cl.wireColors": mine, "cl.wireColorsLight": mine, "cl.wireColorsDark": ""]) == [mine, ""],
+              "4.1.3's move that worked: kept")
+        check(after(["cl.wireColors": "", "cl.wireColorsLight": "", "cl.wireColorsDark": ""]) == ["", ""],
+              "defaults in 4.1.2: still the defaults")
+        check(after(["cl.wireColors": mine, "cl.wireColorsLight": "", "cl.wireColorsDark": "", "cl.wireColorsMoved": true]) == ["", ""],
+              "reset to defaults after the move: stays reset")
+        check(after(["cl.wireColors": mine, "cl.wireColorsLight": "", "cl.wireColorsDark": ""], launches: 3) == [mine, ""],
+              "launched again: the same")
+        check(after([:]) == ["-", "-"], "a new install: nothing set")
         print(fails == 0 ? "wire colours check: all passed" : "wire colours check: \(fails) FAILED")
         return fails == 0
     }
