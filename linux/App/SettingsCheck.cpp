@@ -256,6 +256,86 @@ void drawShot(GtkWidget* top, Shot& shot) {
 	cairo_surface_flush(shot.s);
 }
 
+// A key pressed and let go in `win`, as the display server would deliver it.
+void press(GtkWidget* win, guint keyval) {
+	GdkDevice* keyboard = gdk_seat_get_keyboard(gdk_display_get_default_seat(gdk_display_get_default()));
+	for (GdkEventType type : { GDK_KEY_PRESS, GDK_KEY_RELEASE }) {
+		GdkEvent* e = gdk_event_new(type);
+		e->key.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(win)));
+		e->key.send_event = TRUE;
+		e->key.time = GDK_CURRENT_TIME;
+		e->key.keyval = keyval;
+		GdkKeymapKey* keys = nullptr;
+		gint n = 0;
+		if (gdk_keymap_get_entries_for_keyval(gdk_keymap_get_for_display(gdk_display_get_default()), keyval, &keys, &n) && n > 0)
+			e->key.hardware_keycode = keys[0].keycode;
+		g_free(keys);
+		if (keyboard) {
+			gdk_event_set_device(e, keyboard);
+			gdk_event_set_source_device(e, keyboard);
+		}
+		gtk_main_do_event(e);
+		gdk_event_free(e);
+		pump(60);
+	}
+	pump(400);   // (a button pressed by a key goes down, then clicks)
+}
+
+// Settings > Appearance's App colour: seven named toggle buttons, the colour
+// in use pressed, worked by the keyboard alone, with a ring where it is.
+void checkAccentKeys(GtkWidget* win, const std::string& where) {
+	std::vector<GtkWidget*> b;
+	walk(win, [&](GtkWidget* w) {
+		if (GTK_IS_TOGGLE_BUTTON(w) && gtk_style_context_has_class(gtk_widget_get_style_context(w), "cl-accent")) b.push_back(w);
+	});
+	if (b.size() != 7) { expect(false, format("%s: App colour has %zu swatches, not 7", where.c_str(), b.size())); return; }
+	const char* names[] = { "CedarLogic", "Blue", "Purple", "Pink", "Orange", "Green", "Graphite" };
+	const int accents[] = { 6, 0, 1, 2, 3, 4, 5 };
+	const int was = prefs().accent;
+	std::string wrong;
+	int pressed = 0;
+	for (int i = 0; i < 7; i++) {
+		AtkObject* a = gtk_widget_get_accessible(b[(size_t)i]);
+		const char* n = a ? atk_object_get_name(a) : nullptr;
+		const bool on = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b[(size_t)i]));
+		if (!n || strcmp(n, names[i]) != 0 || on != (accents[i] == was)) wrong += std::string(" ") + names[i];
+		if (!gtk_widget_get_can_focus(b[(size_t)i])) wrong += std::string(" no-focus:") + names[i];
+		pressed += on;
+	}
+	expect(wrong.empty() && pressed == 1, where + ": App colour's swatches are named toggle buttons Tab can reach, the one in use pressed" + wrong);
+
+	gtk_widget_grab_focus(b[0]);
+	gtk_window_set_focus_visible(GTK_WINDOW(win), FALSE);
+	pump(80);
+	Shot plain, ringed;
+	drawShot(b[0], plain);
+	gtk_window_set_focus_visible(GTK_WINDOW(win), TRUE);
+	pump(80);
+	drawShot(b[0], ringed);
+	const size_t bytes = (size_t)cairo_image_surface_get_stride(plain.s) * (size_t)cairo_image_surface_get_height(plain.s);
+	expect(memcmp(cairo_image_surface_get_data(plain.s), cairo_image_surface_get_data(ringed.s), bytes) != 0,
+	       where + ": App colour: the swatch with the keyboard has a ring");
+
+	gtk_widget_child_focus(win, GTK_DIR_TAB_FORWARD);
+	expect(gtk_window_get_focus(GTK_WINDOW(win)) == b[1], where + ": App colour: Tab goes from one swatch to the next");
+	press(win, GDK_KEY_Right);
+	const bool right = gtk_window_get_focus(GTK_WINDOW(win)) == b[2] && prefs().accent == was;
+	press(win, GDK_KEY_Left);
+	expect(right && gtk_window_get_focus(GTK_WINDOW(win)) == b[1], where + ": App colour: Right and Left move between swatches, choosing nothing");
+	const struct { guint key; int at; const char* name; } tries[] = { { GDK_KEY_space, 2, "Space" }, { GDK_KEY_Return, 3, "Enter" } };
+	for (const auto& t : tries) {
+		gtk_widget_grab_focus(b[(size_t)t.at]);
+		press(win, t.key);
+		expect(prefs().accent == accents[t.at] && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b[(size_t)t.at])) &&
+		           gtk_window_get_focus(GTK_WINDOW(win)) == b[(size_t)t.at],
+		       where + ": App colour: " + t.name + " chooses the swatch");
+	}
+	// Back as it was.
+	for (int i = 0; i < 7; i++) if (accents[i] == was) gtk_button_clicked(GTK_BUTTON(b[(size_t)i]));
+	gtk_window_set_focus(GTK_WINDOW(win), nullptr);
+	pump(200);
+}
+
 // `top` as it is on the screen now (the display's own pixels, at its size):
 // for a state GTK only keeps while it's really up (a menu's row with its
 // submenu open draws nothing lit when drawn off screen).
@@ -1036,6 +1116,7 @@ int check(CircuitWindow* w, const std::string& dir, const std::string& tag) {
 			expect(namedControl(win, GTK_TYPE_COMBO_BOX, "Tabs") && namedControl(win, GTK_TYPE_RANGE, "Gate size") &&
 			           namedControl(win, GTK_TYPE_CHECK_BUTTON, "Show the grid"),
 			       where + ": a dropdown and a slider named by their row's label (Tabs, Gate size), a check box by its words (Show the grid)");
+		if (strcmp(pageTitle(page), "Appearance") == 0) checkAccentKeys(win, where);
 		if (strcmp(pageTitle(page), "General") == 0)
 			expect(namedControl(win, GTK_TYPE_ENTRY, "Your name") && namedControl(win, GTK_TYPE_COMBO_BOX, "When CedarLogic opens"),
 			       where + ": the name box is named Your name, the launch dropdown When CedarLogic opens");
