@@ -9,6 +9,7 @@
 #include "Window.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace a11y {
 
@@ -22,6 +23,7 @@ const GUID kName = { 0x608d3df8, 0x8128, 0x4aa7, { 0xa4, 0x28, 0xf5, 0x5e, 0x49,
 const GUID kValue = { 0x123fe443, 0x211a, 0x4615, { 0x95, 0x27, 0xc4, 0x5a, 0x7e, 0x93, 0x71, 0x7a } };
 const GUID kDescription = { 0x4d48dfe4, 0xbd3f, 0x491f, { 0xa6, 0x48, 0x49, 0x2d, 0x6f, 0x20, 0xc5, 0x88 } };
 const GUID kRole = { 0xcb905ff2, 0x7bd1, 0x4c05, { 0xb3, 0xc8, 0xe6, 0xc2, 0x41, 0x36, 0x4d, 0x70 } };
+const GUID kState = { 0xa8d4d5b0, 0x0a21, 0x42d0, { 0xa5, 0xc0, 0x51, 0x4e, 0x98, 0x4f, 0x45, 0x7b } };
 
 IAccPropServices* services() {
 	static IAccPropServices* s = [] {
@@ -52,15 +54,20 @@ void setName(HWND hwnd, const std::string& name) { setString(hwnd, kName, name);
 void setValue(HWND hwnd, const std::string& value) { setString(hwnd, kValue, value); }
 void setDescription(HWND hwnd, const std::string& text) { setString(hwnd, kDescription, text); }
 
-void setRole(HWND hwnd, DWORD role) {
+namespace {
+void setNumber(HWND hwnd, const GUID& prop, DWORD n) {
 	IAccPropServices* s = services();
 	if (s == nullptr || hwnd == nullptr) return;
 	VARIANT v;
 	VariantInit(&v);
 	v.vt = VT_I4;
-	v.lVal = (LONG)role;
-	s->SetHwndProp(hwnd, OBJID_CLIENT, CHILDID_SELF, kRole, v);
+	v.lVal = (LONG)n;
+	s->SetHwndProp(hwnd, OBJID_CLIENT, CHILDID_SELF, prop, v);
 }
+}  // namespace
+
+void setRole(HWND hwnd, DWORD role) { setNumber(hwnd, kRole, role); }
+void setState(HWND hwnd, DWORD state) { setNumber(hwnd, kState, state); }
 
 void changed(HWND hwnd) {
 	if (hwnd == nullptr) return;
@@ -113,6 +120,9 @@ Read read(HWND hwnd) {
 	VARIANT role;
 	VariantInit(&role);
 	if (SUCCEEDED(acc->get_accRole(self, &role)) && role.vt == VT_I4) r.role = role.lVal;
+	VARIANT state;
+	VariantInit(&state);
+	if (SUCCEEDED(acc->get_accState(self, &state)) && state.vt == VT_I4) r.state = state.lVal;
 	acc->Release();
 	r.ok = true;
 	return r;
@@ -148,7 +158,7 @@ void contrastChecks() {
 			const Chrome c = chrome();
 			// The NAND only note (Palette.cpp's PartsNote): its body, title and Show All Parts.
 			const D2D1_COLOR_F tint = Chrome::over(withAlpha(c.accent(), c.dark ? 0.16f : 0.09f), c.panel());
-			note = std::min({ note, Chrome::contrast(Chrome::over(withAlpha(c.barInk(), 0.72f), tint), tint), Chrome::contrast(c.barInk(), tint) });
+			note = std::min({ note, Chrome::contrast(Chrome::over(withAlpha(c.barInk(), 0.76f), tint), tint), Chrome::contrast(c.barInk(), tint) });
 			link = std::min(link, Chrome::contrast(c.accentText(tint), tint));
 			// The command search's dimmer text (CommandSearch.cpp: kSecondary), and on the chosen row.
 			const D2D1_COLOR_F paper = c.dark ? rgb255(32, 35, 41) : rgb255(250, 250, 252);
@@ -267,6 +277,82 @@ void colorRowChecks(CircuitWindow* w) {
 	PostMessageW(d, WM_COMMAND, IDCANCEL, 0);
 }
 
+// A name a screen reader can say: some letters (not "", "+" or "\u2212").
+bool sayable(const std::string& name) {
+	for (char c : name) if (isalpha((unsigned char)c)) return true;
+	return false;
+}
+
+// Every control Tab reaches on every Settings page has a name (the older
+// rows' as well as the newer), the toggles read as check boxes, ticked as
+// they are, and a slider has its number.
+void settingsNameChecks(Form* f) {
+	struct Seen { std::vector<HWND> list; };
+	for (int pg = 0; pg < (int)f->pages.size(); pg++) {
+		f->showPage(pg);
+		Seen seen;
+		EnumChildWindows(f->dialog, [](HWND h, LPARAM lp) -> BOOL {
+			if (IsWindowVisible(h) && (GetWindowLongPtrW(h, GWL_STYLE) & WS_TABSTOP)) reinterpret_cast<Seen*>(lp)->list.push_back(h);
+			return TRUE;
+		}, (LPARAM)&seen);
+		std::string unnamed;
+		for (HWND h : seen.list) {
+			const Read r = read(h);
+			if (sayable(r.name)) continue;
+			wchar_t cls[32] = L"", text[64] = L"";
+			GetClassNameW(h, cls, 31);
+			GetWindowTextW(h, text, 63);
+			unnamed += (unnamed.empty() ? "" : "; ") + U(cls) + " \"" + U(text) + "\" (\"" + r.name + "\")";
+		}
+		check(!seen.list.empty() && unnamed.empty(),
+		      strf("Settings > %s: all %d controls Tab reaches are named", f->pages[(size_t)pg].c_str(), (int)seen.list.size()) +
+		          (unnamed.empty() ? "" : " (not: " + unnamed + ")"));
+	}
+	// Some of the older rows by what they're called, as a screen reader has them.
+	auto field = [f](FormField::Kind kind, const std::string& label) {
+		for (size_t i = 0; i < f->fields.size(); i++) {
+			const FormField& x = f->fields[i];
+			if (x.kind == kind && (x.label == label || x.side == label)) return (int)i;
+		}
+		return -1;
+	};
+	const int quit = field(FormField::Check, "Ask before quitting");
+	if (quit < 0) { check(false, "Settings' Ask before quitting"); return; }
+	f->showPage(f->fields[(size_t)quit].page);
+	const HWND q = f->fields[(size_t)quit].hwnd;
+	const bool was = f->checked(quit);
+	const Read on1 = read(q);
+	f->setChecked(quit, !was);
+	const Read on2 = read(q);
+	f->setChecked(quit, was);
+	check(on1.name == "Ask before quitting" && on1.role == ROLE_SYSTEM_CHECKBUTTON && ((on1.state & STATE_SYSTEM_CHECKED) != 0) == was &&
+	          ((on2.state & STATE_SYSTEM_CHECKED) != 0) == !was,
+	      strf("a toggle (Ask before quitting): a check box by its words, ticked as it is (role %ld, state %lx then %lx)", on1.role, on1.state, on2.state));
+	const int tabs = field(FormField::Choice, "Tabs:");
+	if (tabs >= 0) {
+		f->showPage(f->fields[(size_t)tabs].page);
+		const Read r = read(f->fields[(size_t)tabs].hwnd);
+		check(r.name == "Tabs" && r.role == ROLE_SYSTEM_COMBOBOX, "a dropdown by its row's label: Tabs (" + r.name + strf(", role %ld)", r.role));
+	} else {
+		check(false, "Settings' Tabs");
+	}
+	const int size = field(FormField::Slider, "Gate size:");
+	if (size >= 0) {
+		const Read r = read(f->fields[(size_t)size].hwnd);
+		check(r.name == "Gate size" && r.role == ROLE_SYSTEM_SLIDER && r.value == strf("%.0f", f->number(size)),
+		      "a slider by its row's label with its number: Gate size (" + r.name + ", " + r.value + ")");
+	} else {
+		check(false, "Settings' Gate size");
+	}
+	const int colour = field(FormField::Picture, "App colour:");
+	if (colour >= 0) {
+		const Read r = read(f->fields[(size_t)colour].hwnd);
+		check(r.name == "App colour" && r.role == ROLE_SYSTEM_LIST && has(r.value, " of 7"), "App colour: a list, the colour its value (" + r.value + ")");
+	} else {
+		check(false, "Settings' App colour");
+	}
+}
+
 void categoryChecks() {
 	Form* f = openPagedForm();
 	if (f == nullptr || f->dialog == nullptr) { check(false, "Settings open"); return; }
@@ -294,6 +380,7 @@ void categoryChecks() {
 	      "  Move Up moves it, said (" + lastAnnouncement() + ")");
 	if (reset) click(f->dialog, reset);
 	check(sidepanel::isDefaultOrder(), "  Reset puts the order back");
+	settingsNameChecks(f);
 	PostMessageW(f->dialog, WM_COMMAND, IDCANCEL, 0);
 }
 

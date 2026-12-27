@@ -86,9 +86,28 @@ void drawOnDC(HDC dc, const RECT& r, UINT dpi, const std::function<void(ID2D1Ren
 
 // A toggle's state (owner-drawn buttons keep none of their own).
 bool toggleOn(HWND h) { return GetPropW(h, L"clOn") != nullptr; }
+// What a screen reader gets for a toggle: a check box, ticked or not,
+// greyed or not, with the keyboard or not (its state is ours to say, so
+// all of it: kept up as it changes, in setToggle and hoverProc).
+void sayToggle(HWND h) {
+	if (!GetPropW(h, L"clToggle")) return;
+	DWORD s = STATE_SYSTEM_FOCUSABLE;
+	if (toggleOn(h)) s |= STATE_SYSTEM_CHECKED;
+	if (!IsWindowEnabled(h)) s |= STATE_SYSTEM_UNAVAILABLE;
+	if (GetFocus() == h) s |= STATE_SYSTEM_FOCUSED;
+	a11y::setState(h, s);
+}
 void setToggle(HWND h, bool on) {
 	if (on) SetPropW(h, L"clOn", (HANDLE)1); else RemovePropW(h, L"clOn");
+	sayToggle(h);
+	NotifyWinEvent(EVENT_OBJECT_STATECHANGE, h, OBJID_CLIENT, CHILDID_SELF);
 	InvalidateRect(h, nullptr, FALSE);
+}
+// A label in the left column as a control's name ("Tabs:" -> Tabs).
+std::string bareLabel(const std::string& side) {
+	std::string s = side;
+	while (!s.empty() && (s.back() == ':' || s.back() == ' ')) s.pop_back();
+	return s;
 }
 
 // The pointer over a button, for its hover look.
@@ -101,9 +120,14 @@ LRESULT CALLBACK hoverProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWO
 	} else if (msg == WM_MOUSELEAVE) {
 		RemovePropW(h, L"clHot");
 		InvalidateRect(h, nullptr, FALSE);
+	} else if (msg == WM_SETFOCUS || msg == WM_KILLFOCUS || msg == WM_ENABLE) {
+		const LRESULT r = DefSubclassProc(h, msg, wp, lp);
+		sayToggle(h);
+		return r;
 	} else if (msg == WM_NCDESTROY) {
 		RemovePropW(h, L"clHot");
 		RemovePropW(h, L"clOn");
+		RemovePropW(h, L"clToggle");
 	}
 	return DefSubclassProc(h, msg, wp, lp);
 }
@@ -429,6 +453,8 @@ LRESULT CALLBACK sliderProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id,
 		if (x.step > 0) v = x.lo + std::round((v - x.lo) / x.step) * x.step;
 		if (std::fabs(v - atof(x.value.c_str())) < 1e-9) return;
 		x.value = strf("%.6g", v);
+		a11y::setValue(h, strf(x.format.c_str(), v));
+		a11y::changed(h);
 		InvalidateRect(h, nullptr, FALSE);
 		if (f->onChange) guarded("a dialog", [&] { f->onChange(*f, field); });
 	};
@@ -1028,6 +1054,9 @@ void Form::build() {
 			                             (multi ? ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL : 0),
 			                         ctrlX + padX, y + padY, fieldW - 2 * padX + (multi ? sc(5) : 0), boxH - 2 * padY, dialog, id, appInstance(), nullptr);
 			if (!x.placeholder.empty()) SendMessageW(x.hwnd, EM_SETCUEBANNER, TRUE, (LPARAM)W(x.placeholder).c_str());
+			// Named by its label (else what it asks for), not left to the label-before guess.
+			const std::string textName = !x.label.empty() ? bareLabel(x.label) : x.placeholder;
+			if (!textName.empty()) a11y::setName(x.hwnd, textName);
 			if (multi) y += boxH - rowH;
 			if (x.stepper) {
 				// − and +, each a square as tall as the field.
@@ -1035,6 +1064,7 @@ void Form::build() {
 					HWND b = CreateWindowExW(0, L"BUTTON", k ? L"+" : L"\u2212", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
 					                         ctrlX + ctrlW - browseW + k * sc(32), y, sc(30), rowH, dialog,
 					                         (HMENU)(INT_PTR)(kStepBase + 2 * (int)i + k), appInstance(), nullptr);
+					a11y::setName(b, std::string(k ? "Increase" : "Decrease") + (textName.empty() ? "" : " " + textName));
 					SetWindowSubclass(b, hoverProc, 4, 0);
 					x.others.push_back(b);
 				}
@@ -1063,6 +1093,11 @@ void Form::build() {
 			                         colX, y, box, checkH, dialog, id, appInstance(), nullptr);
 			if (!x.value.empty()) SetPropW(x.hwnd, L"clOn", (HANDLE)1);
 			SetWindowSubclass(x.hwnd, hoverProc, 4, 0);
+			// For a screen reader: a check box called by its words (the button has none of its own).
+			SetPropW(x.hwnd, L"clToggle", (HANDLE)1);
+			a11y::setName(x.hwnd, !x.label.empty() ? x.label : bareLabel(x.side));
+			a11y::setRole(x.hwnd, ROLE_SYSTEM_CHECKBUTTON);
+			sayToggle(x.hwnd);
 			int labelRoom = colW - box - sc(6) - (inGrid ? sc(8) : besideW);
 			if (hasBeside) labelRoom = std::min(labelRoom, textPixels(dialog, font, x.label) + sc(4));   // the button follows its words
 			const bool twoLines = !inGrid && textPixels(dialog, font, x.label) > labelRoom;
@@ -1094,6 +1129,7 @@ void Form::build() {
 			// As tall as a field, and drawn as one.
 			SendMessageW(x.hwnd, CB_SETITEMHEIGHT, (WPARAM)-1, rowH - sc(6));
 			SetWindowSubclass(x.hwnd, choiceProc, 5, 0);
+			if (!x.label.empty()) a11y::setName(x.hwnd, bareLabel(x.label));
 			y += rowH;
 			break;
 		}
@@ -1138,7 +1174,7 @@ void Form::build() {
 			                         appInstance(), nullptr);
 			// Named for a screen reader by its label ("Categories:" -> Categories),
 			// as Windows names a control by the label before it.
-			if (!x.side.empty()) a11y::setName(x.hwnd, x.side.back() == ':' ? x.side.substr(0, x.side.size() - 1) : x.side);
+			if (!x.side.empty()) a11y::setName(x.hwnd, bareLabel(x.side));
 			y += h;
 			tipX = px;
 			tipW = pw;
@@ -1164,6 +1200,10 @@ void Form::build() {
 			x.hwnd = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | SS_OWNERDRAW | SS_NOTIFY, ctrlX, y,
 			                         std::min(ctrlW, sc(250)), rowH, dialog, id, appInstance(), nullptr);
 			SetWindowSubclass(x.hwnd, sliderProc, kSliderSubclass + i, (DWORD_PTR)this);
+			// A slider by its label, its number as shown beside it.
+			a11y::setName(x.hwnd, bareLabel(x.side));
+			a11y::setRole(x.hwnd, ROLE_SYSTEM_SLIDER);
+			a11y::setValue(x.hwnd, strf(x.format.c_str(), atof(x.value.c_str())));
 			y += rowH;
 			break;
 		}

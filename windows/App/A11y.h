@@ -22,6 +22,9 @@ void setName(HWND hwnd, const std::string& name);
 void setValue(HWND hwnd, const std::string& value);
 void setDescription(HWND hwnd, const std::string& text);
 void setRole(HWND hwnd, DWORD role);   // ROLE_SYSTEM_LINK, ROLE_SYSTEM_LIST...
+// Its whole state (STATE_SYSTEM_CHECKED | FOCUSABLE...), in place of
+// Windows' own: keep it up to date (focus, enabled) where it's used.
+void setState(HWND hwnd, DWORD state);
 // Its name or value changed (focused, a screen reader reads it again).
 void changed(HWND hwnd);
 
@@ -34,13 +37,13 @@ const std::string& lastAnnouncement();
 
 // What a screen reader gets for `hwnd`, read back through MSAA as it would
 // (for the checks): its name, value, description and role.
-struct Read { bool ok = false; std::string name, value, description; long role = 0; };
+struct Read { bool ok = false; std::string name, value, description; long role = 0, state = 0; };
 Read read(HWND hwnd);
 
 // `--a11y-check`: the command search, a gate's Colour row, Circuit >
-// Colour's items, Settings' Categories and the NAND only note, through what
-// a screen reader reads, and the new text's contrast; calls `finish` with
-// the exit code.
+// Colour's items, Settings' Categories and the NAND only note, every
+// control on every Settings page named, through what a screen reader
+// reads, and the new text's contrast; calls `finish` with the exit code.
 void startCheck(std::function<void(const std::string&)> out, std::function<void(int)> finish);
 
 }  // namespace a11y
