@@ -1,0 +1,398 @@
+(cedarlogic
+  (version 3)
+  (generator "CedarLogic 4.2.0-native")
+  (page 0
+    (name "NOT")
+    (gate "AA_TOGGLE"
+      (uuid "1")
+      (at 6 -13)
+      (angle 0)
+      (gparam "CLICK_BOX" "-0.76,-0.76,0.76,0.76")
+      (lparam "OUTPUT_BITS" "1")
+      (lparam "OUTPUT_NUM" "0"))
+    (gate "GA_LED"
+      (uuid "2")
+      (at 28 -13)
+      (angle 0))
+    (gate "BE_NOR2"
+      (uuid "3")
+      (at 18 -13)
+      (angle 0)
+      (lparam "INPUT_BITS" "2"))
+    (gate "AA_LABEL"
+      (uuid "4")
+      (at 13 -2.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "1. NOT from NOR")
+      (gparam "TEXT_HEIGHT" "2.0"))
+    (gate "AA_LABEL"
+      (uuid "5")
+      (at 16.5 -5.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "One NOR with both inputs on A: Y = NOT A.")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "6")
+      (at 38 -11)
+      (angle 0)
+      (gparam "LABEL_TEXT" "A    Y")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "7")
+      (at 38 -12.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "0    1")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "8")
+      (at 38 -14)
+      (angle 0)
+      (gparam "LABEL_TEXT" "1    0")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "9")
+      (at 3.5 -13)
+      (angle 0)
+      (gparam "LABEL_TEXT" "A")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (gate "AA_LABEL"
+      (uuid "10")
+      (at 30.5 -13)
+      (angle 0)
+      (gparam "LABEL_TEXT" "Y")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (wire
+      (ids "1")
+      (seg "0" h
+        (pts 14 -14 15 -14)
+        (connect "3" "IN_1")
+        (cross 14 "3"))
+      (seg "1" h
+        (pts 8 -13 14 -13)
+        (connect "1" "OUT_0")
+        (cross 14 "3"))
+      (seg "2" h
+        (pts 14 -12 15 -12)
+        (connect "3" "IN_0")
+        (cross 14 "3"))
+      (seg "3" v
+        (pts 14 -14 14 -12)
+        (cross -14 "0")
+        (cross -13 "1")
+        (cross -12 "2")))
+    (wire
+      (ids "2")
+      (seg "0" h
+        (pts 21 -13 27 -13)
+        (connect "2" "N_in0")
+        (connect "3" "OUT"))))
+  (page 1
+    (name "OR")
+    (gate "AA_TOGGLE"
+      (uuid "11")
+      (at 6 -10)
+      (angle 0)
+      (gparam "CLICK_BOX" "-0.76,-0.76,0.76,0.76")
+      (lparam "OUTPUT_BITS" "1")
+      (lparam "OUTPUT_NUM" "0"))
+    (gate "AA_TOGGLE"
+      (uuid "12")
+      (at 6 -16)
+      (angle 0)
+      (gparam "CLICK_BOX" "-0.76,-0.76,0.76,0.76")
+      (lparam "OUTPUT_BITS" "1")
+      (lparam "OUTPUT_NUM" "0"))
+    (gate "GA_LED"
+      (uuid "13")
+      (at 39 -13)
+      (angle 0))
+    (gate "BE_NOR2"
+      (uuid "14")
+      (at 18 -13)
+      (angle 0)
+      (lparam "INPUT_BITS" "2"))
+    (gate "BE_NOR2"
+      (uuid "15")
+      (at 29 -13)
+      (angle 0)
+      (lparam "INPUT_BITS" "2"))
+    (gate "AA_LABEL"
+      (uuid "16")
+      (at 12.5 -2.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "2. OR from NOR")
+      (gparam "TEXT_HEIGHT" "2.0"))
+    (gate "AA_LABEL"
+      (uuid "17")
+      (at 15.5 -5.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "A NOR, then a NOR as a NOT: Y = A OR B.")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "18")
+      (at 49.5 -11)
+      (angle 0)
+      (gparam "LABEL_TEXT" "A  B    Y")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "19")
+      (at 49.5 -12.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "0  0    0")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "20")
+      (at 49.5 -14)
+      (angle 0)
+      (gparam "LABEL_TEXT" "0  1    1")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "21")
+      (at 49.5 -15.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "1  0    1")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "22")
+      (at 49.5 -17)
+      (angle 0)
+      (gparam "LABEL_TEXT" "1  1    1")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "23")
+      (at 3.5 -10)
+      (angle 0)
+      (gparam "LABEL_TEXT" "A")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (gate "AA_LABEL"
+      (uuid "24")
+      (at 3.5 -16)
+      (angle 0)
+      (gparam "LABEL_TEXT" "B")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (gate "AA_LABEL"
+      (uuid "25")
+      (at 41.5 -13)
+      (angle 0)
+      (gparam "LABEL_TEXT" "Y")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (wire
+      (ids "3")
+      (seg "0" h
+        (pts 9 -12 15 -12)
+        (connect "14" "IN_0")
+        (cross 9 "2"))
+      (seg "1" h
+        (pts 8 -10 9 -10)
+        (connect "11" "OUT_0")
+        (cross 9 "2"))
+      (seg "2" v
+        (pts 9 -12 9 -10)
+        (cross -12 "0")
+        (cross -10 "1")))
+    (wire
+      (ids "4")
+      (seg "0" h
+        (pts 8 -16 9 -16)
+        (connect "12" "OUT_0")
+        (cross 9 "2"))
+      (seg "1" h
+        (pts 9 -14 15 -14)
+        (connect "14" "IN_1")
+        (cross 9 "2"))
+      (seg "2" v
+        (pts 9 -16 9 -14)
+        (cross -16 "0")
+        (cross -14 "1")))
+    (wire
+      (ids "5")
+      (seg "0" h
+        (pts 25 -14 26 -14)
+        (connect "15" "IN_1")
+        (cross 25 "3"))
+      (seg "1" h
+        (pts 21 -13 25 -13)
+        (connect "14" "OUT")
+        (cross 25 "3"))
+      (seg "2" h
+        (pts 25 -12 26 -12)
+        (connect "15" "IN_0")
+        (cross 25 "3"))
+      (seg "3" v
+        (pts 25 -14 25 -12)
+        (cross -14 "0")
+        (cross -13 "1")
+        (cross -12 "2")))
+    (wire
+      (ids "6")
+      (seg "0" h
+        (pts 32 -13 38 -13)
+        (connect "13" "N_in0")
+        (connect "15" "OUT"))))
+  (page 2
+    (name "AND")
+    (gate "AA_TOGGLE"
+      (uuid "26")
+      (at 6 -10)
+      (angle 0)
+      (gparam "CLICK_BOX" "-0.76,-0.76,0.76,0.76")
+      (lparam "OUTPUT_BITS" "1")
+      (lparam "OUTPUT_NUM" "0"))
+    (gate "AA_TOGGLE"
+      (uuid "27")
+      (at 6 -20)
+      (angle 0)
+      (gparam "CLICK_BOX" "-0.76,-0.76,0.76,0.76")
+      (lparam "OUTPUT_BITS" "1")
+      (lparam "OUTPUT_NUM" "0"))
+    (gate "GA_LED"
+      (uuid "28")
+      (at 40 -15)
+      (angle 0))
+    (gate "BE_NOR2"
+      (uuid "29")
+      (at 18 -10)
+      (angle 0)
+      (lparam "INPUT_BITS" "2"))
+    (gate "BE_NOR2"
+      (uuid "30")
+      (at 18 -20)
+      (angle 0)
+      (lparam "INPUT_BITS" "2"))
+    (gate "BE_NOR2"
+      (uuid "31")
+      (at 30 -15)
+      (angle 0)
+      (lparam "INPUT_BITS" "2"))
+    (gate "AA_LABEL"
+      (uuid "32")
+      (at 13 -2.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "3. AND from NOR")
+      (gparam "TEXT_HEIGHT" "2.0"))
+    (gate "AA_LABEL"
+      (uuid "33")
+      (at 16 -5.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "NOT A and NOT B into a NOR: Y = A AND B.")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "34")
+      (at 50.5 -11)
+      (angle 0)
+      (gparam "LABEL_TEXT" "A  B    Y")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "35")
+      (at 50.5 -12.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "0  0    0")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "36")
+      (at 50.5 -14)
+      (angle 0)
+      (gparam "LABEL_TEXT" "0  1    0")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "37")
+      (at 50.5 -15.5)
+      (angle 0)
+      (gparam "LABEL_TEXT" "1  0    0")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "38")
+      (at 50.5 -17)
+      (angle 0)
+      (gparam "LABEL_TEXT" "1  1    1")
+      (gparam "TEXT_HEIGHT" "1.0"))
+    (gate "AA_LABEL"
+      (uuid "39")
+      (at 3.5 -10)
+      (angle 0)
+      (gparam "LABEL_TEXT" "A")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (gate "AA_LABEL"
+      (uuid "40")
+      (at 3.5 -20)
+      (angle 0)
+      (gparam "LABEL_TEXT" "B")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (gate "AA_LABEL"
+      (uuid "41")
+      (at 42.5 -15)
+      (angle 0)
+      (gparam "LABEL_TEXT" "Y")
+      (gparam "TEXT_HEIGHT" "1.4"))
+    (wire
+      (ids "7")
+      (seg "0" h
+        (pts 14 -11 15 -11)
+        (connect "29" "IN_1")
+        (cross 14 "3"))
+      (seg "1" h
+        (pts 8 -10 14 -10)
+        (connect "26" "OUT_0")
+        (cross 14 "3"))
+      (seg "2" h
+        (pts 14 -9 15 -9)
+        (connect "29" "IN_0")
+        (cross 14 "3"))
+      (seg "3" v
+        (pts 14 -11 14 -9)
+        (cross -11 "0")
+        (cross -10 "1")
+        (cross -9 "2")))
+    (wire
+      (ids "8")
+      (seg "0" h
+        (pts 14 -21 15 -21)
+        (connect "30" "IN_1")
+        (cross 14 "3"))
+      (seg "1" h
+        (pts 8 -20 14 -20)
+        (connect "27" "OUT_0")
+        (cross 14 "3"))
+      (seg "2" h
+        (pts 14 -19 15 -19)
+        (connect "30" "IN_0")
+        (cross 14 "3"))
+      (seg "3" v
+        (pts 14 -21 14 -19)
+        (cross -21 "0")
+        (cross -20 "1")
+        (cross -19 "2")))
+    (wire
+      (ids "9")
+      (seg "0" h
+        (pts 24 -14 27 -14)
+        (connect "31" "IN_0")
+        (cross 24 "2"))
+      (seg "1" h
+        (pts 21 -10 24 -10)
+        (connect "29" "OUT")
+        (cross 24 "2"))
+      (seg "2" v
+        (pts 24 -14 24 -10)
+        (cross -14 "0")
+        (cross -10 "1")))
+    (wire
+      (ids "10")
+      (seg "0" h
+        (pts 21 -20 24 -20)
+        (connect "30" "OUT")
+        (cross 24 "2"))
+      (seg "1" h
+        (pts 24 -16 27 -16)
+        (connect "31" "IN_1")
+        (cross 24 "2"))
+      (seg "2" v
+        (pts 24 -20 24 -16)
+        (cross -20 "0")
+        (cross -16 "1")))
+    (wire
+      (ids "11")
+      (seg "0" h
+        (pts 33 -15 39 -15)
+        (connect "28" "N_in0")
+        (connect "31" "OUT")))))

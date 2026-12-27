@@ -1,9 +1,9 @@
 // Templates: File ▸ New from Template starts a circuit from a built-in
 // starter (a lab page, a counter, a 7-segment decoder, each kind of
 // flip-flop and latch, ready to run, five registers, combinational circuits
-// and a 3-bit counter, and four circuits with a classic mistake in them to
-// find; several with a second page, the same thing built from gates, as
-// the website's examples: TemplatesExamples.swift) or one of yours;
+// and a 3-bit counter, NAND and NOR exercises, and four circuits with a
+// classic mistake in them to find; several with a second page, the same
+// thing built from gates, as the website's examples: TemplatesExamples.swift) or one of yours;
 // File ▸ Save as Template keeps the circuit you're in as one of yours.
 //
 // Yours are folders in ~/Library/Application Support/CedarLogic/Templates,
@@ -172,7 +172,7 @@ enum Templates {
         CircuitTemplate(id: "builtin-7seg", name: "7-Segment Decoder Starter",
                         detail: "Four switches and seven segment lights: build the decoder between them",
                         text: sevenSegment(), folder: nil),
-    ] + flipFlops() + registers() + combinational() + counters() + classicMistakes() }
+    ] + flipFlops() + registers() + combinational() + counters() + nandExercises() + classicMistakes() }
 
     /// The group of circuits with a mistake to find: offered in New from
     /// Template, but never as the start of every new circuit.
@@ -452,6 +452,21 @@ enum Templates {
         [CircuitTemplate(id: "builtin-count-3bit", name: "3-Bit Counter",
                          detail: "A counting register stepping 0 to 7. Page 2: a ripple counter of three J-K flip-flops",
                          text: example("counter-3bit"), folder: nil, group: "Counters and Displays")]
+    }
+
+    /// The NAND and NOR exercises (to go with View ▸ Side Panel ▸ NAND Only
+    /// and NOR Only): a page per gate to build, with its switches, lights and
+    /// truth table; and each set solved.
+    private static func nandExercises() -> [CircuitTemplate] {
+        func t(_ id: String, _ name: String, _ detail: String) -> CircuitTemplate {
+            CircuitTemplate(id: "builtin-" + id, name: name, detail: detail, text: example(id), folder: nil, group: "NAND and NOR Only")
+        }
+        return [
+            t("nand-exercises", "NAND Exercises", "Build NOT, AND, OR, NOR, XOR and a half adder from NAND gates only, a page each"),
+            t("nand-exercises-solved", "NAND Exercises, Solved", "The same six pages with the NAND gates in"),
+            t("nor-exercises", "NOR Exercises", "Build NOT, OR and AND from NOR gates only, a page each"),
+            t("nor-exercises-solved", "NOR Exercises, Solved", "The same three pages with the NOR gates in"),
+        ]
     }
 
     /// The clock part: the square-wave clock (its output at x + 4), or, for

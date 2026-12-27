@@ -28,8 +28,8 @@ Two interfaces (Settings > General):
   toolbar in four styles, modern tabs (close with undo, reopen, reorder,
   rename, split view), the palette and minimap (View > Side Panel sorts its
   gates, reorders its categories, puts it on the right, and offers NAND
-  only or NOR only for building every gate from one; Settings > Appearance
-  too), the status bar, Simulation
+  only or NOR only for building every gate from one, with NAND and NOR
+  exercises in New from Template; Settings > Appearance too), the status bar, Simulation
   View (marching signals and its control bar), quick add (A), the single
   keys (C/V/X/D/T/K/?, Shift+1-9), paste and new gates that follow the pointer,
   connect-nearby (C while dragging), Lock, focus mode, the RAM editor, Export
@@ -100,7 +100,8 @@ Checks, all without opening the app (`Tools/build-tools.sh` builds them):
   website's `scripts/test_sim_examples2.mjs` checks, every page of each:
   flip-flops and the register as parts and built from gates, the 3-bit
   counter, the 4-bit adder, decoder, multiplexer, comparator, parity
-  generator, edge detector and SR latch with enable
+  generator, edge detector and SR latch with enable, and each NAND and NOR
+  exercise's truth table (solved) and its empty page (to build)
 - `CedarLogic --render-presenter <dir>` -- presenter mode without a second
   display: a real canvas off screen in each editing state (a selection and
   the pin under the pointer, a drag box, a wire being connected, a part
