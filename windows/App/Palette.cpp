@@ -287,9 +287,14 @@ void GatePalette::partsChanged() { reload(); }
 void GatePalette::reload() {
 	const std::string was = category >= 0 && category < (int)categories.size() ? categories[category].title : std::string();
 	loadCategories();
-	// The same category, or (NAND only hid it) the first one listed.
-	category = 0;
-	for (int i = 0; i < (int)categories.size(); i++) if (categories[i].title == was) category = i;
+	// The category you last chose, if it's listed (NAND only may have hidden
+	// it, and every part brings it back, as on the Mac and Linux); else the
+	// one shown; else the first.
+	int at = -1;
+	for (const std::string& want : { picked, was })
+		for (int i = 0; at < 0 && !want.empty() && i < (int)categories.size(); i++)
+			if (categories[i].title == want) at = i;
+	category = at >= 0 ? at : 0;
 	layout();   // the note over the panel, shown or not
 	if (note) note->redraw();
 	fill();
@@ -358,6 +363,7 @@ void GatePalette::showCategory(int index) {
 	// grid changes with an .opacity transition, 0.15 s).
 	if (index != category || GetWindowTextLengthW(search) > 0) fade::crossfade(tiles, nullptr, 150);
 	category = index;
+	picked = categories[index].title;
 	if (GetWindowTextLengthW(search) > 0) SetWindowTextW(search, L"");   // fills
 	else fill();
 	picker->redraw();
