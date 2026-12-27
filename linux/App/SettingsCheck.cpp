@@ -13,6 +13,7 @@
 #include "MenuBar.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -169,6 +170,41 @@ bool showing(GtkWidget* w) {
 
 // Every piece of text in `root` that can be read (greyed-out text, as WCAG
 // says, needn't be).
+// Every control the keyboard reaches has a name a screen reader can say:
+// a button or check box its own words, a dropdown, slider, text box or
+// switch a name given it (its row's label; a dropdown's own "name" is only
+// its chosen item). Read back through ATK, as Orca reads it.
+void checkNames(GtkWidget* root, const std::string& where) {
+	int n = 0;
+	std::string bad;
+	walk(root, [&](GtkWidget* w) {
+		if (!showing(w) || GTK_IS_SCROLLBAR(w)) return;
+		const bool wordless = GTK_IS_COMBO_BOX(w) || GTK_IS_RANGE(w) || GTK_IS_ENTRY(w) || GTK_IS_SWITCH(w);
+		if (!wordless && !(GTK_IS_BUTTON(w) && gtk_widget_get_can_focus(w))) return;
+		for (GtkWidget* p = gtk_widget_get_parent(w); p; p = gtk_widget_get_parent(p))
+			if (GTK_IS_COMBO_BOX(p)) return;   // (a dropdown's own insides)
+		AtkObject* a = gtk_widget_get_accessible(w);
+		const char* name = !a ? nullptr : wordless ? a->name : atk_object_get_name(a);
+		bool letters = false;
+		for (const char* c = name; c && *c; c++) letters = letters || isalpha((unsigned char)*c);
+		n++;
+		if (!letters) bad += format("%s%s \"%s\"", bad.empty() ? "" : "; ", G_OBJECT_TYPE_NAME(w), name ? name : "");
+	});
+	expect(n > 0 && bad.empty(), format("%s: all %d controls are named%s", where.c_str(), n, bad.empty() ? "" : (" (not: " + bad + ")").c_str()));
+}
+
+// A control of a kind named `name` on the page (an older row's, by its label).
+bool namedControl(GtkWidget* root, GType type, const char* name) {
+	bool found = false;
+	walk(root, [&](GtkWidget* w) {
+		if (found || !showing(w) || !G_TYPE_CHECK_INSTANCE_TYPE(w, type)) return;
+		AtkObject* a = gtk_widget_get_accessible(w);
+		const char* n = a ? atk_object_get_name(a) : nullptr;
+		found = n && strcmp(n, name) == 0;
+	});
+	return found;
+}
+
 void checkText(GtkWidget* root, const std::string& where) {
 	int n = 0, bad = 0;
 	double worst = 100;
@@ -995,6 +1031,14 @@ int check(CircuitWindow* w, const std::string& dir, const std::string& tag) {
 			              gtk_widget_get_allocated_height(sc), gtk_adjustment_get_upper(v)));
 		}
 		if (sc && pg) checkClearOfBar(sc, where);
+		checkNames(win, where);
+		if (strcmp(pageTitle(page), "Appearance") == 0)
+			expect(namedControl(win, GTK_TYPE_COMBO_BOX, "Tabs") && namedControl(win, GTK_TYPE_RANGE, "Gate size") &&
+			           namedControl(win, GTK_TYPE_CHECK_BUTTON, "Show the grid"),
+			       where + ": a dropdown and a slider named by their row's label (Tabs, Gate size), a check box by its words (Show the grid)");
+		if (strcmp(pageTitle(page), "General") == 0)
+			expect(namedControl(win, GTK_TYPE_ENTRY, "Your name") && namedControl(win, GTK_TYPE_COMBO_BOX, "When CedarLogic opens"),
+			       where + ": the name box is named Your name, the launch dropdown When CedarLogic opens");
 		checkText(win, where);
 		checkStates(win, where, sc);
 		// A dropdown's list open (the first on the page, and "When CedarLogic opens").
@@ -1033,6 +1077,7 @@ int check(CircuitWindow* w, const std::string& dir, const std::string& tag) {
 	if (GtkWidget* cw = actions::customizeWindow()) {
 		shot("customize");
 		checkFits(cw, "Customize Actions");
+		checkNames(cw, "Customize Actions");
 		checkText(cw, "Customize Actions");
 		checkStates(cw, "Customize Actions");
 		checkWheel(cw, "Customize Actions");

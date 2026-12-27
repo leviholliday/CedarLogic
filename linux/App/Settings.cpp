@@ -47,6 +47,32 @@ void hintStyle(GtkWidget* h) {
 	gtk_label_set_max_width_chars(GTK_LABEL(h), 20);
 }
 
+void nameControls(GtkWidget* control, GtkWidget* label, const char* name) {
+	if (!control || !name || !*name) return;
+	AtkObject* by = label ? gtk_widget_get_accessible(label) : nullptr;
+	std::function<void(GtkWidget*)> visit = [&](GtkWidget* w) {
+		const bool wordless = GTK_IS_COMBO_BOX(w) || GTK_IS_RANGE(w) || GTK_IS_ENTRY(w) || GTK_IS_SWITCH(w);
+		if (wordless) {
+			AtkObject* a = gtk_widget_get_accessible(w);
+			// (A name set on purpose stays; a dropdown's own is only its chosen item.)
+			if (a && (!a->name || !*a->name)) {
+				atk_object_set_name(a, name);
+				if (by) {
+					atk_object_add_relationship(a, ATK_RELATION_LABELLED_BY, by);
+					atk_object_add_relationship(by, ATK_RELATION_LABEL_FOR, a);
+				}
+			}
+			return;   // (its insides are its own)
+		}
+		if (GTK_IS_CONTAINER(w) && !GTK_IS_BUTTON(w)) {
+			GList* kids = gtk_container_get_children(GTK_CONTAINER(w));
+			for (GList* k = kids; k; k = k->next) visit(GTK_WIDGET(k->data));
+			g_list_free(kids);
+		}
+	};
+	visit(control);
+}
+
 namespace {
 
 enum Page { General, Appearance, CanvasPage, ToolbarPage, ActionsPage, ShortcutsPage, SyncPage, PrivacyPage, PageCount };
@@ -158,6 +184,7 @@ struct Rows {
 			gtk_box_pack_start(GTK_BOX(v), h, FALSE, FALSE, 0);
 		}
 		gtk_grid_attach(GTK_GRID(grid), v, 1, row, 1, 1);
+		nameControls(control, l, label);
 		row++;
 		return h;
 	}
@@ -181,6 +208,14 @@ public:
 		create();
 		gtk_widget_set_size_request(area, 7 * kStep + 2 * kEnd, 52);
 		gtk_widget_set_halign(area, GTK_ALIGN_START);
+		say();
+	}
+	// For a screen reader: what it is and the colour in use.
+	void say() {
+		static const char* names[] = { "Blue", "Purple", "Pink", "Orange", "Green", "Graphite", "CedarLogic" };
+		if (AtkObject* a = gtk_widget_get_accessible(area)) {
+			atk_object_set_name(a, (std::string("App colour: ") + names[std::max(0, std::min(6, prefs().accent))]).c_str());
+		}
 	}
 
 protected:
@@ -213,6 +248,7 @@ protected:
 		prefs().save();
 		applyTheme();
 		apply();
+		say();
 		redraw();
 	}
 	bool animating() override { return fade.active(); }
@@ -514,6 +550,7 @@ GtkWidget* generalPage() {
 			if (*launchHint) gtk_label_set_text(GTK_LABEL(*launchHint), intro::atLaunchHint(i).c_str());
 		});
 		gtk_widget_set_name(pick, "launch-choice");
+		nameControls(pick, when, "When CedarLogic opens");
 		gtk_box_pack_start(GTK_BOX(launch), when, FALSE, FALSE, 0);
 		gtk_box_pack_start(GTK_BOX(launch), pick, FALSE, FALSE, 0);
 		gtk_widget_set_halign(launch, GTK_ALIGN_START);
@@ -865,7 +902,9 @@ void shortcutRow(SettingsWindow* s, GtkWidget* list, const shortcuts::Action& a)
 		GtkWidget* back = gtk_button_new_from_icon_name("edit-undo-symbolic", GTK_ICON_SIZE_MENU);
 		gtk_button_set_relief(GTK_BUTTON(back), GTK_RELIEF_NONE);
 		const std::string first = def.substr(0, def.find('|'));
-		gtk_widget_set_tooltip_text(back, ("Back to " + (first.empty() ? std::string("none") : shortcuts::label(first))).c_str());
+		const std::string backTo = "Back to " + (first.empty() ? std::string("none") : shortcuts::label(first));
+		gtk_widget_set_tooltip_text(back, backTo.c_str());
+		if (AtkObject* acc = gtk_widget_get_accessible(back)) atk_object_set_name(acc, (std::string(a.name) + ": " + backTo).c_str());
 		const shortcuts::Action* ap = &a;
 		on(back, "clicked", [s, ap] {
 			shortcuts::reset(*ap);
@@ -893,6 +932,10 @@ void shortcutRow(SettingsWindow* s, GtkWidget* list, const shortcuts::Action& a)
 		gtk_widget_set_halign(caps, GTK_ALIGN_END);
 		gtk_container_add(GTK_CONTAINER(keys), caps);
 	}
+	// For a screen reader: the command and its keys ("Duplicate: Ctrl+D"), not the first key cap alone.
+	if (AtkObject* acc = gtk_widget_get_accessible(keys))
+		atk_object_set_name(acc, (std::string(a.name) + ": " + (s->recording == &a ? std::string("press the new keys") : k.empty() ? std::string("none")
+		                                                                                                                       : shortcuts::label(k.substr(0, k.find('|'))))).c_str());
 	const shortcuts::Action* ap = &a;
 	on(keys, "clicked", [s, ap] {
 		s->recording = s->recording == ap ? nullptr : ap;
@@ -971,6 +1014,7 @@ GtkWidget* shortcutsPage(SettingsWindow* s) {
 	GtkWidget* top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
 	GtkWidget* search = gtk_search_entry_new();
 	gtk_entry_set_placeholder_text(GTK_ENTRY(search), "Search shortcuts");
+	if (AtkObject* acc = gtk_widget_get_accessible(search)) atk_object_set_name(acc, "Search shortcuts");
 	gtk_widget_set_size_request(search, 220, -1);
 	on(search, "search-changed", [s, search] { s->shortcutSearch = gtk_entry_get_text(GTK_ENTRY(search)); fillShortcuts(s); });
 	gtk_box_pack_start(GTK_BOX(top), search, FALSE, FALSE, 0);

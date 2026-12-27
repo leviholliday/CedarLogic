@@ -128,7 +128,7 @@ protected:
 		drawText(rt, title(), D2D1::RectF(kSide, y, w - kSide, y + kTitleH), 12, ink, TextAlign::Leading, true);
 		y += kTitleH + 2;
 		for (const std::string& line : wrap(body(), w - 2 * kSide)) {
-			drawText(rt, line, D2D1::RectF(kSide, y, w - kSide + 4, y + kLineH), kBodySize, withAlpha(ink, 0.72f));
+			drawText(rt, line, D2D1::RectF(kSide, y, w - kSide + 4, y + kLineH), kBodySize, withAlpha(ink, 0.76f));   // (A11y.cpp checks this: 4.5:1 with room)
 			y += kLineH;
 		}
 		const D2D1_RECT_F l = linkBox();

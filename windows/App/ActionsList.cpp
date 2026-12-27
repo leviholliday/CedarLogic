@@ -1,6 +1,7 @@
 // The Customize list and its sheet (see ActionsList.h, Rail.h).
 
 #include "ActionsList.h"
+#include "A11y.h"
 #include "Actions.h"
 #include "Chrome.h"
 #include "Rail.h"
@@ -226,6 +227,10 @@ void ActionsList::init(Form& f) {
 	HWND h = f.fields[list].hwnd;
 	SetWindowSubclass(h, listProc, 7, (DWORD_PTR)this);
 	SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE) | WS_TABSTOP);
+	// For a screen reader: what the list is and how the keys work it.
+	a11y::setName(h, "Actions on the panel");
+	a11y::setRole(h, ROLE_SYSTEM_LIST);
+	a11y::setDescription(h, "Up and Down choose an action, Space shows or hides it, Ctrl+Up and Ctrl+Down move it.");
 	if (!query.empty()) f.setText(search, query);
 	f.enable(reset, !actions::isDefault() && !disabled);
 	if (disabled) setDisabled(true);
