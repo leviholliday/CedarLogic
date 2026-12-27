@@ -113,16 +113,25 @@ check_main_green() {   # repo commit
 	done <<<"$runs"
 	if ! grep -q $'^CI\tcompleted\tsuccess$' <<<"$runs"; then
 		# A named job may be waived (CL_WAIVE_JOBS="skia / Skia (macos)"; ";"-separated): the "CI" run
-		# counts as green when every job in it passed except those. For a job GitHub can't run at all
-		# (2026-11-05: "macos-14-arm64-us-default is not supported"), never for a test that failed.
-		local id notok w ok=0
+		# counts as green when every job in it passed except those. Only for a job GitHub couldn't run
+		# at all (2026-11-05: "macos-14-arm64-us-default is not supported"): a waived job with a step
+		# that ran and failed (a build or a test) is never waived, so a stale CL_WAIVE_JOBS left in the
+		# shell can't hide a real failure.
+		local id notok w n ok=0
 		id=$(gh run list -R "$1" --branch main --commit "$2" --workflow ci.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')
 		if [ -n "${CL_WAIVE_JOBS:-}" ] && [ -n "$id" ]; then
-			notok=$(gh run view "$id" -R "$1" --json jobs --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .name')
+			# Each job that didn't pass: its name, and how many of its steps ran and failed.
+			notok=$(gh run view "$id" -R "$1" --json jobs --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+				| [.name, ([.steps[]? | select(.conclusion == "failure")] | length | tostring)] | join("\t")') || notok=$'?\t?'
 			ok=1
-			while IFS= read -r w; do
+			while IFS=$'\t' read -r w n; do
 				[ -z "$w" ] && continue
-				case ";${CL_WAIVE_JOBS};" in *";${w};"*) say "  main: CI job \"$w\" waived (CL_WAIVE_JOBS)" ;; *) ok=0 ;; esac
+				case ";${CL_WAIVE_JOBS};" in
+					*";${w};"*)
+						if [ "$n" = 0 ]; then warn "main: CI job \"$w\" waived (CL_WAIVE_JOBS): it never ran a step"
+						else say "  main: CI job \"$w\" is in CL_WAIVE_JOBS but a step of it ran and failed: not waived"; ok=0; fi ;;
+					*) ok=0 ;;
+				esac
 			done <<<"$notok"
 		fi
 		if [ "$ok" = 1 ]; then say "  main: \"CI\" run counts as green with the waived job(s)"; else say "  main: no green \"CI\" run"; bad=1; fi

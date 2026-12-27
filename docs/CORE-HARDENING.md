@@ -155,6 +155,15 @@ cancelled is GitHub's runners running short, not ours, and left alone):
 | 50 | Core hardening fails at "Install toolchain" before building anything (main, 2026-12-12) | `apt-get update` exits 100 when one third-party list (packages.microsoft.com) answers 403, though clang, cmake and ninja come from Ubuntu's | Update retried once, then the install goes ahead from the lists it got (`core-hardening.yml`, all three jobs) |
 | 51 | Mac `session-check.sh` fails "gestures: nudge leaves the window edited" once, with the machine under load (4.1.2 beta 1); the rerun passes | The scripted gestures' check wanted the window edited right after each gesture. An earlier change's autosave (2 s after it) can land between the nudge and the look, and saves the nudge too, so unedited was right. The random session's `checkEdited` already allowed that and a turn's delay | The gestures use the same rule: edited, or (after one more turn) the file on disk is the circuit as it is (`SessionCheck.swift`) |
 
+### The apps and release scripts (2026-12-27)
+
+The review's items that were app or script work, not the engine's (PR #63
+left them). Each was checked in the code first; two weren't real.
+
+| # | Seen as | Cause | Fix |
+|---|---|---|---|
+| 59 | A release could go ahead past a CI job that ran and failed, if `CL_WAIVE_JOBS` (set on 2026-11-05 for a macOS runner GitHub couldn't start) was still in the shell | `check_main_green` (`scripts/release-lib.sh`) waived any job named in `CL_WAIVE_JOBS` whatever had happened to it; the comment said "never for a test that failed", the code didn't check | A named job is waived only when none of its steps ran and failed (GitHub never started it, or cancelled it); otherwise the CI run isn't green. A waiver is printed as a warning. `scripts/tests/waive-jobs-check.sh` (10 cases on made-up GitHub answers through the real jq filters; the old code fails one), in CI's "Engine checks with asserts compiled out" job |
+
 ### Already fixed before this round
 
 The two fixes in the hand-over patch (`wireSegment` fields left uninitialised,
