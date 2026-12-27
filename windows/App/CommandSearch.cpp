@@ -113,6 +113,7 @@ public:
 	std::vector<int> shown;
 	int selected = 0, hot = -1, top = 0;   // top: the first row in view
 	int chosen = 0;
+	int wheel = 0;   // a touchpad's part-notches, kept till they make a whole one
 	bool done = false, gone = false;
 	bool leftFor = false;   // closed by another window taking the keyboard (not its own)
 
@@ -409,7 +410,10 @@ public:
 		}
 		case WM_MOUSEWHEEL: {
 			const int rows = visibleRows();
-			const int steps = -GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA * 3;
+			wheel += GET_WHEEL_DELTA_WPARAM(wp);
+			const int notches = wheel / WHEEL_DELTA;
+			wheel -= notches * WHEEL_DELTA;
+			const int steps = -notches * 3;
 			top = std::max(0, std::min((int)shown.size() - rows, top + steps));
 			hot = -1;
 			redraw();
