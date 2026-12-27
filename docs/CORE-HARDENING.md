@@ -145,6 +145,14 @@ the numbers section.
 | 48 | App quits (or worse, undefined behaviour) when anything inside the engine throws a C++ exception (`std::out_of_range` from a `substr`, `bad_alloc`, a parser's `runtime_error`) | The C API (`mac/CedarCore`'s `cl_*` functions) is called from Swift, Win32 and GTK code, and only one place (`Document.cpp`) caught anything: an exception unwound into the app's frames | Every `cl_*` function in `CedarCore.h` and `CedarMessage.h` (257) is a function-try-block ending in `CL_API_CATCH` (`ApiGuard.h`): the call stops, returns 0, false, NULL, an empty struct or `""` for `const char*`, writes the error to stderr and counts it (`cl_api_errors_caught`, new). `mac/Tools/api-guard.py` checks none is missing (ctest `api_guard_check`) and adds it with `--fix`. The fuzzers now fail a seed whose calls needed the guard, so a caught exception is still a bug found. core_check case (each kind of return value). Sync and Classroom's own C APIs (`CedarSync.h`, `CedarClassroom.h`) are not covered |
 | 49 | In a big circuit, some lights stay wrong after a switch flips (one switch driving 12,000 gates lit 10,000), until the part driving them changes again | `Circuit::step` handles at most 10,000 events a time step (added in February against a freeze in a circuit fighting itself) and threw the rest of that step's events away (`logic_circuit.cpp`) | The rest stay queued: their time has come, so the next step takes them first. Only if the queue passes 200,000 events (a circuit making more events every step than a step can handle) are the overdue ones dropped, as before, so memory stays bounded and no step takes longer than it did. Circuits under 10,000 events a step run exactly as before. logic/ tests: 12,000 gates on one switch, both ways; 11,000 self-oscillating gates settle once stopped |
 
+Flaky checks (from CI history, 300 runs to 2026-12-27; Skia (macOS) being
+cancelled is GitHub's runners running short, not ours, and left alone):
+
+| # | Seen as | Cause | Fix |
+|---|---|---|---|
+| 50 | Core hardening fails at "Install toolchain" before building anything (main, 2026-12-12) | `apt-get update` exits 100 when one third-party list (packages.microsoft.com) answers 403, though clang, cmake and ninja come from Ubuntu's | Update retried once, then the install goes ahead from the lists it got (`core-hardening.yml`, all three jobs) |
+| 51 | Mac `session-check.sh` fails "gestures: nudge leaves the window edited" once, with the machine under load (4.1.2 beta 1); the rerun passes | The scripted gestures' check wanted the window edited right after each gesture. An earlier change's autosave (2 s after it) can land between the nudge and the look, and saves the nudge too, so unedited was right. The random session's `checkEdited` already allowed that and a turn's delay | The gestures use the same rule: edited, or (after one more turn) the file on disk is the circuit as it is (`SessionCheck.swift`) |
+
 ### Already fixed before this round
 
 The two fixes in the hand-over patch (`wireSegment` fields left uninitialised,
@@ -164,6 +172,8 @@ ctest --test-dir build/headless --output-on-failure
 ```
 
 - **`core_check`**: a regression case for every bug above. Fast (seconds).
+- **`api_guard_check`**: every `cl_*` function stops C++ exceptions at its edge
+  (`mac/Tools/api-guard.py`; `--fix` adds the guard to a new one).
 - **`thread_check`**: Check My Circuit's clock-by-clock check, the engine's one
   off-main-thread path, as the apps run it: many jobs at once on worker threads
   while the main thread keeps their circuits running, opens, edits, saves and
