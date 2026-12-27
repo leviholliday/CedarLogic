@@ -96,44 +96,28 @@
       (ids "1")
       (seg "0" h
         (pts 8 0 21 0)
-        (connect "2" "CLK")
-        (connect "1" "clock")))
+        (connect "1" "clock")
+        (connect "2" "CLK")))
     (wire
       (ids "2")
       (seg "0" h
-        (pts 8.5 9.5 24 9.5)
-        (cross 8.5 "2")
-        (cross 24 "3"))
-      (seg "1" h
-        (pts 8 14 8.5 14)
+        (pts 8 14 24 14)
         (connect "3" "OUT_0")
-        (cross 8.5 "2"))
-      (seg "2" v
-        (pts 8.5 9.5 8.5 14)
-        (cross 9.5 "0")
-        (cross 14 "1"))
-      (seg "3" v
-        (pts 24 4 24 9.5)
+        (cross 24 "1"))
+      (seg "1" v
+        (pts 24 4 24 14)
         (connect "1" "set")
-        (cross 9.5 "0")))
+        (cross 14 "0")))
     (wire
       (ids "3")
       (seg "0" h
-        (pts 8 -14 8.5 -14)
+        (pts 8 -14 24 -14)
         (connect "4" "OUT_0")
-        (cross 8.5 "2"))
-      (seg "1" h
-        (pts 8.5 -9.5 24 -9.5)
-        (cross 8.5 "2")
-        (cross 24 "3"))
-      (seg "2" v
-        (pts 8.5 -14 8.5 -9.5)
-        (cross -14 "0")
-        (cross -9.5 "1"))
-      (seg "3" v
-        (pts 24 -9.5 24 -4)
+        (cross 24 "1"))
+      (seg "1" v
+        (pts 24 -14 24 -4)
         (connect "1" "clear")
-        (cross -9.5 "1")))
+        (cross -14 "0")))
     (wire
       (ids "4")
       (seg "0" h
@@ -151,24 +135,20 @@
       (seg "0" h
         (pts 19.5 -2 21 -2)
         (connect "1" "K")
-        (cross 19.5 "4"))
+        (cross 19.5 "3"))
       (seg "1" h
-        (pts 14.5 2 21 2)
+        (pts 19.5 2 21 2)
         (connect "1" "J")
-        (cross 14.5 "3")
-        (cross 19.5 "4"))
+        (cross 19.5 "3"))
       (seg "2" h
-        (pts 8 8 14.5 8)
+        (pts 8 8 19.5 8)
         (connect "12" "OUT_0")
-        (cross 14.5 "3"))
+        (cross 19.5 "3"))
       (seg "3" v
-        (pts 14.5 2 14.5 8)
-        (cross 2 "1")
-        (cross 8 "2"))
-      (seg "4" v
-        (pts 19.5 -2 19.5 2)
+        (pts 19.5 -2 19.5 8)
         (cross -2 "0")
-        (cross 2 "1"))))
+        (cross 2 "1")
+        (cross 8 "2"))))
   (page 1
     (name "Built from a D flip-flop")
     (gate "AE_DFF_LOW"
@@ -269,39 +249,23 @@
     (wire
       (ids "7")
       (seg "0" h
-        (pts 22.5 -10.5 38 -10.5)
-        (cross 22.5 "2")
-        (cross 38 "3"))
-      (seg "1" h
-        (pts 22 -9 22.5 -9)
+        (pts 22 -9 38 -9)
         (connect "17" "OUT_0")
-        (cross 22.5 "2"))
-      (seg "2" v
-        (pts 22.5 -10.5 22.5 -9)
-        (cross -10.5 "0")
-        (cross -9 "1"))
-      (seg "3" v
-        (pts 38 -13 38 -10.5)
+        (cross 38 "1"))
+      (seg "1" v
+        (pts 38 -13 38 -9)
         (connect "16" "set")
-        (cross -10.5 "0")))
+        (cross -9 "0")))
     (wire
       (ids "8")
       (seg "0" h
-        (pts 22 -29 22.5 -29)
+        (pts 22 -29 38 -29)
         (connect "18" "OUT_0")
-        (cross 22.5 "2"))
-      (seg "1" h
-        (pts 22.5 -25.5 38 -25.5)
-        (cross 22.5 "2")
-        (cross 38 "3"))
-      (seg "2" v
-        (pts 22.5 -29 22.5 -25.5)
-        (cross -29 "0")
-        (cross -25.5 "1"))
-      (seg "3" v
-        (pts 38 -25.5 38 -21)
+        (cross 38 "1"))
+      (seg "1" v
+        (pts 38 -29 38 -21)
         (connect "16" "clear")
-        (cross -25.5 "1")))
+        (cross -29 "0")))
     (wire
       (ids "9")
       (seg "0" h
@@ -326,18 +290,14 @@
       (ids "11")
       (seg "0" h
         (pts 16 -16 23 -16)
-        (connect "22" "IN_0")
-        (cross 23 "1"))
-      (seg "1" v
-        (pts 23 -16 23 -16)
         (connect "21" "IN_1")
-        (cross -16 "0")))
+        (connect "22" "IN_0")))
     (wire
       (ids "12")
       (seg "0" h
         (pts 29 -15 35 -15)
-        (connect "21" "OUT")
-        (connect "16" "IN_0")))
+        (connect "16" "IN_0")
+        (connect "21" "OUT")))
     (wire
       (ids "13")
       (seg "0" h

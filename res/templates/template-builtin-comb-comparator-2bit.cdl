@@ -132,86 +132,78 @@
     (wire
       (ids "1")
       (seg "0" h
-        (pts 13.5 -10 19 -10)
+        (pts 18.5 -10 19 -10)
         (connect "5" "IN_0")
-        (cross 13.5 "3"))
+        (cross 18.5 "3"))
       (seg "1" h
-        (pts 8 -6 13.5 -6)
+        (pts 8 -6 18.5 -6)
         (connect "1" "OUT_0")
-        (cross 13.5 "3"))
+        (cross 18.5 "3"))
       (seg "2" h
-        (pts 13.5 -5 33 -5)
+        (pts 18.5 -5 33 -5)
         (connect "9" "IN_0")
-        (cross 13.5 "3"))
+        (cross 18.5 "3"))
       (seg "3" v
-        (pts 13.5 -10 13.5 -5)
+        (pts 18.5 -10 18.5 -5)
         (cross -10 "0")
         (cross -6 "1")
         (cross -5 "2")))
     (wire
       (ids "2")
       (seg "0" h
-        (pts 17.5 -18 18 -18)
+        (pts 17 -18 18 -18)
         (connect "7" "IN_0")
-        (cross 17.5 "4"))
+        (cross 17 "3"))
       (seg "1" h
-        (pts 8 -14 13.5 -14)
+        (pts 8 -14 17 -14)
         (connect "2" "OUT_0")
-        (cross 13.5 "3"))
+        (cross 17 "3"))
       (seg "2" h
-        (pts 13.5 -12 19 -12)
+        (pts 17 -12 19 -12)
         (connect "5" "IN_1")
-        (cross 13.5 "3")
-        (cross 17.5 "4"))
+        (cross 17 "3"))
       (seg "3" v
-        (pts 13.5 -14 13.5 -12)
-        (cross -14 "1")
-        (cross -12 "2"))
-      (seg "4" v
-        (pts 17.5 -18 17.5 -12)
+        (pts 17 -18 17 -12)
         (cross -18 "0")
+        (cross -14 "1")
         (cross -12 "2")))
     (wire
       (ids "3")
       (seg "0" h
-        (pts 13.5 -29 19 -29)
+        (pts 18.5 -29 19 -29)
         (connect "6" "IN_0")
-        (cross 13.5 "3"))
+        (cross 18.5 "3"))
       (seg "1" h
-        (pts 13.5 -26 33 -26)
+        (pts 18.5 -26 33 -26)
         (connect "10" "IN_1")
-        (cross 13.5 "3"))
+        (cross 18.5 "3"))
       (seg "2" h
-        (pts 8 -25 13.5 -25)
+        (pts 8 -25 18.5 -25)
         (connect "3" "OUT_0")
-        (cross 13.5 "3"))
+        (cross 18.5 "3"))
       (seg "3" v
-        (pts 13.5 -29 13.5 -25)
+        (pts 18.5 -29 18.5 -25)
         (cross -29 "0")
         (cross -26 "1")
         (cross -25 "2")))
     (wire
       (ids "4")
       (seg "0" h
-        (pts 17.5 -37 18 -37)
+        (pts 17 -37 18 -37)
         (connect "8" "IN_0")
-        (cross 17.5 "4"))
+        (cross 17 "3"))
       (seg "1" h
-        (pts 8 -33 13.5 -33)
+        (pts 8 -33 17 -33)
         (connect "4" "OUT_0")
-        (cross 13.5 "3"))
+        (cross 17 "3"))
       (seg "2" h
-        (pts 13.5 -31 19 -31)
+        (pts 17 -31 19 -31)
         (connect "6" "IN_1")
-        (cross 13.5 "3")
-        (cross 17.5 "4"))
+        (cross 17 "3"))
       (seg "3" v
-        (pts 13.5 -33 13.5 -31)
-        (cross -33 "1")
-        (cross -31 "2"))
-      (seg "4" v
-        (pts 17.5 -37 17.5 -31)
+        (pts 17 -37 17 -31)
         (cross -37 "0")
+        (cross -33 "1")
         (cross -31 "2")))
     (wire
       (ids "5")
@@ -232,24 +224,20 @@
       (seg "0" h
         (pts 31.5 -34 33 -34)
         (connect "11" "IN_0")
-        (cross 31.5 "4"))
+        (cross 31.5 "3"))
       (seg "1" h
-        (pts 29.5 -24 33 -24)
+        (pts 31.5 -24 33 -24)
         (connect "10" "IN_0")
-        (cross 29.5 "3")
-        (cross 31.5 "4"))
+        (cross 31.5 "3"))
       (seg "2" h
-        (pts 25 -11 29.5 -11)
+        (pts 25 -11 31.5 -11)
         (connect "5" "OUT")
-        (cross 29.5 "3"))
+        (cross 31.5 "3"))
       (seg "3" v
-        (pts 29.5 -24 29.5 -11)
-        (cross -24 "1")
-        (cross -11 "2"))
-      (seg "4" v
-        (pts 31.5 -34 31.5 -24)
+        (pts 31.5 -34 31.5 -11)
         (cross -34 "0")
-        (cross -24 "1")))
+        (cross -24 "1")
+        (cross -11 "2")))
     (wire
       (ids "7")
       (seg "0" h
@@ -281,15 +269,15 @@
     (wire
       (ids "9")
       (seg "0" h
-        (pts 39.5 -7 45 -7)
+        (pts 40 -7 45 -7)
         (connect "12" "IN_0")
-        (cross 39.5 "2"))
+        (cross 40 "2"))
       (seg "1" h
-        (pts 39 -6 39.5 -6)
+        (pts 39 -6 40 -6)
         (connect "9" "OUT")
-        (cross 39.5 "2"))
+        (cross 40 "2"))
       (seg "2" v
-        (pts 39.5 -7 39.5 -6)
+        (pts 40 -7 40 -6)
         (cross -7 "0")
         (cross -6 "1")))
     (wire

@@ -107,44 +107,28 @@
       (ids "1")
       (seg "0" h
         (pts 8 0 21 0)
-        (connect "2" "CLK")
-        (connect "1" "clock")))
+        (connect "1" "clock")
+        (connect "2" "CLK")))
     (wire
       (ids "2")
       (seg "0" h
-        (pts 8.5 9.5 24 9.5)
-        (cross 8.5 "2")
-        (cross 24 "3"))
-      (seg "1" h
-        (pts 8 14 8.5 14)
+        (pts 8 14 24 14)
         (connect "3" "OUT_0")
-        (cross 8.5 "2"))
-      (seg "2" v
-        (pts 8.5 9.5 8.5 14)
-        (cross 9.5 "0")
-        (cross 14 "1"))
-      (seg "3" v
-        (pts 24 4 24 9.5)
+        (cross 24 "1"))
+      (seg "1" v
+        (pts 24 4 24 14)
         (connect "1" "set")
-        (cross 9.5 "0")))
+        (cross 14 "0")))
     (wire
       (ids "3")
       (seg "0" h
-        (pts 8 -14 8.5 -14)
+        (pts 8 -14 24 -14)
         (connect "4" "OUT_0")
-        (cross 8.5 "2"))
-      (seg "1" h
-        (pts 8.5 -9.5 24 -9.5)
-        (cross 8.5 "2")
-        (cross 24 "3"))
-      (seg "2" v
-        (pts 8.5 -14 8.5 -9.5)
-        (cross -14 "0")
-        (cross -9.5 "1"))
-      (seg "3" v
-        (pts 24 -9.5 24 -4)
+        (cross 24 "1"))
+      (seg "1" v
+        (pts 24 -14 24 -4)
         (connect "1" "clear")
-        (cross -9.5 "1")))
+        (cross -14 "0")))
     (wire
       (ids "4")
       (seg "0" h
