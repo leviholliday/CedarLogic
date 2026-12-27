@@ -68,6 +68,12 @@ enum PartColor: Equatable {
 
 /// The system colour panel, for a colour of your own. A drag through it is
 /// one change (and one Undo), made when the colour rests for a moment.
+///
+/// Settings' wire colours use the same panel (their ColorPickers are colour
+/// wells), so each keeps to its own: opening this turns off any well that
+/// had the panel, and a colour picked here goes to the parts only while
+/// their circuit's window is the main one and no well has taken the panel
+/// since. Once one has, this lets go of the panel until Custom… is chosen again.
 @MainActor final class PartColorPanel: NSObject {
     static let shared = PartColorPanel()
     private weak var controller: CanvasController?
@@ -81,6 +87,8 @@ enum PartColor: Equatable {
         pending?.invalidate()
         panel.setTarget(nil)
         panel.setAction(nil)
+        // Before the colour below is set, or an active well would take it.
+        Self.activeColorWells().forEach { $0.deactivate() }
         panel.showsAlpha = false
         panel.isContinuous = true
         if case .own(let c) = controller.partColor { panel.color = c }
@@ -91,16 +99,43 @@ enum PartColor: Equatable {
         panel.makeKeyAndOrderFront(nil)
     }
 
+    /// Opened from Custom… for these parts, and still theirs.
+    var owns: Bool {
+        guard let controller, let w = controller.view?.window, NSApp.mainWindow === w else { return false }
+        return Self.activeColorWells().isEmpty
+    }
+
     @objc private func picked(_ panel: NSColorPanel) {
         pending?.invalidate()
+        guard owns else { letGo(); return }
         pending = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { _ in
             MainActor.assumeIsolated { PartColorPanel.shared.apply() }
         }
     }
 
     private func apply() {
+        guard owns else { letGo(); return }
         guard let controller, controller.canEdit, controller.selectedGateIDs == gates else { return }
         controller.colorSelection(NSColorPanel.shared.color)
+    }
+
+    /// Another picker has the panel: no more part colours from it.
+    func letGo() {
+        pending?.invalidate()
+        controller = nil
+        gates = []
+        // Nothing else here gives the panel a target (colour wells don't need one).
+        NSColorPanel.shared.setTarget(nil)
+        NSColorPanel.shared.setAction(nil)
+    }
+
+    /// Colour wells (Settings' ColorPickers among them) that have the panel now.
+    static func activeColorWells() -> [NSColorWell] {
+        func wells(in v: NSView) -> [NSColorWell] {
+            if let w = v as? NSColorWell { return w.isActive ? [w] : [] }
+            return v.subviews.flatMap(wells)
+        }
+        return NSApp.windows.compactMap { $0.contentView.map(wells) }.flatMap { $0 }
     }
 }
 
