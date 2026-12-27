@@ -27,6 +27,11 @@ void show(CircuitWindow* from, int page = -1);
 constexpr const char* kFitList = "cl-fit-list";
 void formLabel(GtkWidget* label);
 void hintStyle(GtkWidget* label);
+// A row's label names its control for a screen reader: each dropdown,
+// slider, text box or switch in `control` with no name of its own gets
+// `name` (the label's words, without the colon), and is labelled by `label`.
+// Buttons and check boxes keep their own words.
+void nameControls(GtkWidget* control, GtkWidget* label, const char* name);
 GtkWidget* window();
 // The page's content changed size (Sync's states): the window follows.
 void pageChanged();

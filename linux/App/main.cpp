@@ -436,7 +436,9 @@ std::string swatchesAnnounce(GtkWidget* sheet, const char* marked) {
 		if (st) g_object_unref(st);
 		const bool want = tip && strcmp(tip, marked) == 0;
 		if (!a || atk_object_get_role(a) != ATK_ROLE_TOGGLE_BUTTON) wrong += format(" %s isn't a toggle button;", tip ? tip : "?");
-		if (!name || !tip || strcmp(name, tip) != 0) wrong += format(" %s is named \"%s\";", tip ? tip : "?", name ? name : "");
+		// Each by its tooltip, but Custom… as "Custom colour" (no "dot dot dot").
+		const bool custom = tip && strcmp(tip, "Custom\u2026") == 0;
+		if (!name || !tip || strcmp(name, custom ? "Custom colour" : tip) != 0) wrong += format(" %s is named \"%s\";", tip ? tip : "?", name ? name : "");
 		if (checked != want) wrong += format(" %s %s;", tip ? tip : "?", checked ? "pressed" : "not pressed");
 		g_free(tip);
 	}

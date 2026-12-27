@@ -549,6 +549,7 @@ void List::fill() {
 		GtkWidget* tick = gtk_check_button_new();
 		gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tick), shown(*a));
 		gtk_widget_set_tooltip_text(tick, ("Show " + plainTitle(*a) + " on the panel").c_str());
+		if (AtkObject* acc = gtk_widget_get_accessible(tick)) atk_object_set_name(acc, ("Show " + plainTitle(*a)).c_str());
 		g_object_set_data(G_OBJECT(tick), "cl-action", (gpointer)a);
 		g_signal_connect(tick, "toggled", CL_CALLBACK(+[](GtkToggleButton* t, gpointer self) {
 			List* l = static_cast<List*>(self);
