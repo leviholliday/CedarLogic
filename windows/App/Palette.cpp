@@ -362,7 +362,7 @@ void GatePalette::chooseCategory(POINT screen) {
 	HMENU m = CreatePopupMenu();
 	for (int i = 0; i < (int)categories.size(); i++) {
 		std::string label = categories[i].title;
-		if (i < 10 && prefs().showCategoryKeys) label += strf("\tShift+%d", (i + 1) % 10);
+		if (i < 10 && prefs().showCategoryKeys && categories[i].library) label += strf("\tShift+%d", (i + 1) % 10);
 		AppendMenuW(m, MF_STRING | (i == category ? MF_CHECKED : 0), i + 1, W(label).c_str());
 	}
 	const int r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, screen.x, screen.y, 0, host, nullptr);

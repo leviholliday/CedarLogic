@@ -181,8 +181,10 @@ public:
 			SetForegroundWindow(o);
 			if (Canvas* c = owner->currentCanvas()) c->focus();
 		}
-		// As its menu item would: through the window's run(), counted there.
-		if (chosen) PostMessageW(o, WM_COMMAND, (WPARAM)chosen, 0);
+		// As its menu item would: through the window's run(), counted there,
+		// and only if it can still run once the box has gone.
+		if (chosen && owner->commandEnabled(chosen)) PostMessageW(o, WM_COMMAND, (WPARAM)chosen, 0);
+		else if (chosen) MessageBeep(MB_OK);
 	}
 
 	float scale() const { return dpiOf(hwnd) / 96.0f; }
@@ -273,8 +275,12 @@ public:
 
 	void choose(int k) {
 		if (k < 0 || k >= (int)shown.size()) return;
-		const Entry& e = all[shown[k]];
-		if (!e.enabled) { MessageBeep(MB_OK); return; }   // greyed, as in its menu
+		Entry& e = all[shown[k]];
+		// Greyed, as in its menu: asked again now, not as it was when the box
+		// opened (a simulation or another window may have changed it since).
+		const bool now = owner && owner->commandEnabled(e.command);
+		if (now != e.enabled) { e.enabled = now; redraw(); }
+		if (!e.enabled) { MessageBeep(MB_OK); say(); return; }
 		chosen = e.command;
 		done = true;
 	}
@@ -712,6 +718,27 @@ void CALLBACK tick(HWND, UINT, UINT_PTR id, DWORD) {
 	case 15:
 		check(prefs().dark != g_dark, "Enter switches dark mode");
 		w->run(CMD_DARK);
+		open(w);
+		break;
+	case 16:
+		type("connect all pages", false);
+		break;
+	case 17: {
+		// Greyed since the box opened: asked again when it's chosen, not run.
+		check(selectedCommand() == CMD_CONNECT_ALL_PAGES && selectedEnabled() && cl_document_page_count(doc) == g_pages + 1,
+		      strf("\"connect all pages\": Connect All Pages, available with %d tabs", cl_document_page_count(doc)));
+		cl_pages_connect_all(doc);   // behind the box's back, as another way in would
+		press(VK_RETURN);
+		break;
+	}
+	case 18:
+		check(window() != nullptr && !selectedEnabled() && cl_pages_all_linked(doc) && !w->commandEnabled(CMD_CONNECT_ALL_PAGES),
+		      "the pages connected while the box is up: Enter on Connect All Pages, no longer available, runs nothing, and the box stays");
+		press(VK_ESCAPE);
+		break;
+	case 19:
+		check(!window(), "Escape closes it");
+		cl_pages_disconnect_all(doc);
 		break;
 	default:
 		KillTimer(nullptr, id);

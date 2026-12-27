@@ -263,6 +263,11 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	paletteRight = r.b("sidePanelRight", false);
 	paletteParts = r.i("sidePanelParts", 0, -1000, 1000);
 	if (paletteParts < 0 || paletteParts > 2) paletteParts = 0;   // one this copy doesn't know: every part
+	paletteTourParts = r.i("sidePanelPartsTour", 0, 0, 2);
+	if (paletteTourParts != 0) {   // the app quit during the Guided Tour: NAND/NOR only back
+		if (paletteParts == 0) paletteParts = paletteTourParts;
+		paletteTourParts = 0;
+	}
 	// Seamless for a new install; whoever had the app before keeps Classic,
 	// the look they knew, until they choose.
 	toolbarStyle = r.i("toolbarStyle", r.m.empty() ? toolbarStyle : 0, 0, 3);
@@ -455,6 +460,7 @@ std::string Prefs::text() const {
 	if (!paletteCategories.empty()) o << "sidePanelCategories=" << oneLine(paletteCategories) << "\n";
 	o << "sidePanelRight=" << b(paletteRight) << "\n";
 	o << "sidePanelParts=" << paletteParts << "\n";
+	if (paletteTourParts != 0) o << "sidePanelPartsTour=" << paletteTourParts << "\n";
 	o << "toolbarStyle=" << toolbarStyle << "\n";
 	o << "toolbarHidden=" << toolbarHidden << "\n";
 	o << "showTitle=" << b(showTitle) << "\n";

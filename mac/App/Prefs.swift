@@ -226,7 +226,13 @@ final class Prefs: ObservableObject {
         paletteSort = (0...2).contains(int("cl.paletteSort", 0)) ? int("cl.paletteSort", 0) : 0
         paletteCategoryOrder = d.string(forKey: "cl.paletteCategoryOrder") ?? ""
         paletteRight = bool("cl.paletteRight", false)
-        paletteParts = (0...2).contains(int("cl.paletteParts", 0)) ? int("cl.paletteParts", 0) : 0
+        var parts = (0...2).contains(int("cl.paletteParts", 0)) ? int("cl.paletteParts", 0) : 0
+        // NAND Only / NOR Only, off for a Guided Tour that CedarLogic quit during.
+        if let before = d.object(forKey: "cl.paletteParts.tour") as? Int {
+            d.removeObject(forKey: "cl.paletteParts.tour")
+            if parts == 0, (1...2).contains(before) { parts = before; d.set(before, forKey: "cl.paletteParts") }
+        }
+        paletteParts = parts
         showTitle = bool("cl.showTitle", true)
         showStepClock = bool("cl.showStepClock", true)
         openReplaces = bool("cl.openReplaces", true)
@@ -246,13 +252,41 @@ final class Prefs: ObservableObject {
         cl_set_new_pages_share_links(newPagesShareLinks)
         applyThemeMode()
         // One set for both themes, before each had its own.
-        if let one = d.string(forKey: "cl.wireColors"), !one.isEmpty,
-           d.object(forKey: "cl.wireColorsLight") == nil, d.object(forKey: "cl.wireColorsDark") == nil {
-            (wireColorsLight, wireColorsDark) = Prefs.wireColorsMoved(one, darkNow: dark)
-            d.set(wireColorsLight, forKey: "cl.wireColorsLight")
-            d.set(wireColorsDark, forKey: "cl.wireColorsDark")
-        }
+        if let moved = Prefs.moveWireColors(d, darkNow: dark) { (wireColorsLight, wireColorsDark) = moved }
         applyWireDots()
+    }
+
+    /// A wire colour set as Settings keeps it: "" when it has no colour of
+    /// its own (the defaults), or when it's something that isn't one.
+    nonisolated static func wireColorsTidy(_ s: String) -> String {
+        var buf = [CChar](repeating: 0, count: 64)
+        cl_signal_colors_with(s, false, -1, 0, 0, 0, &buf, 64)
+        return String(cString: buf)
+    }
+
+    /// 4.1.2's one set of wire colours (`cl.wireColors`) moved to each
+    /// theme's own (`cl.wireColorsLight` / `cl.wireColorsDark`), once
+    /// (`cl.wireColorsMoved`). Returns the new sets when it moved them.
+    ///
+    /// Mac beta 4.1.3 made the move but read the colours after they were
+    /// freed, so it saved both sets empty (or as garbage) and, finding them
+    /// there, never tried again. So the move also runs when both sets are
+    /// empty or garbage and the old one is a real set. Colours picked since
+    /// are kept. (Someone who reset theirs to the defaults since gets the old
+    /// set back, once: the two look the same.) Once this has looked it never
+    /// looks again, so a later Reset to Defaults stays.
+    nonisolated static func moveWireColors(_ d: UserDefaults, darkNow: Bool) -> (light: String, dark: String)? {
+        guard !d.bool(forKey: "cl.wireColorsMoved") else { return nil }
+        d.set(true, forKey: "cl.wireColorsMoved")
+        guard let one = d.string(forKey: "cl.wireColors"), !wireColorsTidy(one).isEmpty else { return nil }
+        let light = d.object(forKey: "cl.wireColorsLight"), dark = d.object(forKey: "cl.wireColorsDark")
+        let neverMoved = light == nil && dark == nil
+        let wiped = [light, dark].allSatisfy { ($0 as? String).map { wireColorsTidy($0).isEmpty } ?? ($0 == nil) }
+        guard neverMoved || wiped else { return nil }
+        let moved = wireColorsMoved(one, darkNow: darkNow)
+        d.set(moved.light, forKey: "cl.wireColorsLight")
+        d.set(moved.dark, forKey: "cl.wireColorsDark")
+        return moved
     }
 
 

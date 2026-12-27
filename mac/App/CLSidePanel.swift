@@ -125,6 +125,7 @@ private struct PaletteGrid: View {
 struct PartsNote: View {
     let parts: Int
     let dark: Bool
+    @State private var handShown = false
     /// The app colour (Settings > Appearance), as the panel's tiles use it.
     private var accent: Color { Prefs.shared.accentColor(dark: dark) }
 
@@ -150,7 +151,13 @@ struct PartsNote: View {
             Button("Show All Parts") { Prefs.shared.paletteParts = 0 }
                 .buttonStyle(.plain).font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Contrast.color(c.link))
-                .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+                // The hand while over it. Clicking it takes the note away
+                // under the pointer, with no hover end, so that pops it too.
+                .onHover { inside in
+                    if inside, !handShown { NSCursor.pointingHand.push(); handShown = true }
+                    else if !inside, handShown { NSCursor.pop(); handShown = false }
+                }
+                .onDisappear { if handShown { NSCursor.pop(); handShown = false } }
                 .accessibilityHint("Turns \(gate) only off: the side panel offers every part again.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
