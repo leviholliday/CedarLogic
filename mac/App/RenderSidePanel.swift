@@ -2,8 +2,9 @@
 // Side Panel), checked and pictured in a full window drawn off screen, with a
 // set of settings of its own (Prefs.store), so yours are never touched:
 // the panel on the left as it always was, on the right, Basic Gates sorted
-// by number of inputs and by name, the categories moved and reset, and
-// Settings > Appearance. Prints ok/FAIL lines; exits 1 if any check fails.
+// by number of inputs and by name, the categories moved and reset,
+// Settings > Appearance, and NAND only (light and dark) and NOR only.
+// Prints ok/FAIL lines; exits 1 if any check fails.
 
 import AppKit
 import SwiftUI
@@ -25,7 +26,8 @@ enum RenderSidePanel {
         }
 
         // The defaults: as before.
-        check(prefs.paletteSort == 0 && prefs.paletteCategoryOrder.isEmpty && !prefs.paletteRight, "defaults: library order, panel on the left")
+        check(prefs.paletteSort == 0 && prefs.paletteCategoryOrder.isEmpty && !prefs.paletteRight && prefs.paletteParts == 0,
+              "defaults: library order, panel on the left, all parts")
         let library = GateLibrary.categories
         check(GateLibrary.categories(order: "").map(\.index) == library.map(\.index), "categories in the library's order")
         guard let basic = library.first(where: { $0.title == "Basic Gates" }),
@@ -128,6 +130,33 @@ enum RenderSidePanel {
             }
             win.close()
         }
+        // NAND only: three categories with the NAND gates and the test
+        // parts, the note over them, and Quick Add's list the same.
+        prefs.paletteCategoryOrder = ""
+        let every = GateLibrary.categories(order: "", parts: 0)
+        check(every.map(\.index) == library.map(\.index), "all parts: every category")
+        prefs.paletteParts = 1
+        check(store.integer(forKey: "cl.paletteParts") == 1, "NAND only is saved")
+        let nand = GateLibrary.categories(order: prefs.paletteCategoryOrder, parts: 1)
+        check(nand.map(\.title) == ["Basic Gates", "Input and Output", "Text"], "NAND only lists \(nand.map(\.title).joined(separator: ", "))")
+        let nandGates = nand.flatMap { GateLibrary.gates(in: $0, sort: prefs.paletteSort, parts: 1) }.map(\.caption)
+        check(nandGates.count == 8 && nandGates.prefix(3).allSatisfy { $0.hasSuffix("NAND") } && nandGates.contains("LED") && nandGates.contains("Label"),
+              "NAND only offers \(nandGates.joined(separator: ", "))")
+        check(!GateLibrary.offered("AA_AND2", parts: 1) && GateLibrary.offered("BA_NAND2", parts: 1) && GateLibrary.offered("AA_AND2", parts: 0),
+              "Quick Add's filter: AND hidden, NAND kept; all parts keeps AND")
+        check(!SidePanelOptions.move(basic.index, by: 1, apply: false), "categories don't move while NAND only is on")
+        let nor = GateLibrary.categories(order: "", parts: 2).flatMap { GateLibrary.gates(in: $0, sort: 0, parts: 2) }.map(\.name)
+        check(nor.contains("BE_NOR2") && !nor.contains("BA_NAND2") && nor.count == 8, "NOR only offers NOR, not NAND")
+        prefs.paletteSort = 0
+        // A category NAND only hides (it was showing Flip Flops): the first that's left.
+        shoot("mac-nand-only-light", dark: false, right: false, sort: 0, category: flip)
+        shoot("mac-nand-only-dark", dark: true, right: false, sort: 0, category: basic)
+        prefs.paletteParts = 2
+        shoot("mac-nor-only-io-light", dark: false, right: true, sort: 0,
+              category: library.first { $0.title == "Input and Output" } ?? basic)
+        prefs.paletteParts = 0
+        check(store.integer(forKey: "cl.paletteParts") == 0, "Show All Parts: back to every part")
+
         prefs.paletteCategoryOrder = ""
         check(store.object(forKey: "cl.paletteCategoryOrder") == nil, "Reset: nothing saved")
         store.removePersistentDomain(forName: "com.leviholliday.cedarlogic.render-side-panel")

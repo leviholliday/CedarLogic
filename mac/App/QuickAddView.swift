@@ -25,9 +25,11 @@ struct QuickAddView: View {
     private static let library: [Entry] = GateLibrary.categories.flatMap { c in
         GateLibrary.gates(in: c).map { Entry(gate: $0, category: c.title) }
     }
-    /// The library, then your saved parts.
+    /// The library (what the side panel offers: NAND only hides the rest),
+    /// then your saved parts.
     private static var all: [Entry] {
-        library + MyParts.shared.parts.map { Entry(gate: $0.gate, category: "My Parts") }
+        let parts = Prefs.shared.paletteParts
+        return library.filter { GateLibrary.offered($0.gate.name, parts: parts) } + MyParts.shared.parts.map { Entry(gate: $0.gate, category: "My Parts") }
     }
 
     /// QuickAddDialog::fuzzyScore: a substring beats letters in order; a

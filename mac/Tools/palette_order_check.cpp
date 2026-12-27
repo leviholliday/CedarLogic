@@ -3,6 +3,8 @@
 // library's order, Name is A to Z with numbers in number order, Inputs is
 // fewest first with ties in the library's order, and a saved category order
 // puts its titles first and the rest after, ignoring names it doesn't know.
+// NAND only and NOR only offer their gate and the test parts, and nothing
+// else; All offers every gate.
 //   palette_order_check <cl_gatedefs.xml>
 #include "CedarCore.h"
 #include <cstdio>
@@ -136,6 +138,46 @@ int main(int argc, char** argv) {
 			want.push_back(c);
 		}
 		CHECK(categoryOrder(saved.c_str()) == want, "a reversed order reads back reversed");
+	}
+
+	printf("Parts: NAND only, NOR only\n");
+	{
+		auto shown = [&](int parts) {
+			std::vector<std::string> out;
+			for (int c = 0; c < categories; c++) {
+				std::vector<int> g(256, -1);
+				const int n = cl_library_palette_gates(c, CL_PALETTE_SORT_DEFAULT, parts, g.data(), (int)g.size());
+				for (int k = 0; k < n; k++) out.push_back(cl_library_gate(c, g[k]));
+			}
+			return out;
+		};
+		int every = 0;
+		for (int c = 0; c < categories; c++) every += cl_library_gate_count(c);
+		CHECK((int)shown(CL_PALETTE_PARTS_ALL).size() == every && (int)shown(7).size() == every, "All (and an unknown value) offers every gate");
+		const std::vector<std::string> nand = { "BA_NAND2", "BA_NAND3", "BA_NAND4", "AA_TOGGLE", "BB_CLOCK", "CC_PULSE", "GA_LED", "AA_LABEL" };
+		const std::vector<std::string> nor = { "BE_NOR2", "BE_NOR3", "BE_NOR4", "AA_TOGGLE", "BB_CLOCK", "CC_PULSE", "GA_LED", "AA_LABEL" };
+		std::vector<std::string> a = shown(CL_PALETTE_PARTS_NAND), b = shown(CL_PALETTE_PARTS_NOR);
+		const std::set<std::string> sa(a.begin(), a.end()), sb(b.begin(), b.end());
+		CHECK(a.size() == nand.size() && sa == std::set<std::string>(nand.begin(), nand.end()),
+		      "NAND only: 2-, 3-, 4-input NAND, toggle, clock, pulse, LED, label");
+		CHECK(b.size() == nor.size() && sb == std::set<std::string>(nor.begin(), nor.end()),
+		      "NOR only: 2-, 3-, 4-input NOR and the same test parts");
+		CHECK(!cl_library_gate_offered("AA_AND2", CL_PALETTE_PARTS_NAND) && !cl_library_gate_offered("AA_INVERTER", CL_PALETTE_PARTS_NAND) &&
+		      !cl_library_gate_offered("DI_NAND8", CL_PALETTE_PARTS_NAND) && !cl_library_gate_offered("BI_NANDX2", CL_PALETTE_PARTS_NAND) &&
+		      !cl_library_gate_offered("BA_NAND2", CL_PALETTE_PARTS_NOR) && !cl_library_gate_offered(nullptr, CL_PALETTE_PARTS_NAND),
+		      "NAND only hides AND, the inverter, the 8-input and open-collector NANDs; NOR only hides NAND");
+		CHECK(cl_library_gate_offered("AA_AND2", CL_PALETTE_PARTS_ALL) && cl_library_gate_offered("NO_SUCH", CL_PALETTE_PARTS_ALL), "All offers anything");
+		const int basic = categoryNamed("Basic Gates"), text = categoryNamed("Text"), mux = categoryNamed("MUX and Decoder");
+		std::vector<int> g(64, -1);
+		const int n = cl_library_palette_gates(basic, CL_PALETTE_SORT_NAME, CL_PALETTE_PARTS_NAND, g.data(), (int)g.size());
+		g.resize(n);
+		CHECK(captions(basic, g) == std::vector<std::string>({ "2-input NAND", "3-input NAND", "4-input NAND" }), "Basic Gates in NAND only, by name");
+		CHECK(cl_library_palette_gates(mux, 0, CL_PALETTE_PARTS_NAND, nullptr, 0) == 0 && cl_library_palette_gates(text, 0, CL_PALETTE_PARTS_NOR, nullptr, 0) == 1,
+		      "MUX and Decoder is empty (hidden) in NAND only; Text keeps its label");
+		std::vector<int> all(64, -1), order(64, -1);
+		const int na = cl_library_palette_gates(mux, CL_PALETTE_SORT_INPUTS, CL_PALETTE_PARTS_ALL, all.data(), 64);
+		const int no = cl_library_gate_order(mux, CL_PALETTE_SORT_INPUTS, order.data(), 64);
+		CHECK(na == no && all == order, "All lists a category just as the sort does");
 	}
 
 	printf(fails ? "palette order check: %d FAILED\n" : "palette order check: all passed\n", fails);
