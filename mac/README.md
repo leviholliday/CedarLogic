@@ -216,8 +216,11 @@ Checks, all without opening the app (`Tools/build-tools.sh` builds them):
   group of buttons by colour name, the one in use selected; Settings >
   Appearance's Sort gates, Parts and Panel side named, the Categories list
   named with Move Up / Move Down actions on its rows; the note's words and its
-  Show All Parts button; and WCAG AA contrast (4.5:1) of the new text for
-  every app colour, light and dark. Off screen, settings of its own; exits 1
+  Show All Parts button; every control on every Settings page named (a
+  pop-up, slider or text field by its row's label through Row's labelled
+  pair, a checkbox by its own words, a shortcut by its command with its keys
+  as its value); and WCAG AA contrast (4.5:1) of the new text for every app
+  colour and of Settings' hints (`Color.settingsHint`), light and dark. Off screen, settings of its own; exits 1
   on a failure. `CL_A11Y_DUMP=1` prints the accessibility trees it walks
 - `session-check.sh [actions] [seeds...]` -- `CedarLogic --session-check`:
   a long session in a real circuit window that's never shown (default 2000
