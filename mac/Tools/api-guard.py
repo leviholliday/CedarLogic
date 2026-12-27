@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Every C API function the apps call (CedarCore.h, CedarMessage.h) stops a C++
-exception at its edge (ApiGuard.h): its body is a function-try-block ending in
-CL_API_CATCH or CL_API_CATCH_VOID. An exception that left a cl_* function
-would unwind into Swift, Win32 or GTK code, which is undefined behaviour (in
-practice the app quits).
+"""Every C API function the apps call (CedarCore.h, CedarMessage.h, CedarSync.h,
+CedarClassroom.h) stops a C++ exception at its edge (ApiGuard.h): its body is a
+function-try-block ending in CL_API_CATCH or CL_API_CATCH_VOID. An exception
+that left a cl_* function would unwind into Swift, Win32 or GTK code, which is
+undefined behaviour (in practice the app quits).
+
+Functions a macro makes (ClassroomCApi.cpp's CLASS_FIELD and the like: a
+#define whose body defines cl_..._##name) count as guarded when the macro's
+body has the try and the catch; --fix doesn't edit macros. Every function a
+header declares has to be found defined, so a new way of defining them can't
+slip past the check.
 
   api-guard.py <repo-root>          check: list any cl_* definition without the guard
   api-guard.py <repo-root> --fix    add the guard where it's missing
@@ -14,10 +20,10 @@ import os
 import re
 import sys
 
-HEADERS = ["mac/CedarCore/include/CedarCore.h", "mac/CedarCore/include/CedarMessage.h"]
-# Sync and Classroom have C APIs of their own (CedarSync.h, CedarClassroom.h),
-# built and tested apart from the engine; not covered here.
-SKIP = re.compile(r"^(Sync|Classroom)")
+HEADERS = ["mac/CedarCore/include/CedarCore.h", "mac/CedarCore/include/CedarMessage.h",
+           # Sync and Classroom: C APIs of their own, built apart from the engine
+           # (sync-selftest.sh, classroom-selftest.sh) but called by the apps too.
+           "mac/CedarCore/include/CedarSync.h", "mac/CedarCore/include/CedarClassroom.h"]
 
 
 def api_names(root):
@@ -105,6 +111,34 @@ def scan(path, names):
     return s, found
 
 
+# #define NAME(a, b, ...) \ <body defining cl_prefix_##a(...)>
+MACRO = re.compile(r"^#define\s+(?P<macro>[A-Z_][A-Z0-9_]*)\((?P<params>[^)]*)\)(?P<body>(?:[^\n]*\\\n)*[^\n]*)", re.M)
+
+
+def scan_macros(path, names):
+    """(name, macro, guarded) for each cl_* function a macro in the file makes."""
+    s = open(path, encoding="utf-8").read()
+    found = []
+    for m in MACRO.finditer(s):
+        params = [p.strip() for p in m.group("params").split(",")]
+        body = m.group("body").replace("\\\n", "\n")
+        made = re.search(r"\b(cl_[a-z0-9_]*)##(\w+)\s*\(", body)
+        if not made or made.group(2) not in params:
+            continue
+        at = params.index(made.group(2))
+        # The function's parameter list, then try, then the body ... the catch.
+        close = match_close(body, made.end() - 1, "(", ")")
+        rest = body[close + 1:]
+        guarded = re.match(r"\s*try\s*\{", rest) is not None and re.search(r"\}\s*CL_API_CATCH(_VOID)?\s*$", rest) is not None
+        for inv in re.finditer(r"^%s\(" % re.escape(m.group("macro")), s, re.M):
+            args = s[inv.end() - 1:match_close(s, inv.end() - 1, "(", ")")]
+            arg = args[1:].split(",")[at].strip()
+            name = made.group(1) + arg
+            if name in names:
+                found.append((name, m.group("macro"), guarded))
+    return found
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -116,7 +150,7 @@ def main():
     missing = []
     defined = set()
     for f in sorted(os.listdir(core)):
-        if not f.endswith(".cpp") or SKIP.match(f):
+        if not f.endswith(".cpp"):
             continue
         path = os.path.join(core, f)
         s, found = scan(path, names)
@@ -124,10 +158,15 @@ def main():
             defined.add(name)
             if not guarded:
                 missing.append((f, name))
+        for name, macro, guarded in scan_macros(path, names):
+            defined.add(name)
+            if not guarded:
+                missing.append((f, "%s (made by %s; add the guard to the macro by hand)" % (name, macro)))
         if fix:
             edits = [(a, b, ret) for name, ret, a, b, guarded in found if not guarded]
             for a, b, ret in sorted(edits, reverse=True):
-                catch = " CL_API_CATCH_VOID" if ret == "void" else " CL_API_CATCH"
+                plain = re.sub(r'^extern\s+"C"\s*', "", ret)
+                catch = " CL_API_CATCH_VOID" if plain == "void" else " CL_API_CATCH"
                 s = s[:b + 1] + catch + s[b + 1:]
                 s = s[:a] + "try " + s[a:]
             if edits:
@@ -138,12 +177,19 @@ def main():
                     s = s[:at] + '#include "ApiGuard.h"\n' + s[at:]
                 open(path, "w", encoding="utf-8").write(s)
     if fix:
-        print("guarded %d functions" % len(missing))
+        made = [m for m in missing if " (made by " in m[1]]
+        print("guarded %d functions" % (len(missing) - len(made)))
+        for f, name in made:
+            print("  not changed: %s: %s" % (f, name))
         return 0
-    print("%d C API functions defined in mac/CedarCore, %d without the exception guard" % (len(defined), len(missing)))
+    unfound = sorted(names - defined)
+    print("%d C API functions defined in mac/CedarCore, %d without the exception guard, %d declared but not found"
+          % (len(defined), len(missing), len(unfound)))
     for f, name in missing:
         print("  %s: %s" % (f, name))
-    return 1 if missing or not defined else 0
+    for name in unfound:
+        print("  not found: %s" % name)
+    return 1 if missing or unfound or not defined else 0
 
 
 if __name__ == "__main__":

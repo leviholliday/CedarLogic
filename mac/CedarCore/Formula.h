@@ -16,6 +16,8 @@
 #ifndef CL_CEDARCORE_FORMULA_H
 #define CL_CEDARCORE_FORMULA_H
 
+#include "include/CedarCore.h"
+
 #include <map>
 #include <string>
 #include <vector>
@@ -90,8 +92,9 @@ struct Parsed {
 };
 
 const int kMaxVariables = 8;
-// How deep brackets and NOTs may sit inside each other (see Parser in Formula.cpp).
-const int kMaxNesting = 64;
+// How deep brackets and NOTs may sit inside each other (see Parser in
+// Formula.cpp). Shared with the Mac app's Swift reader through CedarCore.h.
+const int kMaxNesting = CL_FORMULA_MAX_NESTING;
 
 // "F = A'B + C" on each line (or separated by ";"). False with a reason the
 // student can act on.

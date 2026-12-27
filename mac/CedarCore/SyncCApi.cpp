@@ -10,6 +10,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include "ApiGuard.h"
 
 namespace {
 
@@ -217,7 +218,7 @@ struct CLSyncEngine {
 extern "C" {
 
 CLSyncEngine* cl_sync_create(const CLSyncHooks* hooks, const char* libraryRoot, const char* syncDir, const char* appKey,
-                             const char* client, const char* defaultDeviceName) {
+                             const char* client, const char* defaultDeviceName) try {
 	if (!hooks) return nullptr;
 	CLSyncEngine* e = new CLSyncEngine(*hooks);
 	Config c;
@@ -241,9 +242,9 @@ CLSyncEngine* cl_sync_create(const CLSyncHooks* hooks, const char* libraryRoot, 
 	}
 	e->engine.reset(new Engine(c, e->crypto, e->host));
 	return e;
-}
+} CL_API_CATCH
 
-void cl_sync_destroy(CLSyncEngine* e) {
+void cl_sync_destroy(CLSyncEngine* e) try {
 	if (!e) return;
 	const int before = detachedEngines();
 	e->engine.reset();   // stops and joins the thread (up to 3 s)
@@ -251,48 +252,48 @@ void cl_sync_destroy(CLSyncEngine* e) {
 	// (and the app's ctx), so they are left in place rather than freed under it.
 	if (detachedEngines() != before) return;
 	delete e;
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_start(CLSyncEngine* e) {
+void cl_sync_start(CLSyncEngine* e) try {
 	if (e) e->engine->start();
-}
+} CL_API_CATCH_VOID
 
-bool cl_sync_enabled(CLSyncEngine* e) { return e && e->engine->enabled(); }
+bool cl_sync_enabled(CLSyncEngine* e) try { return e && e->engine->enabled(); } CL_API_CATCH
 
-const char* cl_sync_code(CLSyncEngine* e) {
+const char* cl_sync_code(CLSyncEngine* e) try {
 	if (!e) return "";
 	e->code = e->engine->code();
 	return e->code.c_str();
-}
+} CL_API_CATCH
 
-const char* cl_sync_device_name(CLSyncEngine* e) {
+const char* cl_sync_device_name(CLSyncEngine* e) try {
 	if (!e) return "";
 	e->deviceName = e->engine->deviceName();
 	return e->deviceName.c_str();
-}
+} CL_API_CATCH
 
-void cl_sync_set_device_name(CLSyncEngine* e, const char* name) {
+void cl_sync_set_device_name(CLSyncEngine* e, const char* name) try {
 	if (e && name) e->engine->setDeviceName(name);
-}
+} CL_API_CATCH_VOID
 
-int cl_sync_device_count(CLSyncEngine* e) {
+int cl_sync_device_count(CLSyncEngine* e) try {
 	if (!e) return 0;
 	e->deviceInfos = e->engine->deviceInfos();
 	e->devices.clear();
 	for (const DeviceInfo& d : e->deviceInfos) e->devices.emplace_back(d.name, d.lastSyncAt);
 	return (int)e->devices.size();
-}
+} CL_API_CATCH
 
-const char* cl_sync_device_id(CLSyncEngine* e, int i) {
+const char* cl_sync_device_id(CLSyncEngine* e, int i) try {
 	if (!e || i < 0 || i >= (int)e->deviceInfos.size()) return "";
 	return e->deviceInfos[(size_t)i].rid.c_str();
-}
+} CL_API_CATCH
 
-bool cl_sync_remove_device(CLSyncEngine* e, const char* rid) {
+bool cl_sync_remove_device(CLSyncEngine* e, const char* rid) try {
 	return e && e->engine->removeDevice(orEmpty(rid));
-}
+} CL_API_CATCH
 
-char* cl_sync_profile_name(CLSyncEngine* e, int64_t* modifiedAt) {
+char* cl_sync_profile_name(CLSyncEngine* e, int64_t* modifiedAt) try {
 	std::string name;
 	int64_t at = 0;
 	if (!e || !e->engine->profileName(name, at)) return nullptr;
@@ -300,107 +301,107 @@ char* cl_sync_profile_name(CLSyncEngine* e, int64_t* modifiedAt) {
 	char* p = (char*)malloc(name.size() + 1);
 	if (p) memcpy(p, name.c_str(), name.size() + 1);
 	return p;
-}
+} CL_API_CATCH
 
-void cl_sync_set_profile_name(CLSyncEngine* e, const char* name) {
+void cl_sync_set_profile_name(CLSyncEngine* e, const char* name) try {
 	if (e) e->engine->setProfileName(orEmpty(name));
-}
+} CL_API_CATCH_VOID
 
-const char* cl_sync_device(CLSyncEngine* e, int i, int64_t* lastSyncAt) {
+const char* cl_sync_device(CLSyncEngine* e, int i, int64_t* lastSyncAt) try {
 	if (!e || i < 0 || i >= (int)e->devices.size()) return "";
 	if (lastSyncAt) *lastSyncAt = e->devices[(size_t)i].second;
 	e->device = e->devices[(size_t)i].first;
 	return e->device.c_str();
-}
+} CL_API_CATCH
 
-int cl_sync_status_kind(CLSyncEngine* e) {
+int cl_sync_status_kind(CLSyncEngine* e) try {
 	if (!e) return CL_SYNC_OFF;
 	e->snapshot = e->engine->status();
 	return (int)e->snapshot.kind;
-}
+} CL_API_CATCH
 
-const char* cl_sync_status_text(CLSyncEngine* e) {
+const char* cl_sync_status_text(CLSyncEngine* e) try {
 	if (!e) return "";
 	e->snapshot = e->engine->status();
 	e->statusText = e->snapshot.text;
 	return e->statusText.c_str();
-}
+} CL_API_CATCH
 
-int64_t cl_sync_last_sync(CLSyncEngine* e) { return e ? e->engine->status().lastSyncAt : 0; }
+int64_t cl_sync_last_sync(CLSyncEngine* e) try { return e ? e->engine->status().lastSyncAt : 0; } CL_API_CATCH
 
-int cl_sync_circuit_count(CLSyncEngine* e) { return e ? e->engine->status().circuits : 0; }
+int cl_sync_circuit_count(CLSyncEngine* e) try { return e ? e->engine->status().circuits : 0; } CL_API_CATCH
 
-int cl_sync_problem_count(CLSyncEngine* e) {
+int cl_sync_problem_count(CLSyncEngine* e) try {
 	if (!e) return 0;
 	e->snapshot = e->engine->status();
 	return (int)e->snapshot.problems.size();
-}
+} CL_API_CATCH
 
-const char* cl_sync_problem(CLSyncEngine* e, int i, const char** folderId) {
+const char* cl_sync_problem(CLSyncEngine* e, int i, const char** folderId) try {
 	if (!e || i < 0 || i >= (int)e->snapshot.problems.size()) {
 		if (folderId) *folderId = "";
 		return "";
 	}
 	if (folderId) *folderId = e->snapshot.problems[(size_t)i].first.c_str();
 	return e->snapshot.problems[(size_t)i].second.c_str();
-}
+} CL_API_CATCH
 
-void cl_sync_turn_on(CLSyncEngine* e, CLSyncDone done, void* ctx) {
+void cl_sync_turn_on(CLSyncEngine* e, CLSyncDone done, void* ctx) try {
 	if (!e) return;
 	e->engine->turnOn([done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_preview(CLSyncEngine* e, const char* code, CLSyncPreviewDone done, void* ctx) {
+void cl_sync_preview(CLSyncEngine* e, const char* code, CLSyncPreviewDone done, void* ctx) try {
 	if (!e) return;
 	e->engine->preview(orEmpty(code), [done, ctx](bool ok, std::string message, Preview pv) {
 		std::string devices;
 		for (const std::string& d : pv.devices) devices += (devices.empty() ? "" : "\n") + d;
 		if (done) done(ctx, ok, message.c_str(), pv.circuits, devices.c_str());
 	});
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_link(CLSyncEngine* e, const char* code, CLSyncDone done, void* ctx) {
+void cl_sync_link(CLSyncEngine* e, const char* code, CLSyncDone done, void* ctx) try {
 	if (!e) return;
 	e->engine->link(orEmpty(code), [done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_turn_off(CLSyncEngine* e, bool removeSyncedCircuits) {
+void cl_sync_turn_off(CLSyncEngine* e, bool removeSyncedCircuits) try {
 	if (e) e->engine->turnOff(removeSyncedCircuits);
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_delete_synced_copy(CLSyncEngine* e, CLSyncDone done, void* ctx) {
+void cl_sync_delete_synced_copy(CLSyncEngine* e, CLSyncDone done, void* ctx) try {
 	if (!e) return;
 	e->engine->deleteSyncedCopy([done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_start_over(CLSyncEngine* e, CLSyncDone done, void* ctx) {
+void cl_sync_start_over(CLSyncEngine* e, CLSyncDone done, void* ctx) try {
 	if (!e) return;
 	e->engine->startOver([done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_answer(void* token, bool yes) {
+void cl_sync_answer(void* token, bool yes) try {
 	auto* fn = static_cast<std::function<void(bool)>*>(token);
 	if (!fn) return;
 	(*fn)(yes);
 	delete fn;
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_flush_done(void* token) {
+void cl_sync_flush_done(void* token) try {
 	auto* fn = static_cast<std::function<void()>*>(token);
 	if (!fn) return;
 	(*fn)();
 	delete fn;
-}
+} CL_API_CATCH_VOID
 
-char* cl_sync_side_records(CLSyncEngine* e, const char* kind) {
+char* cl_sync_side_records(CLSyncEngine* e, const char* kind) try {
 	json::Value out = json::Value::array();
 	if (e)
 		for (const auto& r : e->engine->sideRecords(orEmpty(kind))) {
@@ -413,35 +414,35 @@ char* cl_sync_side_records(CLSyncEngine* e, const char* kind) {
 	char* p = (char*)malloc(text.size() + 1);
 	if (p) memcpy(p, text.c_str(), text.size() + 1);
 	return p;
-}
-const char* cl_sync_put_side(CLSyncEngine* e, const char* payloadJson, const char* rid) {
+} CL_API_CATCH
+const char* cl_sync_put_side(CLSyncEngine* e, const char* payloadJson, const char* rid) try {
 	if (!e) return "";
 	json::Value v;
 	const std::string text = orEmpty(payloadJson);
 	e->sideRid = json::parse(text, v) && v.isObject() ? e->engine->putSideRecord(v.str("kind"), text, orEmpty(rid)) : std::string();
 	return e->sideRid.c_str();
-}
-void cl_sync_delete_side(CLSyncEngine* e, const char* rid) {
+} CL_API_CATCH
+void cl_sync_delete_side(CLSyncEngine* e, const char* rid) try {
 	if (e) e->engine->deleteSideRecord(orEmpty(rid));
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_now(CLSyncEngine* e) {
+void cl_sync_now(CLSyncEngine* e) try {
 	if (e) e->engine->syncNow();
-}
-void cl_sync_note_library_changed(CLSyncEngine* e) {
+} CL_API_CATCH_VOID
+void cl_sync_note_library_changed(CLSyncEngine* e) try {
 	if (e) e->engine->noteLibraryChanged();
-}
-void cl_sync_app_activated(CLSyncEngine* e) {
+} CL_API_CATCH_VOID
+void cl_sync_app_activated(CLSyncEngine* e) try {
 	if (e) e->engine->appActivated();
-}
-void cl_sync_app_deactivated(CLSyncEngine* e) {
+} CL_API_CATCH_VOID
+void cl_sync_app_deactivated(CLSyncEngine* e) try {
 	if (e) e->engine->appDeactivated();
-}
-void cl_sync_user_active(CLSyncEngine* e) {
+} CL_API_CATCH_VOID
+void cl_sync_user_active(CLSyncEngine* e) try {
 	if (e) e->engine->userActive();
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_quitting(CLSyncEngine* e, CLSyncQuitDone done, void* ctx) {
+void cl_sync_quitting(CLSyncEngine* e, CLSyncQuitDone done, void* ctx) try {
 	if (!e) {
 		if (done) done(ctx);
 		return;
@@ -449,9 +450,9 @@ void cl_sync_quitting(CLSyncEngine* e, CLSyncQuitDone done, void* ctx) {
 	e->engine->quitting([done, ctx] {
 		if (done) done(ctx);
 	});
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_pair_start(CLSyncEngine* e, CLSyncPairShow show, CLSyncPairDone done, void* ctx) {
+void cl_sync_pair_start(CLSyncEngine* e, CLSyncPairShow show, CLSyncPairDone done, void* ctx) try {
 	if (!e) return;
 	static_assert((int)CL_SYNC_PAIR_CODE == (int)Engine::PairCode && (int)CL_SYNC_PAIR_EXPIRED == (int)Engine::PairExpired &&
 	                  (int)CL_SYNC_PAIR_FAILED == (int)Engine::PairFailed,
@@ -463,13 +464,13 @@ void cl_sync_pair_start(CLSyncEngine* e, CLSyncPairShow show, CLSyncPairDone don
 		[done, ctx](int result, const std::string& text, const std::string& from) {
 			if (done) done(ctx, result, text.c_str(), from.c_str());
 		});
-}
+} CL_API_CATCH_VOID
 
-void cl_sync_pair_cancel(CLSyncEngine* e) {
+void cl_sync_pair_cancel(CLSyncEngine* e) try {
 	if (e) e->engine->pairCancel();
-}
+} CL_API_CATCH_VOID
 
-bool cl_sync_parse_code(const CLSyncHooks* hooks, const char* text, char code[29], char why[16]) {
+bool cl_sync_parse_code(const CLSyncHooks* hooks, const char* text, char code[29], char why[16]) try {
 	if (code) code[0] = 0;
 	if (why) why[0] = 0;
 	if (!hooks || !text) {
@@ -490,42 +491,42 @@ bool cl_sync_parse_code(const CLSyncHooks* hooks, const char* text, char code[29
 		code[28] = 0;
 	}
 	return true;
-}
+} CL_API_CATCH
 
-const char* cl_sync_why_text(const char* why, const char* text) {
+const char* cl_sync_why_text(const char* why, const char* text) try {
 	static thread_local std::string out;
 	out = whyText(orEmpty(why), orEmpty(text));
 	return out.c_str();
-}
+} CL_API_CATCH
 
-void cl_sync_group_code(const char* code, char out[35]) {
+void cl_sync_group_code(const char* code, char out[35]) try {
 	if (!out) return;
 	const std::string g = groupCode(orEmpty(code).substr(0, 28));
 	strncpy(out, g.c_str(), 34);
 	out[34] = 0;
-}
+} CL_API_CATCH_VOID
 
-const char* cl_sync_web_link(const char* code) {
+const char* cl_sync_web_link(const char* code) try {
 	static thread_local std::string out;
 	out = webLink(orEmpty(code));
 	return out.c_str();
-}
+} CL_API_CATCH
 
-const char* cl_sync_app_link(const char* code) {
+const char* cl_sync_app_link(const char* code) try {
 	static thread_local std::string out;
 	out = appLink(orEmpty(code));
 	return out.c_str();
-}
+} CL_API_CATCH
 
-int cl_sync_qr(const char* text, uint8_t* out) {
+int cl_sync_qr(const char* text, uint8_t* out) try {
 	int size = 0;
 	const std::vector<bool> m = qr(orEmpty(text), size);
 	if (!out || size <= 0) return 0;
 	for (size_t i = 0; i < m.size(); i++) out[i] = m[i] ? 1 : 0;
 	return size;
-}
+} CL_API_CATCH
 
-bool cl_sync_self_test(const CLSyncHooks* hooks, const char* tempDir, const char* serverBase, char** report) {
+bool cl_sync_self_test(const CLSyncHooks* hooks, const char* tempDir, const char* serverBase, char** report) try {
 	if (report) *report = nullptr;
 	if (!hooks) return false;
 	HookCrypto crypto(*hooks);
@@ -538,6 +539,6 @@ bool cl_sync_self_test(const CLSyncHooks* hooks, const char* tempDir, const char
 		if (*report) memcpy(*report, text.c_str(), text.size() + 1);
 	}
 	return ok;
-}
+} CL_API_CATCH
 
 }  // extern "C"
