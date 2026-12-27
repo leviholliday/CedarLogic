@@ -316,12 +316,22 @@ void checkAccentKeys(GtkWidget* win, const std::string& where) {
 	expect(memcmp(cairo_image_surface_get_data(plain.s), cairo_image_surface_get_data(ringed.s), bytes) != 0,
 	       where + ": App colour: the swatch with the keyboard has a ring");
 
-	gtk_widget_child_focus(win, GTK_DIR_TAB_FORWARD);
-	expect(gtk_window_get_focus(GTK_WINDOW(win)) == b[1], where + ": App colour: Tab goes from one swatch to the next");
+	// Where the keyboard is, for a failure's line.
+	auto at = [&]() -> std::string {
+		GtkWidget* f = gtk_window_get_focus(GTK_WINDOW(win));
+		for (int i = 0; i < 7; i++) if (f == b[(size_t)i]) return names[i];
+		if (!f) return "nothing";
+		AtkObject* a = gtk_widget_get_accessible(f);
+		const char* n = a ? atk_object_get_name(a) : nullptr;
+		return format("%s \"%s\"", G_OBJECT_TYPE_NAME(f), n ? n : "");
+	};
+	press(win, GDK_KEY_Tab);
+	expect(gtk_window_get_focus(GTK_WINDOW(win)) == b[1], where + ": App colour: Tab goes from one swatch to the next (at " + at() + ")");
 	press(win, GDK_KEY_Right);
 	const bool right = gtk_window_get_focus(GTK_WINDOW(win)) == b[2] && prefs().accent == was;
+	const std::string afterRight = at();
 	press(win, GDK_KEY_Left);
-	expect(right && gtk_window_get_focus(GTK_WINDOW(win)) == b[1], where + ": App colour: Right and Left move between swatches, choosing nothing");
+	expect(right && gtk_window_get_focus(GTK_WINDOW(win)) == b[1], where + ": App colour: Right and Left move between swatches, choosing nothing (at " + afterRight + ", then " + at() + ")");
 	const struct { guint key; int at; const char* name; } tries[] = { { GDK_KEY_space, 2, "Space" }, { GDK_KEY_Return, 3, "Enter" } };
 	for (const auto& t : tries) {
 		gtk_widget_grab_focus(b[(size_t)t.at]);
