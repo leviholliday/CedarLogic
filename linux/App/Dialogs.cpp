@@ -129,6 +129,8 @@ struct ColorPicker {
 	GtkWidget* name = nullptr;
 	GtkWidget* all = nullptr;
 	std::vector<GtkWidget*> swatches;   // Default (-1), 0..9, Custom (10)
+	std::vector<GtkWidget*> buttons;    // their toggle buttons: the marked one pressed, for screen readers
+	bool marking = false;               // setting those, not a click
 
 	static constexpr int kCustom = 10;
 
@@ -145,6 +147,9 @@ struct ColorPicker {
 		double pr, pg, pb;
 		gtk_label_set_text(GTK_LABEL(name), at < 0 ? "Default" : at == kCustom ? "Custom" : cl_part_color(at, &pr, &pg, &pb));
 		for (GtkWidget* s : swatches) gtk_widget_queue_draw(s);
+		marking = true;
+		for (int i = 0; i < (int)buttons.size(); i++) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(buttons[i]), i - 1 == at);
+		marking = false;
 	}
 
 	void choose(int index) {
@@ -235,11 +240,14 @@ GtkWidget* colorCard(CircuitWindow* w, long gate, GtkWidget* dialog) {
 	if (!flat) {
 		flat = gtk_css_provider_new();
 		gtk_css_provider_load_from_data(flat,
-			"button.cl-swatch { padding: 0; min-width: 0; min-height: 0; border: none; background: none; box-shadow: none; }", -1, nullptr);
+			"button.cl-swatch, button.cl-swatch:checked, button.cl-swatch:hover, button.cl-swatch:active "
+			"{ padding: 0; min-width: 0; min-height: 0; border: none; background: none; box-shadow: none; }", -1, nullptr);
 	}
 	GtkWidget* strip = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
+	// Toggle buttons, the part's colour pressed: a screen reader says each colour's name and which is marked.
+	if (AtkObject* a = gtk_widget_get_accessible(strip)) atk_object_set_name(a, "Colour");
 	for (int i = -1; i <= ColorPicker::kCustom; i++) {
-		GtkWidget* b = gtk_button_new();
+		GtkWidget* b = gtk_toggle_button_new();
 		GtkStyleContext* sc = gtk_widget_get_style_context(b);
 		gtk_style_context_add_class(sc, "cl-swatch");
 		gtk_style_context_add_provider(sc, GTK_STYLE_PROVIDER(flat), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -259,11 +267,14 @@ GtkWidget* colorCard(CircuitWindow* w, long gate, GtkWidget* dialog) {
 		g_object_set_data(G_OBJECT(b), "index", GINT_TO_POINTER(i));
 		g_signal_connect(b, "clicked", CL_CALLBACK(+[](GtkButton* btn, gpointer p) {
 			ColorPicker* cp = static_cast<ColorPicker*>(p);
+			if (cp->marking) return;
 			const int i = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(btn), "index"));
 			guarded("colouring a part", [&] { cp->choose(i); });
+			cp->refresh();   // pressed as the part is, even when the chooser was cancelled
 		}), cp);
 		gtk_box_pack_start(GTK_BOX(strip), b, FALSE, FALSE, 0);
 		cp->swatches.push_back(area);
+		cp->buttons.push_back(b);
 	}
 	gtk_box_pack_start(GTK_BOX(inner), strip, FALSE, FALSE, 0);
 

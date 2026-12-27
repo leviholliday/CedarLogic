@@ -413,6 +413,36 @@ GtkWidget* buttonTipped(GtkWidget* in, const char* tip) {
 	return found;
 }
 
+// The gate settings' colour swatches as a screen reader has them: each a named
+// toggle button, only `marked` pressed. "" if so, else what's wrong.
+void swatchesFound(GtkWidget* in, std::vector<GtkWidget*>& out) {
+	if (GTK_IS_TOGGLE_BUTTON(in) && gtk_style_context_has_class(gtk_widget_get_style_context(in), "cl-swatch")) out.push_back(in);
+	if (!GTK_IS_CONTAINER(in)) return;
+	GList* kids = gtk_container_get_children(GTK_CONTAINER(in));
+	for (GList* k = kids; k; k = k->next) swatchesFound(GTK_WIDGET(k->data), out);
+	g_list_free(kids);
+}
+std::string swatchesAnnounce(GtkWidget* sheet, const char* marked) {
+	std::vector<GtkWidget*> all;
+	if (sheet) swatchesFound(sheet, all);
+	if (all.size() != 12) return format("%d swatches, not 12", (int)all.size());
+	std::string wrong;
+	for (GtkWidget* b : all) {
+		AtkObject* a = gtk_widget_get_accessible(b);
+		const char* name = a ? atk_object_get_name(a) : nullptr;
+		gchar* tip = gtk_widget_get_tooltip_text(b);
+		AtkStateSet* st = a ? atk_object_ref_state_set(a) : nullptr;
+		const bool checked = st && atk_state_set_contains_state(st, ATK_STATE_CHECKED);
+		if (st) g_object_unref(st);
+		const bool want = tip && strcmp(tip, marked) == 0;
+		if (!a || atk_object_get_role(a) != ATK_ROLE_TOGGLE_BUTTON) wrong += format(" %s isn't a toggle button;", tip ? tip : "?");
+		if (!name || !tip || strcmp(name, tip) != 0) wrong += format(" %s is named \"%s\";", tip ? tip : "?", name ? name : "");
+		if (checked != want) wrong += format(" %s %s;", tip ? tip : "?", checked ? "pressed" : "not pressed");
+		g_free(tip);
+	}
+	return wrong;
+}
+
 gboolean showCb(gpointer) {
 	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
 	if (w == nullptr) return G_SOURCE_REMOVE;
@@ -771,6 +801,8 @@ gboolean showCb(gpointer) {
 					const std::string now = cw ? partcolors::selectionChoice(cw->document(), cw->currentPage()) : "";
 					const char* want = strcmp(tip, "Blue") == 0 ? "5" : strcmp(tip, "Red") == 0 ? "0" : "default";
 					fprintf(stderr, "part colours: the settings' %s: %s\n", tip, b && now == want ? "ok" : "FAILED");
+					const std::string said = swatchesAnnounce(sheet, tip);
+					fprintf(stderr, "part colours: the settings' swatches to a screen reader, %s pressed: %s%s\n", tip, said.empty() ? "ok" : "FAILED", said.c_str());
 				}
 				return G_SOURCE_REMOVE;
 			}, nullptr);
@@ -833,6 +865,35 @@ gboolean showCb(gpointer) {
 			}
 			g_list_free(all);
 			fprintf(stderr, "colour menu: %s\n", opened ? "its Colour submenu is open" : "NO Colour submenu");
+			return G_SOURCE_REMOVE;
+		}, nullptr);
+		// To a screen reader: the colours are radio items by name, the part's (Red) checked.
+		g_timeout_add(1300, +[](gpointer) -> gboolean {
+			AtkObject *red = nullptr, *blue = nullptr;
+			GList* all = gtk_window_list_toplevels();
+			for (GList* l = all; l; l = l->next) {
+				GtkWidget* child = gtk_bin_get_child(GTK_BIN(l->data));
+				if (!gtk_widget_get_visible(GTK_WIDGET(l->data)) || !child || !GTK_IS_MENU(child)) continue;
+				GList* items = gtk_container_get_children(GTK_CONTAINER(child));
+				for (GList* i = items; i; i = i->next) {
+					AtkObject* a = gtk_widget_get_accessible(GTK_WIDGET(i->data));
+					const char* name = a ? atk_object_get_name(a) : nullptr;
+					if (name && strcmp(name, "Red") == 0) red = a;
+					if (name && strcmp(name, "Blue") == 0) blue = a;
+				}
+				g_list_free(items);
+			}
+			g_list_free(all);
+			auto checked = [](AtkObject* a) {
+				AtkStateSet* st = atk_object_ref_state_set(a);
+				const bool on = st && atk_state_set_contains_state(st, ATK_STATE_CHECKED);
+				if (st) g_object_unref(st);
+				return on;
+			};
+			const bool ok = red && blue && atk_object_get_role(red) == ATK_ROLE_RADIO_MENU_ITEM && atk_object_get_role(blue) == ATK_ROLE_RADIO_MENU_ITEM &&
+			                checked(red) && !checked(blue);
+			fprintf(stderr, "colour menu: to a screen reader, Red and Blue are radio items, Red checked: %s (Red %s, Blue %s)\n", ok ? "ok" : "FAILED",
+			        red ? atk_role_get_name(atk_object_get_role(red)) : "missing", blue ? atk_role_get_name(atk_object_get_role(blue)) : "missing");
 			return G_SOURCE_REMOVE;
 		}, nullptr);
 	}

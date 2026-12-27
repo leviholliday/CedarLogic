@@ -220,7 +220,9 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "command search check: all passed" command-search-check.log
           # Help > Release Notes: listed, found by name, opening this version's notes.
-          for want in "Help > Release Notes is listed" "\"release notes\" finds it first" "release notes: it opens this version's notes"; do
+          for want in "Help > Release Notes is listed" "\"release notes\" finds it first" "release notes: it opens this version's notes" \
+                      "to a screen reader: the field is Search commands" "to a screen reader: the arrows' choice is said as it changes" \
+                      "to a screen reader: a greyed command is said to be not available"; do
             grep -F "PASS " command-search-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
           done
           # Where the box opens on X11: under the menu row, in the middle, as before.
@@ -251,6 +253,11 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 linux/build/cedarlogic --side-panel-check res/samples/practice.cdl | tee side-panel-check.log
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "side panel check: all passed" side-panel-check.log
+          # Settings' category list from the keyboard and to a screen reader.
+          for want in "to a screen reader: Settings' category list is Categories" "Alt+Up on a category in Settings moves it up" "Alt+Down moves it back" \
+                      "Move Up to the top: greyed, the keyboard moves on"; do
+            grep -F "PASS " side-panel-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
+          done
 
       # View > Side Panel > NAND Only and NOR Only (linux/App/Palette.h): every part by
       # default and the panel unchanged; NAND only's three categories, My Parts and eight
@@ -263,6 +270,10 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 linux/build/cedarlogic --nand-only-check res/samples/practice.cdl | tee nand-only-check.log
           test "${PIPESTATUS[0]}" -eq 0
           grep -q "nand only check: all passed" nand-only-check.log
+          # Show All Parts from the keyboard and to a screen reader.
+          for want in "to a screen reader the note is a Show All Parts button" "the keyboard reaches Show All Parts" "Enter on Show All Parts: every part"; do
+            grep -F "PASS " nand-only-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
+          done
 
       # The intro's rules (linux/App/Intro.h), as the Mac's launch-selftest: the timelines
       # (the full intro 6.07 s, the panel held 1.1 s; the short one 3.55 s), which launch plays
@@ -539,8 +550,10 @@ jobs:
             done
           done
           ls renders/colors
-          if grep -h "part colours.*FAILED\|NO Colour submenu" renders/colors/*.log; then echo "::error::part colours: a check failed"; exit 1; fi
-          for tried in "Default puts them all back: ok" "the settings' Red: ok"; do
+          if grep -h "part colours.*FAILED\|colour menu.*FAILED\|NO Colour submenu" renders/colors/*.log; then echo "::error::part colours: a check failed"; exit 1; fi
+          # And to a screen reader: the settings' swatches named toggle buttons, the part's pressed; the menu's colours radio items, the part's checked.
+          for tried in "Default puts them all back: ok" "the settings' Red: ok" "the settings' swatches to a screen reader, Red pressed: ok" \
+                       "colour menu: to a screen reader, Red and Blue are radio items, Red checked: ok"; do
             grep -q "$tried" renders/colors/*.log || { echo "::error::part colours: not checked: $tried"; exit 1; }
           done
           # Show Me Around (linux/App/ShowMeAround.h), on aarch64 only (x86_64 has the session

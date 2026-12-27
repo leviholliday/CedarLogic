@@ -287,6 +287,12 @@ Direct2D here. And:
   click, each command it runs checked, PASS or FAIL for each (CI runs it).
   `--dialog command-search --page N` pictures the box (0 nothing typed, 1
   "tidy", 2 "truth table", 3 nothing found, 4 "split").
+- `CedarLogic.exe --a11y-check [circuit.cdl]` -- accessibility of the drawn
+  parts (`A11y`): what a screen reader reads through MSAA for the command
+  search (its box named, each result said as the arrows move), a gate's
+  Colour row and Settings' Categories (lists the keyboard works), Circuit >
+  Colour's items and the NAND only note (a link), and the new text's
+  contrast (4.5:1 or more in both themes with every accent). CI runs it.
 - `CedarLogic.exe --side-panel-check [circuit.cdl]` -- View > Side Panel's
   checks in a real window (`SidePanelCheck`): the submenu's items, each sort's
   order in the gates shown (the core's `cl_library_gate_order`), a category

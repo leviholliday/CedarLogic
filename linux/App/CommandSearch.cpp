@@ -196,6 +196,29 @@ struct Box {
 		shown = search(all, query);
 		selected = 0;
 		top = 0;
+		announce();
+	}
+	// What a screen reader says for the chosen row, while the keyboard stays in the
+	// field: the field's description, which Orca reads out as it changes.
+	std::string spoken() const {
+		if (shown.empty()) return hasQuery() ? "No commands match \u201C" + query + "\u201D." : std::string("Type part of a command\u2019s name.");
+		const Entry& e = all[shown[selected]];
+		std::string s = e.title;
+		if (e.checked) s += ", ticked";
+		if (!e.enabled) s += ", not available right now";
+		std::string path = e.path;
+		for (size_t at; (at = path.find(kArrow)) != std::string::npos;) path.replace(at, strlen(kArrow), ", ");
+		s += ", in " + path;
+		if (!e.caps.empty()) s += ", " + joined(e.caps);
+		return s + format(", %d of %d", selected + 1, (int)shown.size());
+	}
+	void announce() {
+		if (entry == nullptr) return;
+		if (AtkObject* a = gtk_widget_get_accessible(entry)) {
+			const std::string now = spoken();
+			const char* was = atk_object_get_description(a);
+			if (!was || now != was) atk_object_set_description(a, now.c_str());
+		}
 	}
 	// Its size for what it lists.
 	void fit() {
@@ -210,6 +233,7 @@ struct Box {
 		const int rows = visibleRows();
 		if (selected < top) top = selected;
 		if (selected >= top + rows) top = selected - rows + 1;
+		announce();
 	}
 	void choose(int k) {
 		if (k < 0 || k >= (int)shown.size()) return;
@@ -251,7 +275,7 @@ struct Box {
 		if (shown.empty()) {
 			const std::string say = hasQuery() ? "No commands match \u201C" + query + "\u201D."
 			                                   : std::string("Type part of a command\u2019s name, like tidy or truth table.");
-			drawTextMid(cr, say, rectF(m + 16, listTop, m + w - 16, listTop + kMessageH), 13, withAlpha(ink, 0.6f), TextAlign::Center);
+			drawTextMid(cr, say, rectF(m + 16, listTop, m + w - 16, listTop + kMessageH), 13, withAlpha(ink, 0.72f), TextAlign::Center);
 		}
 		const int rows = visibleRows();
 		for (int k = top; k < top + rows; k++) {
@@ -271,7 +295,7 @@ struct Box {
 				cairo_save(cr);
 				cairo_rectangle(cr, x + titleW + 12, r.top, right - (x + titleW + 12), r.bottom - r.top);
 				cairo_clip(cr);
-				drawTextMid(cr, e.path, rectF(x + titleW + 12, r.top + 1, right + 400, r.bottom), 11.5f, withAlpha(ink, 0.55f * a));
+				drawTextMid(cr, e.path, rectF(x + titleW + 12, r.top + 1, right + 400, r.bottom), 11.5f, withAlpha(ink, 0.8f * a));   // 4.5:1 on a chosen row
 				cairo_restore(cr);
 			}
 			if (!e.caps.empty()) drawCaps(cr, e.caps, r.right - 8, (r.top + r.bottom) / 2, withAlpha(ink, a));
@@ -286,11 +310,11 @@ struct Box {
 		const float footTop = listTop + listH();
 		fillRect(cr, rectF(m, footTop, m + w, footTop + 1), withAlpha(ink, 0.08f));
 		const RectF foot = rectF(m + 14, footTop + 1, m + w - 14, footTop + kFootH);
-		drawTextMid(cr, w < 440 ? "\u2191\u2193  Enter  Esc" : "\u2191\u2193 choose    Enter runs it    Esc closes", foot, 11.5f, withAlpha(ink, 0.55f));
+		drawTextMid(cr, w < 440 ? "\u2191\u2193  Enter  Esc" : "\u2191\u2193 choose    Enter runs it    Esc closes", foot, 11.5f, withAlpha(ink, 0.72f));
 		std::string right;
 		if (!shown.empty() && !all[shown[selected]].enabled) right = "Not available right now";
 		else if (!shown.empty()) right = format("%d command%s", (int)shown.size(), shown.size() == 1 ? "" : "s");
-		drawTextMid(cr, right, foot, 11.5f, withAlpha(ink, 0.55f), TextAlign::Trailing);
+		drawTextMid(cr, right, foot, 11.5f, withAlpha(ink, 0.72f), TextAlign::Trailing);
 	}
 
 	bool key(Sheet& sh, guint k, guint state) {
@@ -335,6 +359,7 @@ struct Box {
 			entry = gtk_entry_new();
 			gtk_widget_set_name(entry, "command-search-field");
 			gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Search commands");
+			if (AtkObject* a = gtk_widget_get_accessible(entry)) atk_object_set_name(a, "Search commands");
 			gtk_entry_set_text(GTK_ENTRY(entry), query.c_str());
 			gtk_widget_set_halign(entry, GTK_ALIGN_START);
 			gtk_widget_set_valign(entry, GTK_ALIGN_START);
@@ -349,6 +374,7 @@ struct Box {
 				b->fit();
 			}), this);
 			sh.initialFocus = entry;
+			announce();
 			// The caret after anything already typed (GTK selects it all on focus).
 			g_signal_connect(entry, "grab-focus", CL_CALLBACK(+[](GtkWidget* e, gpointer) {
 				g_idle_add([](gpointer w) -> gboolean {
@@ -433,6 +459,21 @@ int selectedIndex() { return Box::g_current && !Box::g_current->shown.empty() ? 
 std::string selectedAction() {
 	Box* b = Box::g_current;
 	return b && !b->shown.empty() ? b->all[b->shown[b->selected]].action : std::string();
+}
+// The field's name and description, as a screen reader has them.
+std::string fieldName() {
+	AtkObject* a = Box::g_current && Box::g_current->entry ? gtk_widget_get_accessible(Box::g_current->entry) : nullptr;
+	const char* n = a ? atk_object_get_name(a) : nullptr;
+	return n ? n : "";
+}
+std::string fieldDescription() {
+	AtkObject* a = Box::g_current && Box::g_current->entry ? gtk_widget_get_accessible(Box::g_current->entry) : nullptr;
+	const char* d = a ? atk_object_get_description(a) : nullptr;
+	return d ? d : "";
+}
+std::string selectedTitle() {
+	Box* b = Box::g_current;
+	return b && !b->shown.empty() ? b->all[b->shown[b->selected]].title : std::string();
 }
 bool selectedEnabled() {
 	Box* b = Box::g_current;
@@ -698,6 +739,9 @@ gboolean tick(gpointer) {
 		break;
 	case 2:
 		check(typed() == "new tab" && selectedAction() == "win.new-tab", format("typing \"new tab\": New Tab chosen (%d found)", resultCount()));
+		check(fieldName() == "Search commands" && fieldDescription().rfind("New Tab, in Window", 0) == 0 &&
+		          fieldDescription().find(format("1 of %d", resultCount())) != std::string::npos,
+		      "to a screen reader: the field is Search commands, and says the chosen command (" + fieldDescription() + ")");
 		press(GDK_KEY_Return);
 		break;
 	case 3:
@@ -711,6 +755,7 @@ gboolean tick(gpointer) {
 		break;
 	case 5:
 		check(selectedAction() == "win.close-split" && !selectedEnabled(), "\"close split\": Close Split View, greyed with no split");
+		check(fieldDescription().find("not available right now") != std::string::npos, "to a screen reader: a greyed command is said to be not available (" + fieldDescription() + ")");
 		press(GDK_KEY_Return);
 		break;
 	case 6:
@@ -726,6 +771,8 @@ gboolean tick(gpointer) {
 		break;
 	case 8:
 		check(selectedIndex() == 1, "Down, Down, Up: the second chosen");
+		check(fieldDescription().rfind(selectedTitle() + ",", 0) == 0 && fieldDescription().find(format("2 of %d", resultCount())) != std::string::npos,
+		      "to a screen reader: the arrows' choice is said as it changes (" + fieldDescription() + ")");
 		press(GDK_KEY_Escape);
 		break;
 	case 9:
