@@ -629,8 +629,11 @@ enum LaunchSelfTest {
                     check(spots == ShowMeAround.steps.map(\.spot), "it finds every place in a 1440-point window (\(spots.map(\.rawValue)))")
                     if let p = around.frames[.palette], let c = around.frames[.canvas], let a = around.frames[.actions],
                        let t = around.frames[.toolbar], let tabs = around.frames[.tabs] {
-                        check(p.maxX <= c.minX + 2 && c.maxX <= a.minX + 2 && t.maxY <= tabs.minY + 2 && tabs.maxY <= c.minY + 2,
-                              "where they are: palette, canvas, panel left to right; toolbar, tabs, canvas top to bottom")
+                        // The side panel on the left, or on the right (View > Side Panel), before the Actions panel.
+                        let across = prefs.paletteRight ? p.minX >= c.maxX - 2 && p.maxX <= a.minX + 2
+                                                        : p.maxX <= c.minX + 2 && c.maxX <= a.minX + 2
+                        check(across && t.maxY <= tabs.minY + 2 && tabs.maxY <= c.minY + 2,
+                              "where they are: \(prefs.paletteRight ? "canvas, palette" : "palette, canvas"), panel left to right; toolbar, tabs, canvas top to bottom")
                         check(abs(a.width - ActionsRail.width) < 2 && abs(a.maxX - win.frame.width) < 2, "the panel's place is the panel (\(a))")
                     }
                 } else {
