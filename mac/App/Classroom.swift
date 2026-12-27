@@ -276,6 +276,10 @@ final class ClassroomCenter: ObservableObject {
             let name = cname.map { String(cString: $0) } ?? ""
             ClassroomCenter.post(ctx) { $0.itemsArrived(c1, j, className: name) }
         }
+        // check_circuit and lights_of run on the classroom engine's worker thread, not the main
+        // thread: they touch only the circuit they open (engine documents are independent;
+        // mac/Tools/thread_check runs exactly these calls on many threads under TSan) and
+        // nothing of the app's, so they must never wait on the main thread.
         h.check_circuit = { _, cdl, keyText, keyNames, verdict, summary in
             let r = ClassroomCenter.check(cdl: cdl.map { String(cString: $0) } ?? "",
                                           key: keyText.map { String(cString: $0) } ?? "",

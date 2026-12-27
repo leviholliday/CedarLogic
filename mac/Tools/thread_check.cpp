@@ -11,12 +11,21 @@
 // nothing else running. Circuits and keys come from Check My Circuit's shared
 // cases (tests/check-sequential/cases.json), the clocked ones.
 //
+// Then the Mac app's Classroom hooks (mac/App/Classroom.swift, check_circuit
+// and lights_of), which the classroom engine calls on its own worker thread:
+// each opens a student's circuit from text, makes its truth table and checks
+// it against the key (or checks it clock by clock), steps it 40 times and
+// reads its named lights, then closes it. Several at once, again with the
+// main thread busy, each result as it is with nothing else running. Every
+// case, the combinational ones too.
+//
 // Built with -DCL_TSAN=ON (mac/Tools/headless/CMakeLists.txt) it is the CI's
 // ThreadSanitizer run; in a plain build it still checks the results.
 
 #include "CedarCore.h"
 #include "SyncJson.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -52,6 +61,54 @@ CLDocument* open(const std::string& text) {
 	return cl_document_open_text(text.data(), (long)text.size(), err, sizeof err);
 }
 
+// What the Mac's Classroom hooks do with a submission, start to finish, on
+// whichever thread calls it (ClassroomCenter.check, then .lights(of:)).
+std::string classroomHooks(const std::string& circuit, const std::string& key, const std::string& names) {
+	CLDocument* doc = open(circuit);
+	if (!doc) return "doesn't open";
+	std::string out;
+	char err[256] = "";
+	CLTruthTable* tt = cl_truth_table(doc, 0, err, sizeof err);
+	out += tt ? "table " + std::to_string(cl_tt_rows(tt)) + "x" + std::to_string(cl_tt_columns(tt)) : std::string("no table: ") + err;
+	bool options = false;
+	const int kind = cl_check_key_kind(key.c_str(), &options);
+	CLCheck* c = nullptr;
+	if (kind == CL_KEY_TABLE && !options) c = tt ? cl_check_table(tt, key.c_str(), names.c_str()) : nullptr;
+	else if (kind != CL_KEY_FORMULA || options) c = cl_check_clocked(doc, 0, key.c_str(), names.c_str());
+	// (A formula key is turned into the expected table by the app's Swift reader first.)
+	if (c) {
+		out += "|check " + describe(c);
+		cl_check_free(c);
+	}
+	if (tt) cl_tt_free(tt);
+	for (int i = 0; i < 40; i++) cl_document_step(doc);
+	CLSimLight lights[256];
+	const int n = std::min(cl_simview_lights(doc, 0, lights, 256), 256);
+	for (int i = 0; i < n; i++) {
+		if (lights[i].digits != 0) continue;
+		char name[128] = "";
+		cl_simview_light_name(doc, 0, lights[i].gate, name, sizeof name);
+		out += "|" + std::string(name) + "=" + std::to_string(lights[i].value);
+	}
+	cl_document_close(doc);
+	return out;
+}
+
+// The main thread meanwhile, as an app's: circuits it has open keep running,
+// and others are opened, edited, saved and closed. False when a save came back empty.
+bool mainThreadWork(const std::vector<CLDocument*>& live, const std::string& circuit) {
+	for (CLDocument* d : live) cl_document_step(d);
+	CLDocument* other = open(circuit);
+	if (!other) return true;
+	cl_document_clock_step(other, 0);
+	cl_edit_select_all(other, 0);
+	cl_edit_delete(other, 0);
+	cl_edit_undo(other);
+	const std::string text = cl_document_save_text(other);
+	cl_document_close(other);
+	return !text.empty();
+}
+
 struct Job {
 	const Case* c = nullptr;
 	CLCheckJob* job = nullptr;
@@ -75,14 +132,14 @@ int main(int argc, char** argv) {
 	if (!in || !clsync::json::parse(ss.str(), all)) { fprintf(stderr, "couldn't read %s\n", argv[2]); return 1; }
 	cl_set_settle_on_open(true);
 
-	// The clocked cases, each with its result on a quiet machine.
-	std::vector<Case> cases;
+	// The clocked cases, each with its result on a quiet machine; and every
+	// case on page 0 for the Classroom hooks, with theirs.
+	std::vector<Case> cases, hookCases;
 	const Value* circuits = all.get("circuits");
 	if (const Value* list = all.get("cases"))
 		for (const Value& v : list->a) {
 			bool options = false;
 			const int kind = cl_check_key_kind(v.str("key").c_str(), &options);
-			if ((kind == CL_KEY_FORMULA || kind == CL_KEY_TABLE) && !options) continue;   // today's check: no thread
 			const Value* text = circuits ? circuits->get(v.str("circuit")) : nullptr;
 			if (!text) continue;
 			Case c;
@@ -92,6 +149,12 @@ int main(int argc, char** argv) {
 			c.page = (int)v.integer("page");
 			if (const Value* n = v.get("names"))
 				for (auto& m : n->o) c.names += m.first + "\t" + m.second.s + "\n";
+			if (c.page == 0) {   // (a submission is page 0)
+				Case h = c;
+				h.reference = classroomHooks(h.circuit, h.key, h.names);
+				hookCases.push_back(h);
+			}
+			if ((kind == CL_KEY_FORMULA || kind == CL_KEY_TABLE) && !options) continue;   // today's check: no thread
 			CLDocument* doc = open(c.circuit);
 			if (!doc) { printf("FAIL %s: doesn't open\n", c.id.c_str()); return 1; }
 			CLCheck* r = cl_check_clocked(doc, c.page, c.key.c_str(), c.names.c_str());
@@ -133,16 +196,9 @@ int main(int argc, char** argv) {
 		// opened, edited, saved and closed, and some jobs are cancelled as they run.
 		size_t finished = 0;
 		for (int tick = 0; finished < jobs.size(); tick++, mainTicks++) {
-			for (CLDocument* d : live) cl_document_step(d);
-			CLDocument* other = open(cases[(size_t)tick % cases.size()].circuit);
-			if (other) {
-				cl_document_clock_step(other, 0);
-				cl_edit_select_all(other, 0);
-				cl_edit_delete(other, 0);
-				cl_edit_undo(other);
-				const std::string text = cl_document_save_text(other);
-				if (text.empty()) { printf("FAIL round %d: a save on the main thread came back empty\n", round); bad++; }
-				cl_document_close(other);
+			if (!mainThreadWork(live, cases[(size_t)tick % cases.size()].circuit)) {
+				printf("FAIL round %d: a save on the main thread came back empty\n", round);
+				bad++;
 			}
 			finished = 0;
 			for (Job& j : jobs) {
@@ -169,5 +225,41 @@ int main(int argc, char** argv) {
 	}
 	printf("%d jobs on %d threads (%d cancelled, %d of them while running), the main thread working %d times meanwhile; "
 	       "%d differed from the check run alone\n", ran, workers, cancelled, cancelledRunning, mainTicks, bad);
-	return bad ? 1 : 0;
+
+	// The Classroom hooks: each case's submission handled on a worker, several at once.
+	int hookBad = 0, hookRan = 0, hookTicks = 0;
+	for (int round = 0; round < rounds && !hookCases.empty(); round++) {
+		std::vector<CLDocument*> live;
+		for (size_t k = 0; k < std::min<size_t>(hookCases.size(), 8); k++) live.push_back(open(hookCases[k].circuit));
+		const size_t total = hookCases.size() * 2;
+		std::vector<std::string> results(total);
+		std::atomic<size_t> next{ 0 }, done{ 0 };
+		std::vector<std::thread> pool;
+		for (int w = 0; w < workers; w++)
+			pool.emplace_back([&] {
+				for (size_t i; (i = next++) < total;) {
+					const Case& c = hookCases[i % hookCases.size()];
+					results[i] = classroomHooks(c.circuit, c.key, c.names);
+					done++;
+				}
+			});
+		for (int tick = 0; done < total; tick++, hookTicks++)
+			if (!mainThreadWork(live, hookCases[(size_t)tick % hookCases.size()].circuit)) {
+				printf("FAIL hooks round %d: a save on the main thread came back empty\n", round);
+				hookBad++;
+			}
+		for (std::thread& t : pool) t.join();
+		for (size_t i = 0; i < total; i++) {
+			hookRan++;
+			const Case& c = hookCases[i % hookCases.size()];
+			if (results[i] != c.reference) {
+				hookBad++;
+				printf("FAIL hooks round %d %s:\n  alone:    %s\n  threaded: %s\n", round, c.id.c_str(), c.reference.c_str(), results[i].c_str());
+			}
+		}
+		for (CLDocument* d : live) cl_document_close(d);
+	}
+	printf("Classroom hooks: %d submissions on %d threads, the main thread working %d times meanwhile; %d differed from the same run alone\n",
+	       hookRan, workers, hookTicks, hookBad);
+	return bad || hookBad ? 1 : 0;
 }
