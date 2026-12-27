@@ -28,7 +28,7 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 			took = true;
 			break;
 		case WM_SETFOCUS:
-			if (L->hot < 0 && !L->rows.empty()) L->hot = 0;
+			if (L->hot < 0 && !L->visible().empty()) L->hot = 0;
 			L->describe(false);
 			L->refresh();
 			break;
@@ -108,7 +108,7 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
 			case VK_DOWN: if (ctrl) L->moveBy(L->hot, 1); else L->choose(L->hot + 1); took = true; break;
 			case VK_UP: if (ctrl) L->moveBy(L->hot, -1); else L->choose(L->hot - 1); took = true; break;
 			case VK_HOME: L->choose(0); took = true; break;
-			case VK_END: L->choose((int)L->rows.size() - 1); took = true; break;
+			case VK_END: L->choose((int)L->visible().size() - 1); took = true; break;
 			case VK_SPACE: if (L->hot >= 0) L->toggle(L->hot); took = true; break;
 			default: break;
 			}
@@ -154,8 +154,9 @@ int ActionsList::dropIndex() const {
 }
 
 void ActionsList::toggle(int row) {
-	if (row < 0 || row >= (int)rows.size()) return;
-	const std::string& id = rows[row].id;
+	const std::vector<std::string> ids = visible();
+	if (row < 0 || row >= (int)ids.size()) return;
+	const std::string id = ids[(size_t)row];
 	actions::setShown(id, !actions::shown(id));
 	after();
 	describe(true);
@@ -163,8 +164,9 @@ void ActionsList::toggle(int row) {
 }
 
 void ActionsList::moveBy(int row, int delta) {
-	if (searching() || row < 0 || row >= (int)rows.size()) return;
-	const int to = std::max(0, std::min((int)rows.size() - 1, row + delta));
+	const int n = (int)visible().size();
+	if (searching() || row < 0 || row >= n) return;
+	const int to = std::max(0, std::min(n - 1, row + delta));
 	if (to == row) return;
 	actions::moveListed(row, to);
 	after();
@@ -173,11 +175,13 @@ void ActionsList::moveBy(int row, int delta) {
 }
 
 void ActionsList::choose(int row) {
-	if (rows.empty()) return;
-	hot = std::max(0, std::min((int)rows.size() - 1, row));
-	const D2D1_RECT_F r = rows[hot].rect;
-	if (r.top < 4) scroll = std::max(0.0f, scroll - (4 - r.top));
-	else if (r.bottom > viewH - 4) scroll += r.bottom - viewH + 4;
+	const int n = (int)visible().size();
+	if (n == 0) return;
+	hot = std::max(0, std::min(n - 1, row));
+	// Scrolled into view (once it has been drawn, and so has a height).
+	const float top = 4 + hot * kRowH - scroll, bottom = top + kRowH;
+	if (top < 4) scroll = std::max(0.0f, scroll - (4 - top));
+	else if (viewH > 0 && bottom > viewH - 4) scroll += bottom - viewH + 4;
 	describe(true);
 	refresh();
 }
