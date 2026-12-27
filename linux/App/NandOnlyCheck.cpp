@@ -13,6 +13,7 @@
 #include "Palette.h"
 #include "Canvas.h"
 #include "Settings.h"
+#include "Welcome.h"
 #include "Window.h"
 
 #include <algorithm>
@@ -312,6 +313,30 @@ gboolean tick(gpointer) {
 		      std::string("Enter on Show All Parts: every part, the keyboard in the panel's search (") + (now ? G_OBJECT_TYPE_NAME(now) : "nowhere") + ")");
 		if (prefs().paletteParts != CL_PALETTE_PARTS_ALL) w->runAction("win.palette-parts-all");
 		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && !p->noteShown() && unchanged(p), "All Parts: the panel as it was");
+		reread(CL_PALETTE_PARTS_ALL);
+		// The Guided Tour adds an AND gate: all parts while it runs, said on
+		// its first card, and NOR only back when it ends (a choice made during it kept).
+		w->runAction("win.palette-parts-nor");
+		welcome::startTour(w);
+		const std::string first = welcome::tourStepText(0);
+		check(welcome::tourActive() && prefs().paletteParts == CL_PALETTE_PARTS_ALL && prefs().paletteTourParts == CL_PALETTE_PARTS_NOR &&
+		          !p->noteShown() && offered("AA_AND2"),
+		      "Guided Tour with NOR only on: all parts while it runs");
+		check(first.find("all parts for the tour; NOR Only comes back after") != std::string::npos, "and its first card says so: " + first);
+		welcome::endTourNow();
+		check(!welcome::tourActive() && prefs().paletteParts == CL_PALETTE_PARTS_NOR && prefs().paletteTourParts == 0 && p->noteShown(),
+		      "closed: NOR only back");
+		reread(CL_PALETTE_PARTS_NOR);
+		welcome::startTour(w);
+		w->runAction("win.palette-parts-nand");
+		welcome::endTourNow();
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND, "NAND only picked during it: kept");
+		w->runAction("win.palette-parts-all");
+		welcome::startTour(w);
+		check(prefs().paletteTourParts == 0 && welcome::tourStepText(0).find("for the tour") == std::string::npos,
+		      "with all parts on: nothing changed, nothing said");
+		welcome::endTourNow();
+		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL, "and all parts after it");
 		reread(CL_PALETTE_PARTS_ALL);
 		break;
 	}

@@ -88,6 +88,10 @@ struct Prefs {
 	// NAND only, 2 NOR only), for building the rest from one gate. Never in a
 	// circuit: one with other gates opens and runs as usual.
 	int paletteParts = 0;
+	// NAND only or NOR only, turned off while the Guided Tour runs (it adds
+	// an AND gate): put back when it ends, or at the next launch if the app
+	// quit during it. 0 when the tour hasn't turned anything off.
+	int paletteTourParts = 0;
 	int toolbarStyle = 3;         // 0 Classic, 2 Minimal, 3 Seamless (the Mac's styles; new installs get Seamless)
 	int toolbarHidden = 0;        // tool groups hidden, a bit each (ToolGroup, Toolbar.h)
 	bool showTitle = true;        // the circuit's name at the toolbar's left

@@ -25,6 +25,8 @@ void startTour(CircuitWindow* window);
 void startTourOn(CircuitWindow* window);
 bool tourActive();
 void endTourNow();
+// A step's words (--nand-only-check).
+std::string tourStepText(int step);
 // For --screenshot: the welcome on a page.
 bool pageForScreenshot(int page);
 GtkWidget* window();

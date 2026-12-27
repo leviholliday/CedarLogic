@@ -8,6 +8,7 @@
 #include "Brand.h"
 #include "Privacy.h"
 #include "Canvas.h"
+#include "Palette.h"
 #include "Settings.h"
 #include "Actions.h"
 #include "Shortcuts.h"
@@ -1133,7 +1134,10 @@ std::vector<Step>& steps() {
 		{ "Add a switch",
 		  [] { return std::string("Switches are your inputs. Press A, type toggle and press Enter; the switch follows your mouse, and a click drops it. ") +
 		                (prefs().panelRight ? "(Or drag a Toggle Switch out of Input/Output in the panel on the right.)"
-		                                    : "(Or drag a Toggle Switch out of Input/Output in the panel on the left.)"); },
+		                                    : "(Or drag a Toggle Switch out of Input/Output in the panel on the left.)") +
+		         (prefs().paletteTourParts == 0 ? std::string()
+		          : std::string(" The panel shows all parts for the tour; ") +
+		                (prefs().paletteTourParts == CL_PALETTE_PARTS_NOR ? "NOR" : "NAND") + " Only comes back after."); },
 		  keys({ "A" }), [](const CLTourStatus& st) { return st.switches >= 1; } },
 		{ "Add a second switch",
 		  [] { return std::string("An AND gate has two inputs, so it needs two switches. Put another one below the first: press A again, or select "
@@ -1206,7 +1210,23 @@ int cardHeight(Tour* t) {
 	return (int)std::ceil(h);
 }
 
-void endTour() {
+// NAND only or NOR only off while the tour runs (its third step adds an
+// AND gate), and back when it ends, unless another choice was made meanwhile.
+void showAllPartsForTour() {
+	if (prefs().paletteTourParts != 0 || prefs().paletteParts == CL_PALETTE_PARTS_ALL) return;
+	prefs().paletteTourParts = prefs().paletteParts;
+	sidepanel::setParts(CL_PALETTE_PARTS_ALL);   // saves both
+}
+
+void restorePartsAfterTour() {
+	const int before = prefs().paletteTourParts;
+	if (before == 0) return;
+	prefs().paletteTourParts = 0;
+	if (prefs().paletteParts == CL_PALETTE_PARTS_ALL) sidepanel::setParts(before);
+	else prefs().save();
+}
+
+void endTour(bool restoreParts = true) {
 	Tour* t = g_tour;
 	if (t == nullptr) return;
 	g_tour = nullptr;
@@ -1217,6 +1237,7 @@ void endTour() {
 		gtk_widget_destroy(t->area);
 	}
 	delete t;
+	if (restoreParts) restorePartsAfterTour();
 }
 
 void next() {
@@ -1336,7 +1357,8 @@ int tourHit(Tour* t, float x, float y) {
 
 void startTour(CircuitWindow* window) {
 	if (window == nullptr || window->overlay() == nullptr) return;
-	if (g_tour) endTour();
+	if (g_tour) endTour(false);   // started again: the parts it turned off stay off
+	showAllPartsForTour();
 	g_tour = new Tour();
 	Tour* t = g_tour;
 	t->window = window;
@@ -1405,6 +1427,7 @@ void startTourOn(CircuitWindow* from) {
 
 bool tourActive() { return g_tour != nullptr; }
 void endTourNow() { endTour(); }
+std::string tourStepText(int step) { return step >= 0 && step < (int)steps().size() ? steps()[(size_t)step].body() : std::string(); }
 
 }  // namespace welcome
 

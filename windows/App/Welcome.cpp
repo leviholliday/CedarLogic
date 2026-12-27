@@ -9,6 +9,7 @@
 #include "Commands.h"
 #include "Actions.h"
 #include "Dialogs.h"
+#include "Palette.h"
 #include "Privacy.h"
 #include "Shortcuts.h"
 #include "ShowMeAround.h"
@@ -1122,7 +1123,10 @@ std::vector<Step>& steps() {
 		{ "Add a switch",
 		  [] { return std::string("Switches are your inputs. Press A, type toggle and press Enter; the switch follows your mouse, and a click drops it. "
 		                          "(Or drag a Toggle Switch out of Input/Output in the panel on the ") +
-		              (prefs().paletteRight ? "right" : "left") + ".)"; },
+		              (prefs().paletteRight ? "right" : "left") + ".)" +
+		         (prefs().paletteTourParts == 0 ? std::string()
+		          : std::string(" The panel shows all parts for the tour; ") +
+		                (prefs().paletteTourParts == CL_PALETTE_PARTS_NOR ? "NOR" : "NAND") + " Only comes back after."); },
 		  keys({ "A" }), [](const CLTourStatus& st) { return st.switches >= 1; } },
 		{ "Add a second switch",
 		  [] { return std::string("An AND gate has two inputs, so it needs two switches. Put another one below the first: press A again, or select "
@@ -1184,12 +1188,29 @@ std::vector<Step>& steps() {
 	return s;
 }
 
-void endTour() {
+// NAND only or NOR only off while the tour runs (its third step adds an
+// AND gate), and back when it ends, unless another choice was made meanwhile.
+void showAllPartsForTour() {
+	if (prefs().paletteTourParts != 0 || prefs().paletteParts == CL_PALETTE_PARTS_ALL) return;
+	prefs().paletteTourParts = prefs().paletteParts;
+	sidepanel::setParts(CL_PALETTE_PARTS_ALL);   // saves both
+}
+
+void restorePartsAfterTour() {
+	const int before = prefs().paletteTourParts;
+	if (before == 0) return;
+	prefs().paletteTourParts = 0;
+	if (prefs().paletteParts == CL_PALETTE_PARTS_ALL) sidepanel::setParts(before);
+	else prefs().save();
+}
+
+void endTour(bool restoreParts = true) {
 	if (g_tour == nullptr) return;
 	Tour* t = g_tour;
 	g_tour = nullptr;
 	t->panel.destroy();
 	delete t;
+	if (restoreParts) restorePartsAfterTour();
 }
 
 const float kCardW = 360;
@@ -1349,7 +1370,8 @@ void startTourFrom(CircuitWindow* from) {
 
 void startTour(CircuitWindow* window) {
 	if (window == nullptr) return;
-	if (g_tour) endTour();
+	if (g_tour) endTour(false);   // started again: the parts it turned off stay off
+	showAllPartsForTour();
 	g_tour = new Tour();
 	Tour* t = g_tour;
 	t->window = window;
@@ -1387,6 +1409,8 @@ HWND tourWindow() { return g_tour ? g_tour->panel.hwnd : nullptr; }
 bool isOpen() { return g_welcome != nullptr; }
 
 void stopTour() { endTour(); }
+
+std::string tourStepText(int step) { return step >= 0 && step < (int)steps().size() ? steps()[(size_t)step].body() : std::string(); }
 
 void finishForTest(showme::WelcomeExit exit) { finish(exit == showme::WelcomeExit::GuidedTour ? CMD_TOUR : 0, exit); }
 

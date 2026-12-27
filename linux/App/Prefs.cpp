@@ -177,6 +177,11 @@ void Prefs::load() {
 		panelRight = readBool(k, "panelRight", panelRight);
 		paletteParts = readInt(k, "paletteParts", 0, 0, 1000);
 		if (paletteParts > CL_PALETTE_PARTS_NOR) paletteParts = CL_PALETTE_PARTS_ALL;   // one this version doesn't know
+		paletteTourParts = readInt(k, "paletteTourParts", 0, 0, CL_PALETTE_PARTS_NOR);
+		if (paletteTourParts != 0) {   // the app quit during the Guided Tour: NAND/NOR only back
+			if (paletteParts == CL_PALETTE_PARTS_ALL) paletteParts = paletteTourParts;
+			paletteTourParts = 0;
+		}
 		toolbarStyle = readInt(k, "toolbarStyle", toolbarStyle, 0, 3);
 		if (toolbarStyle == 1) toolbarStyle = 0;
 		toolbarHidden = readInt(k, "toolbarHidden", toolbarHidden, 0, 1 << 12);
@@ -314,6 +319,8 @@ void Prefs::save() const {
 	g_key_file_set_integer(k, kGroup, "paletteSort", paletteSort);
 	g_key_file_set_boolean(k, kGroup, "panelRight", panelRight);
 	g_key_file_set_integer(k, kGroup, "paletteParts", paletteParts);
+	if (paletteTourParts != 0) g_key_file_set_integer(k, kGroup, "paletteTourParts", paletteTourParts);
+	else g_key_file_remove_key(k, kGroup, "paletteTourParts", nullptr);
 	if (!paletteCategoryOrder.empty()) {
 		std::vector<const char*> titles;
 		for (const std::string& t : paletteCategoryOrder) titles.push_back(t.c_str());
