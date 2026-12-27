@@ -295,7 +295,22 @@ gboolean tick(gpointer) {
 		      "NOR only offers NOR, not NAND [" + list(all) + "]");
 		check(offered("BE_NOR2") && !offered("BA_NAND2"), "Add a Gate: NOR, not NAND");
 		reread(CL_PALETTE_PARTS_NOR);
-		w->runAction("win.palette-parts-all");
+		// The note from the keyboard and to a screen reader: Show All Parts, a button
+		// Tab reaches, the note its description; Enter on it, the keyboard going on to the search.
+		GtkWidget* note = p->noteWidget();
+		AtkObject* a = note ? gtk_widget_get_accessible(note) : nullptr;
+		const std::string name = a && atk_object_get_name(a) ? atk_object_get_name(a) : "";
+		const std::string desc = a && atk_object_get_description(a) ? atk_object_get_description(a) : "";
+		check(a && atk_object_get_role(a) == ATK_ROLE_PUSH_BUTTON && name == "Show All Parts" && desc.rfind("NOR only is on. Build other gates from NOR", 0) == 0,
+		      "to a screen reader the note is a Show All Parts button, saying what it means (" + name + ": " + desc + ")");
+		check(note && gtk_widget_get_can_focus(note), "the keyboard reaches Show All Parts (it takes focus)");
+		if (note) gtk_widget_grab_focus(note);
+		check(note && gtk_widget_has_focus(note), "Show All Parts has the keyboard");
+		key(GTK_WIDGET(w->window()), GDK_KEY_Return, 0);
+		GtkWidget* now = gtk_window_get_focus(w->window());
+		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && !p->noteShown() && now && GTK_IS_ENTRY(now),
+		      std::string("Enter on Show All Parts: every part, the keyboard in the panel's search (") + (now ? G_OBJECT_TYPE_NAME(now) : "nowhere") + ")");
+		if (prefs().paletteParts != CL_PALETTE_PARTS_ALL) w->runAction("win.palette-parts-all");
 		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && !p->noteShown() && unchanged(p), "All Parts: the panel as it was");
 		reread(CL_PALETTE_PARTS_ALL);
 		break;

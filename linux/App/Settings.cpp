@@ -564,6 +564,11 @@ std::string selectedCategory(SidePanelRows* s) {
 
 // The rows as the settings are now; `keep`: the category to leave selected.
 void showSidePanelRows(SidePanelRows* s, std::string keep) {
+	// Where the keyboard is, so it isn't lost when the rows are made again or a button greys.
+	GtkWidget* top = gtk_widget_get_toplevel(s->list);
+	GtkWidget* had = GTK_IS_WINDOW(top) ? gtk_window_get_focus(GTK_WINDOW(top)) : nullptr;
+	const bool inList = had && (had == s->list || gtk_widget_is_ancestor(had, s->list));
+	const bool onMove = had && (had == s->up || had == s->down);
 	s->filling = true;
 	if (gtk_combo_box_get_active(GTK_COMBO_BOX(s->sort)) != prefs().paletteSort) gtk_combo_box_set_active(GTK_COMBO_BOX(s->sort), prefs().paletteSort);
 	if (gtk_combo_box_get_active(GTK_COMBO_BOX(s->parts)) != prefs().paletteParts) gtk_combo_box_set_active(GTK_COMBO_BOX(s->parts), prefs().paletteParts);
@@ -596,6 +601,13 @@ void showSidePanelRows(SidePanelRows* s, std::string keep) {
 	gtk_widget_set_sensitive(s->down, all && selected >= 0 && selected < n - 1);
 	gtk_widget_set_sensitive(s->reset, !sidepanel::orderIsDefault());
 	s->filling = false;
+	GtkListBoxRow* row = selected >= 0 ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(s->list), selected) : nullptr;
+	if (inList && row) gtk_widget_grab_focus(GTK_WIDGET(row));
+	else if (onMove && !gtk_widget_is_sensitive(had)) {
+		GtkWidget* other = had == s->up ? s->down : s->up;
+		if (gtk_widget_is_sensitive(other)) gtk_widget_grab_focus(other);
+		else if (row) gtk_widget_grab_focus(GTK_WIDGET(row));
+	}
 }
 
 void addSidePanelRows(Rows& r) {
@@ -605,10 +617,12 @@ void addSidePanelRows(Rows& r) {
 		if (!s->filling && i >= 0) sidepanel::setSort(i);
 	});
 	r.add("Sort gates", s->sort, "Within each category. My Parts keep the order you saved them in.");
+	if (AtkObject* a = gtk_widget_get_accessible(s->sort)) atk_object_set_name(a, "Sort gates");
 	s->parts = combo({ "All parts", "NAND only", "NOR only" }, prefs().paletteParts, [s](int i) {
 		if (!s->filling && i >= 0) sidepanel::setParts(i);
 	});
 	gtk_widget_set_name(s->parts, "palette-parts");
+	if (AtkObject* a = gtk_widget_get_accessible(s->parts)) atk_object_set_name(a, "Parts");
 	r.add("Parts", s->parts,
 	      "NAND only or NOR only: the side panel offers just that gate, switches, lights and your own parts, so you build the rest yourself. "
 	      "Circuits aren't changed.");
@@ -616,6 +630,11 @@ void addSidePanelRows(Rows& r) {
 	s->list = gtk_list_box_new();
 	gtk_widget_set_name(s->list, "category-order");
 	gtk_list_box_set_selection_mode(GTK_LIST_BOX(s->list), GTK_SELECTION_BROWSE);
+	gtk_widget_set_tooltip_text(s->list, "Alt+Up and Alt+Down move the selected category.");
+	if (AtkObject* a = gtk_widget_get_accessible(s->list)) {
+		atk_object_set_name(a, "Categories");
+		atk_object_set_description(a, "The order of the category menu. Alt+Up and Alt+Down move the selected category.");
+	}
 	GtkWidget* frame = gtk_frame_new(nullptr);
 	gtk_container_add(GTK_CONTAINER(frame), s->list);
 	gtk_widget_set_halign(frame, GTK_ALIGN_START);
@@ -638,6 +657,18 @@ void addSidePanelRows(Rows& r) {
 		if (!s->filling && i >= 0) sidepanel::setRight(i == 1);
 	});
 	r.add("Panel side", s->side, "Which side of the canvas the side panel sits on.");
+	if (AtkObject* a = gtk_widget_get_accessible(s->side)) atk_object_set_name(a, "Panel side");
+	// The list from the keyboard: Alt+Up and Alt+Down move the selected category (as Move Up and Down).
+	g_signal_connect(s->list, "key-press-event", CL_CALLBACK(+[](GtkWidget*, GdkEventKey* e, gpointer p) -> gboolean {
+		SidePanelRows* s = static_cast<SidePanelRows*>(p);
+		if ((e->state & gtk_accelerator_get_default_mod_mask()) != GDK_MOD1_MASK) return FALSE;
+		const bool up = e->keyval == GDK_KEY_Up || e->keyval == GDK_KEY_KP_Up, down = e->keyval == GDK_KEY_Down || e->keyval == GDK_KEY_KP_Down;
+		if (!up && !down) return FALSE;
+		GtkWidget* b = up ? s->up : s->down;
+		if (gtk_widget_is_sensitive(b)) gtk_button_clicked(GTK_BUTTON(b));
+		else gtk_widget_error_bell(b);
+		return TRUE;
+	}), s);
 	g_signal_connect(s->list, "row-selected", CL_CALLBACK(+[](GtkListBox*, GtkListBoxRow* row, gpointer p) {
 		SidePanelRows* s = static_cast<SidePanelRows*>(p);
 		if (s->filling) return;
