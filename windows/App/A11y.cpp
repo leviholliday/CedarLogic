@@ -228,7 +228,7 @@ void click(HWND dialog, HWND b) { SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(Ge
 
 void colorRowChecks(CircuitWindow* w) {
 	const HWND d = openDialog();
-	const HWND row = d ? named(d, "Colour") : nullptr;
+	const HWND row = d ? named(d, "Colour: ") : nullptr;   // (not its label, "Colour")
 	const Read r = read(row);
 	check(row && r.role == ROLE_SYSTEM_LIST && startsWith(r.name, "Colour: ") && (GetWindowLongPtrW(row, GWL_STYLE) & WS_TABSTOP),
 	      "a gate's Colour row: a list Tab reaches, named with its colour (" + r.name + ")");
@@ -310,10 +310,10 @@ void CALLBACK tick(HWND, UINT, UINT_PTR id, DWORD) {
 	case 1:
 		check(edit && read(edit).name == "Search commands" && GetFocus() == edit && startsWith(lastAnnouncement(), "Type part of a command"),
 		      "Search Commands: its box is named, has the keyboard, and says what to type (" + lastAnnouncement() + ")");
-		if (edit) type(edit, "truth table", false);
+		if (edit) type(edit, "tab", false);
 		break;
 	case 2:
-		check(startsWith(lastAnnouncement(), "Truth Table, in ") && has(lastAnnouncement(), ", 1 of "),
+		check(has(lastAnnouncement(), ", in ") && has(lastAnnouncement(), ", 1 of ") && cmdsearch::resultCount() > 1,
 		      "  typing: the first result said, with its menus, keys and place (" + lastAnnouncement() + ")");
 		if (edit) PostMessageW(edit, WM_KEYDOWN, VK_DOWN, 1);
 		break;
