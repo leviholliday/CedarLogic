@@ -74,6 +74,56 @@ for bad in ["F = A +", "F = (A", "F = A )", "= A", "F = ", "F(A,B) = C", "F = Σ
     check((try? FormulaParser.parse(bad)) == nil, "should refuse \"\(bad)\"")
 }
 
+// MARK: Formulas nested too deeply: a message, not a crash (the core's limit)
+func refusedTooDeep(_ s: String) -> Bool {
+    do { _ = try FormulaParser.parse(s); return false } catch let e as FormulaError {
+        return e.message.contains("too many brackets or NOTs") && e.message.contains("Up to \(CL_FORMULA_MAX_NESTING)")
+    } catch { return false }
+}
+func parses(_ s: String) -> Bool { (try? FormulaParser.parse(s)) != nil }
+func rep(_ s: String, _ n: Int) -> String { String(repeating: s, count: n) }
+check(FormulaParser.maxNesting == 64, "the limit is the core's 64, got \(FormulaParser.maxNesting)")
+// Formulas a person writes read as before.
+check(truth("F = ((A + B)')'")?["F"] == values(2, ones: [1, 2, 3]), "((A + B)')' reads as before")
+check(truth("F = NOT NOT A''")?["F"] == values(1, ones: [1]), "NOT NOT A'' reads as before")
+check(truth("S = A xor B xor Cin")?["S"] == values(3, ones: [1, 2, 4, 7]), "A xor B xor Cin reads as before")
+// At the limit: still read.
+let deepest = FormulaParser.maxNesting - 1
+check(parses("F = " + rep("(", deepest) + "A" + rep(")", deepest)), "brackets just inside the limit are read")
+check(parses("F = A" + rep("'", deepest)), "primes just inside the limit are read")
+check(truth("F = A" + rep("'", deepest))?["F"] == values(1, ones: deepest % 2 == 1 ? [0] : [1]), "... and mean what they say")
+check(parses("F = " + rep("~", deepest) + "A"), "NOTs just inside the limit are read")
+check(parses("F = " + rep("(", FormulaParser.maxNesting) + "A" + rep(")", FormulaParser.maxNesting)), "brackets at the limit are read")
+check(refusedTooDeep("F = " + rep("(", FormulaParser.maxNesting + 1) + "A" + rep(")", FormulaParser.maxNesting + 1)), "one ( past the limit: refused")
+// Far past it: a message, not a crash. (Each of these overflowed the stack.)
+check(refusedTooDeep("F = " + rep("(", 200_000) + "A" + rep(")", 200_000)), "200,000 ( in a row: refused with a message")
+check(refusedTooDeep("F = " + rep("(", 200_000)), "200,000 ( and no closing ones: refused")
+check(refusedTooDeep("F = A" + rep("'", 200_000)), "200,000 ' after a name: refused")
+check(refusedTooDeep("F = " + rep("~", 200_000) + "A"), "200,000 NOTs in front: refused")
+check(refusedTooDeep("F = " + rep("NOT ", 50_000) + "A"), "50,000 NOT words: refused")
+// Depth from both: brackets inside the limit, each with primes inside it.
+check(refusedTooDeep("F = " + rep("(", 40) + "A" + rep(")''", 40)), "((A)'')'' ... 40 deep, 81 levels of tree: refused")
+check(parses("F = " + rep("(", 20) + "A" + rep(")''", 20)), "... 20 deep, 41 levels: read")
+// Many lines, each fine: not counted together.
+check(parses((0..<5).map { "F\($0) = " + rep("(", 50) + "A + B" + rep(")", 50) }.joined(separator: "\n")), "five lines each 50 deep: read")
+// Long but flat: no limit on length.
+check(parses("F = A" + rep(" + A", 20_000)), "a flat formula of 20,000 terms: read")
+// The deepest formula allowed reads (and is evaluated and freed) on a 512 KB stack.
+do {
+    var ok = false
+    let done = DispatchSemaphore(value: 0)
+    let thread = Thread {
+        let n = FormulaParser.maxNesting - 1
+        ok = parses("F = " + rep("(", n) + "A + B" + rep(")", n)) && parses("F = " + rep("~", n) + "A")
+            && parses("F = A" + rep("'", n))
+        done.signal()
+    }
+    thread.stackSize = 512 * 1024
+    thread.start()
+    done.wait()
+    check(ok, "the deepest formula allowed reads on a 512 KB stack")
+}
+
 // MARK: Check my circuit, on tables made by hand
 func tt_spec_only(_ p: ParsedFormulas) -> String { CircuitCheck.spec(p) }
 /// A parsed formula as a pasted truth table: "A B | F" then a row per minterm.

@@ -223,6 +223,12 @@ void cl_edit_disconnect_pin(CLDocument *doc, int page, double x, double y, doubl
 // Straighten (S): the selected wires, or the wires of the selected gates.
 void cl_edit_straighten(CLDocument *doc, int page);
 
+// Formulas (Build from Formula, Check my circuit): how deep brackets and NOTs
+// may sit inside each other, and how many levels a formula's tree may have.
+// Deeper formulas are refused with a message, not read. The core's reader
+// (Formula.cpp) and the Mac app's (BooleanAlgebra.swift) both use this.
+enum { CL_FORMULA_MAX_NESTING = 64 };
+
 // Build from Formula: gates (library name, place, and label text for a
 // Label) and the wires between their pins, by index into `gates`, made as
 // one undo step with the new wires routed together. Returns how many gates
