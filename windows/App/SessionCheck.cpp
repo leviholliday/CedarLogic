@@ -911,6 +911,16 @@ void Session::checkTitle(int a) {
 	if (star != w->isDirty()) {
 		titleWrong++;
 		if (firstTitleWrong < 0) firstTitleWrong = a;
+		if (titleWrong <= 3) {
+			const bool dirty = w->isDirty();
+			const int engine = cl_document_is_edited(doc());
+			pump(0.6);
+			const std::string later = windowText(w->window());
+			sayf("note  action %d (%s): the title \u201C%s\u201D, the window %s (the engine's flag %d, running %d, busy %d); "
+			     "0.6 s later \u201C%s\u201D, the window %s\n",
+			     a, gActionName.load(), t.c_str(), dirty ? "edited" : "not edited", engine, w->running(), w->busyEditing(), later.c_str(),
+			     w->isDirty() ? "edited" : "not edited");
+		}
 	}
 }
 

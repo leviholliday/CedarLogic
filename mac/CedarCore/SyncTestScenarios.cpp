@@ -1252,6 +1252,7 @@ void s22_retry_after_is_respected(Ctx& x) {
 		bool flush = false;
 		if (sch.due(a.now(), flush, false)) {
 			if (!firstAt) firstAt = a.now();
+			sch.cycleStarted(a.now());
 			a.sync(flush);
 			sch.cycleDone(a.now(), a.status(), a.core->retryAfterMs(), a.core->pollSeconds(), false);
 			break;
@@ -1296,6 +1297,19 @@ void s22_retry_after_is_respected(Ctx& x) {
 	s7.cycleDone(10000, "synced", 0, 600, false);
 	s7.deactivated(10000, false);
 	CHECK(!s7.due(10000 + 3 * kHour, f, false));   // idle in the background: no polling
+	// Sync Now pressed while a cycle runs (its pull may already be done) gets a cycle of its
+	// own; one pressed before the cycle started is answered by it.
+	Scheduler s8;
+	s8.started(0);
+	s8.cycleDone(10000, "synced", 0, 600, false);
+	s8.syncNow(20000);
+	s8.cycleStarted(20000);
+	s8.syncNow(20500);
+	s8.cycleDone(21000, "synced", 0, 600, false);
+	CHECK(s8.due(21000, f, false) && f);
+	s8.cycleStarted(21000);
+	s8.cycleDone(22000, "synced", 0, 600, false);
+	CHECK(!s8.due(22000, f, false));
 }
 
 void s23_open_window_with_unsaved_edits_is_not_overwritten(Ctx& x) {

@@ -567,7 +567,10 @@ public:
 	// runtime-only change (0 if none).
 	bool due(int64_t now, bool& flush, int64_t lazySince);
 	int64_t nextWake(int64_t now, int64_t lazySince) const;   // ms; INT64_MAX if nothing is planned
-	void cycleStarted(int64_t now) { cycleStart = now; }
+	void cycleStarted(int64_t now) {
+		cycleStart = now;
+		nowAskedAtStart = nowAsked;
+	}
 	void cycleDone(int64_t now, const std::string& status, int64_t retryAfterMs, int64_t pollSeconds, bool held);
 	int64_t retryAt() const { return std::max(backoffUntil, retryAfterUntil); }
 	int64_t lastAttemptAt() const { return lastAttempt; }
@@ -576,6 +579,7 @@ private:
 	int64_t startAt = 0, lastAttempt = 0, firstChange = 0, lastChange = 0, cycleStart = 0;
 	int64_t lastInput = 0, backoffUntil = 0, retryAfterUntil = 0, heldRetryAt = 0, pollMs = 600000;
 	int failures = 0;
+	uint64_t nowAsked = 0, nowAskedAtStart = 0;   // Sync Now (and the like) asked, all told; at the cycle's start
 	bool nowPending = false, flushPending = false, retryPending = false, active = true, halted = false;
 	uint32_t jitterSeed = 2463534242u;
 };

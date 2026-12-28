@@ -28,6 +28,7 @@ void Scheduler::started(int64_t now) {
 void Scheduler::syncNow(int64_t) {
 	nowPending = true;
 	flushPending = true;
+	nowAsked++;
 }
 
 void Scheduler::libraryChanged(int64_t now) {
@@ -39,7 +40,10 @@ void Scheduler::libraryChanged(int64_t now) {
 void Scheduler::activated(int64_t now) {
 	active = true;
 	lastInput = now;
-	if (now - lastAttempt > 60 * kSecond) nowPending = true;
+	if (now - lastAttempt > 60 * kSecond) {
+		nowPending = true;
+		nowAsked++;
+	}
 }
 
 void Scheduler::deactivated(int64_t, bool pending) {
@@ -47,6 +51,7 @@ void Scheduler::deactivated(int64_t, bool pending) {
 	if (pending || firstChange) {
 		nowPending = true;
 		flushPending = true;
+		nowAsked++;
 	}
 }
 
@@ -101,7 +106,9 @@ int64_t Scheduler::nextWake(int64_t now, int64_t lazySince) const {
 void Scheduler::cycleDone(int64_t now, const std::string& status, int64_t retryAfterMs, int64_t pollSeconds, bool held) {
 	lastAttempt = now;
 	startAt = 0;
-	nowPending = flushPending = false;
+	// A cycle answers what was asked before it started. Sync Now pressed while it ran (its
+	// pull may have come before the change it's meant to fetch) still gets a cycle of its own.
+	if (nowAsked == nowAskedAtStart) nowPending = flushPending = false;
 	pollMs = std::max<int64_t>(60, pollSeconds) * kSecond;
 	heldRetryAt = held ? now + 5 * kSecond : 0;
 	if (lastChange <= cycleStart) firstChange = lastChange = 0;
