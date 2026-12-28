@@ -390,6 +390,8 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	privacyAsked = r.b("privacyAsked", privacyAsked);
 	privacyChoice = r.s("privacyChoice", privacyChoice);
 	if (privacyChoice != "yes" && privacyChoice != "no" && privacyChoice != "custom") privacyChoice.clear();
+	statsAskDone = r.s("statsAskDone", statsAskDone);
+	statsAskLater = r.s("statsAskLater", statsAskLater);
 	recent.clear();
 	for (int i = 0; i < 10; i++) {
 		const std::string v = r.s(strf("recent%d", i).c_str(), "");
@@ -538,6 +540,8 @@ std::string Prefs::text() const {
 	o << "usageStats=" << b(usageStats) << "\n";
 	o << "privacyAsked=" << b(privacyAsked) << "\n";
 	o << "privacyChoice=" << privacyChoice << "\n";
+	o << "statsAskDone=" << statsAskDone << "\n";
+	o << "statsAskLater=" << statsAskLater << "\n";
 	for (size_t i = 0; i < recent.size() && i < 10; i++) o << "recent" << i << "=" << recent[i] << "\n";
 	return o.str();
 }
