@@ -12,16 +12,24 @@ An update for **Mac, Windows and Linux**: your own colours for wires, gates and 
 
 - **Pick your own wire colours, for light and dark mode, with a colour-blind-friendly set.** It's in Settings › Appearance, and the set uses Okabe and Ito's published colours.
 - **Give gates and labels colours of their own, saved in the circuit.** Right-click a part and choose Colour. Older versions still open the file, just without the colours.
-- **NAND only or NOR only: build every other gate yourself.** Choose it in View › Side Panel, then save what you build as parts.
+- **NAND only or NOR only: build every other gate yourself.** Choose it in View › Side Panel, then save what you build as parts. New NAND and NOR exercises are in File › New from Template.
 - **Windows and Linux: Search Commands finds any menu command as you type.** Help › Search Commands (Ctrl+Shift+P).
-- **Sort the side panel, reorder its categories or put it on the right.** It's in View › Side Panel.
+- **Sort the side panel, reorder its categories or put it on the right.** It's in View › Side Panel. On Linux you can now drag its edge to make it wider, as on Windows.
 - **Help › Release Notes opens what changed in your version.**
 - **Windows and Linux: the update question now says what the update does.** You'll see it from the next update on.
 
 ## Fixed
 
+- **Tidy Up's preview is no longer saved, or lost, without you knowing.** Saving or closing keeps it first as an undo step.
 - **Copied and exported pictures have lines you can see** at 2x and larger.
 - **A wire between two pins on the same spot no longer comes loose** when Straighten or a damaged file redraws it.
+- **Better with a keyboard and a screen reader**, including Settings, part colours and the side panel.
+- **Windows and Linux: going back to an older version no longer wipes newer settings.**
+- **Mac: if a Classroom or Sync action goes wrong, the window says so** instead of waiting for ever.
+
+## Changed
+
+- **If you don't share usage stats, CedarLogic asks once more after an update.** Nothing changes unless you say yes.
 
 Thank you to everyone who sends ideas: most of this release came from one person's feedback.
 
