@@ -1,6 +1,7 @@
 // The checks of crash reports and usage stats (see PrivacyCheck.h).
 
 #include "PrivacyCheck.h"
+#include "A11y.h"
 #include "App.h"
 #include "CrashReports.h"
 #include "Dialogs.h"
@@ -12,6 +13,8 @@
 #include "UsageStats.h"
 #include "Welcome.h"
 #include "Window.h"
+
+#include "CedarStatsAsk.h"
 
 #include <aclapi.h>
 #include <shellapi.h>
@@ -640,6 +643,21 @@ void notAsked() {
 	prefs().save();
 }
 
+// Someone who answered the first-run question at `done` (an older version),
+// usage stats off, a normal tester, CedarLogic just opened again.
+void updatedFrom(const char* done) {
+	prefs().privacyAsked = true;
+	prefs().privacyChoice = "no";
+	prefs().betaTester = false;
+	prefs().statsAskDone = done;
+	prefs().statsAskLater.clear();
+	if (usagestats::on()) usagestats::set(false);
+	prefs().save();
+	privacy::newLaunchForCheck();
+}
+
+int width(const RECT& r) { return r.right - r.left; }
+
 // "See exactly what's sent", opened by the click: seen, then Done.
 bool g_sentSeen = false;
 std::string g_sentRows;
@@ -682,10 +700,197 @@ void policyChecks(CircuitWindow* w) {
 	e.count("save");
 	e.noteSession();
 	check(!e.enabled() && e.counters().isZero(), "policy: even with the switch on, nothing is counted");
+	updatedFrom("0.0.1");
+	privacy::askWhenReady();
+	pump(1.2);
+	check(!privacy::statsAskDue() && !privacy::sheetOpen() && !privacy::watching(),
+	      "policy: the usage stats question after an update is never due (no sheet)");
 	setPreferencesPage(7);
 	SetTimer(nullptr, 0, 300, readSettings);
 	showPreferencesDialog(w->window());
 	check(g_policySwitches == 0, strf("policy: Settings > Privacy has both switches greyed out (%d enabled)", g_policySwitches));
+}
+
+// ---- The usage stats question after a normal update (CedarStatsAsk.h) ----------------------
+
+void statsAskChecks(CircuitWindow* w) {
+	const std::string version = CL_VERSION;
+	const std::string older = "0.0.1";
+	std::string why;
+	RECT tmp;
+	gOut("     (the usage stats question, at " + version + ")\n");
+	check(cl_stats_ask_normal_version(CL_VERSION), "stats ask: this build's version (" + version + ") is a normal one");
+	prefs().showMeAroundSeen = true;
+	showme::stopWatching();
+
+	// ---- When it's due, at launch.
+	updatedFrom(older.c_str());
+	check(privacy::statsAskDue(), "stats ask: due -- asked before, usage stats off, a normal tester, last asked at an older version");
+	usagestats::set(true);
+	check(!privacy::statsAskDue(), "stats ask: not due with usage stats on");
+	usagestats::set(false);
+	prefs().betaTester = true;
+	check(!privacy::statsAskDue(), "stats ask: not due for a Beta tester");
+	prefs().betaTester = false;
+	prefs().statsAskDone = version;
+	check(!privacy::statsAskDue(), "stats ask: not due once asked at this version");
+	prefs().statsAskDone = older;
+	check(privacy::statsAskDue(), "stats ask: due again with the older version");
+
+	// ---- Never asked: the first-run sheet, not this one; its answer counts.
+	notAsked();
+	prefs().hasSeenWelcome = true;
+	prefs().statsAskDone = older;
+	prefs().save();
+	privacy::newLaunchForCheck();
+	check(privacy::owed() && !privacy::statsAskDue(), "stats ask: never asked -- the first-run question is owed, this one isn't due");
+	privacy::askWhenReady();
+	const bool firstUp = waitFor([] { return privacy::sheetOpen(); }, 5);
+	check(firstUp && !privacy::statsAskOpen() && privacy::controlRect(privacy::CtlYes, tmp) && !privacy::controlRect(privacy::CtlNotNow, tmp),
+	      "stats ask: never asked -- the first-run sheet comes up, not this one");
+	if (privacy::askWindow()) bringToFront(privacy::askWindow());
+	pressKey(VK_ESCAPE);
+	pump(0.6);
+	check(!privacy::sheetOpen() && prefs().privacyAsked && prefs().statsAskDone == version && iniHas("statsAskDone=" + version),
+	      "stats ask: the first-run answer (record()) counts as asked at this version, saved in native.ini");
+	privacy::newLaunchForCheck();
+	privacy::askWhenReady();
+	pump(1.2);
+	check(!privacy::sheetOpen() && !privacy::statsAskDue(), "stats ask: so it doesn't follow the first-run question");
+
+	// ---- It waits for Show Me Around (pending or on), never holding it back.
+	updatedFrom(older.c_str());
+	prefs().showMeAroundSeen = false;
+	showme::quiet = true;   // it waits to start, without starting by itself
+	showme::startWhenReady();
+	privacy::askWhenReady();
+	pump(1.6);
+	check(showme::pending() && privacy::watching() && !privacy::sheetOpen() && !privacy::holdsShowMeAround(),
+	      "stats ask: never while Show Me Around waits to start, and it doesn't hold Show Me Around back");
+	showme::stopWatching();
+	showme::start(w, 0);
+	pump(1.0);
+	check(showme::active() && !privacy::sheetOpen(), "stats ask: never while Show Me Around is on");
+	showme::stop();
+	prefs().showMeAroundSeen = true;
+	const bool up = waitFor([] { return privacy::statsAskOpen() && privacy::askWindow() != nullptr; }, 5);
+	check(up && !showme::active() && privacy::askedThisLaunch(), "stats ask: once Show Me Around isn't on or waiting, the sheet comes up over the circuit window");
+	const HWND sheet = privacy::askWindow();
+	RECT r1 = {}, r2 = {};
+	if (sheet) GetWindowRect(sheet, &r1);
+	const int want = scaled(640, sheet ? dpiOf(sheet) : 96);
+	check(sheet && IsWindowVisible(sheet) && std::abs(width(r1) - want) <= 2 && !IsWindowEnabled(w->window()),
+	      strf("stats ask: a real window, %d px wide (640 points), the circuit window under it disabled", width(r1)));
+	RECT yesR = {}, notNowR = {}, noR = {};
+	const bool three = privacy::controlRect(privacy::CtlStatsYes, yesR) && privacy::controlRect(privacy::CtlNotNow, notNowR) &&
+	                   privacy::controlRect(privacy::CtlNoThanks, noR);
+	check(three && std::abs(width(yesR) - width(notNowR)) <= 1 && std::abs(width(notNowR) - width(noR)) <= 1 && yesR.top == noR.top &&
+	          yesR.right < notNowR.left && notNowR.right < noR.left,
+	      "stats ask: Yes, Not now and No thanks -- three equal buttons in one row");
+	check(privacy::controlRect(privacy::CtlSeeSent, tmp) && !privacy::controlRect(privacy::CtlYes, tmp) &&
+	          !privacy::controlRect(privacy::CtlChoose, tmp) && !privacy::controlRect(privacy::CtlUsageSwitch, tmp),
+	      "stats ask: See exactly what's sent, and no first-run buttons or switches");
+	pump(2.8);   // (the card's glow, all the way through)
+	if (sheet) GetWindowRect(sheet, &r2);
+	check(EqualRect(&r1, &r2) != FALSE, "stats ask: its size holds as it settles");
+	const a11y::Read said = a11y::read(sheet);
+	check(said.ok && said.name == CL_STATS_ASK_NOT_NOW && said.role == ROLE_SYSTEM_PUSHBUTTON && privacy::focusedControl() == privacy::CtlNotNow,
+	      "stats ask: Not now has the keyboard first, and a screen reader hears \"" + said.name + "\", a button");
+
+	// ---- No thanks.
+	if (sheet) bringToFront(sheet);
+	const bool noClicked = clickControl(privacy::CtlNoThanks, why);
+	pump(0.6);
+	check(noClicked, "stats ask: No thanks clicked with the real pointer " + why);
+	check(!privacy::sheetOpen() && prefs().statsAskDone == version && !usagestats::on() && IsWindowEnabled(w->window()),
+	      "stats ask: No thanks -- closed, asked at this version, usage stats still off, the circuit window takes input again");
+	check(iniHas("statsAskDone=" + version) && iniHas("usageStats=false"), "stats ask: ...saved in native.ini");
+	privacy::askWhenReady();
+	pump(1.2);
+	check(!privacy::sheetOpen() && !privacy::watching(), "stats ask: asked once a launch -- not again after an answer");
+
+	// ---- Not now, then Not now again at the next launch.
+	updatedFrom(older.c_str());
+	privacy::presentStatsAsk(w);
+	pump(0.6);
+	if (privacy::askWindow()) bringToFront(privacy::askWindow());
+	const bool later1 = clickControl(privacy::CtlNotNow, why);
+	pump(0.6);
+	check(later1 && !privacy::sheetOpen() && prefs().statsAskLater == version && prefs().statsAskDone == older && iniHas("statsAskLater=" + version),
+	      "stats ask: Not now -- kept as later at this version, done unchanged, saved " + why);
+	check(!privacy::statsAskDue(), "stats ask: ...and not again this launch");
+	privacy::newLaunchForCheck();
+	check(privacy::statsAskDue(), "stats ask: ...but due at the next launch");
+	privacy::presentStatsAsk(w);
+	pump(0.6);
+	if (privacy::askWindow()) bringToFront(privacy::askWindow());
+	const bool later2 = clickControl(privacy::CtlNotNow, why);
+	pump(0.6);
+	check(later2 && !privacy::sheetOpen() && prefs().statsAskDone == version, "stats ask: a second Not now at this version counts as No thanks " + why);
+	privacy::newLaunchForCheck();
+	check(!privacy::statsAskDue(), "stats ask: ...so not due at the launch after");
+
+	// ---- Yes: usage stats on, crash reports as they were.
+	updatedFrom(older.c_str());
+	const int crashBefore = prefs().crashReports;
+	privacy::presentStatsAsk(w);
+	pump(0.6);
+	if (privacy::askWindow()) bringToFront(privacy::askWindow());
+	const bool yesClicked = clickControl(privacy::CtlStatsYes, why);
+	pump(0.8);
+	check(yesClicked && !privacy::sheetOpen() && usagestats::on() && prefs().usageStats && prefs().crashReports == crashBefore &&
+	          prefs().statsAskDone == version,
+	      "stats ask: Yes -- usage stats on, crash reports unchanged, asked at this version " + why);
+	check(iniHas("usageStats=true") && iniHas("statsAskDone=" + version), "stats ask: ...saved in native.ini");
+	privacy::newLaunchForCheck();
+	check(!privacy::statsAskDue(), "stats ask: ...and not due again with usage stats on");
+
+	// ---- Escape is Not now.
+	updatedFrom(older.c_str());
+	privacy::presentStatsAsk(w);
+	pump(0.6);
+	if (privacy::askWindow()) bringToFront(privacy::askWindow());
+	pressKey(VK_ESCAPE);
+	pump(0.6);
+	check(!privacy::sheetOpen() && prefs().statsAskLater == version && prefs().statsAskDone == older && !usagestats::on(),
+	      "stats ask: Escape is Not now");
+
+	// ---- Alt+F4 (WM_CLOSE) is Not now too.
+	updatedFrom(older.c_str());
+	privacy::presentStatsAsk(w);
+	pump(0.6);
+	if (privacy::askWindow()) SendMessageW(privacy::askWindow(), WM_CLOSE, 0, 0);
+	pump(0.4);
+	check(!privacy::sheetOpen() && prefs().statsAskLater == version && prefs().statsAskDone == older, "stats ask: closing it (Alt+F4) is Not now");
+
+	// ---- The keyboard: Tab and the arrows move, Enter presses.
+	updatedFrom(older.c_str());
+	privacy::presentStatsAsk(w);
+	pump(0.6);
+	if (privacy::askWindow()) bringToFront(privacy::askWindow());
+	pressKey(VK_TAB);
+	pump(0.3);
+	const a11y::Read tabbed = a11y::read(privacy::askWindow());
+	check(privacy::focusedControl() == privacy::CtlNoThanks && tabbed.name == CL_STATS_ASK_NO_THANKS &&
+	          a11y::lastAnnouncement() == std::string(CL_STATS_ASK_NO_THANKS) + ", button, 3 of 4",
+	      "stats ask: Tab moves to No thanks, and a screen reader is told (\"" + a11y::lastAnnouncement() + "\")");
+	pressKey(VK_TAB);
+	pump(0.3);
+	check(privacy::focusedControl() == privacy::CtlSeeSent && a11y::read(privacy::askWindow()).role == ROLE_SYSTEM_LINK,
+	      "stats ask: Tab again reaches See exactly what's sent, a link");
+	pressKey(VK_TAB);
+	pump(0.3);
+	check(privacy::focusedControl() == privacy::CtlStatsYes, "stats ask: and Tab goes round to Yes");
+	pressKey(VK_RIGHT);
+	pressKey(VK_RIGHT);
+	pressKey(VK_LEFT);
+	pump(0.3);
+	check(privacy::focusedControl() == privacy::CtlNotNow, "stats ask: Right, Right, Left -- Not now");
+	pressKey(VK_RIGHT);
+	pump(0.2);
+	pressKey(VK_RETURN);
+	pump(0.6);
+	check(!privacy::sheetOpen() && prefs().statsAskDone == version && !usagestats::on(), "stats ask: Enter presses the button with the keyboard (No thanks)");
 }
 
 }  // namespace
@@ -848,6 +1053,8 @@ int consentCheck(const Out& out) {
 		pressKey(VK_ESCAPE);
 		pump(0.6);
 		check(!privacy::sheetOpen() && prefs().privacyAsked, "sheet: and Escape answers it");
+
+		statsAskChecks(w);
 	});
 	privacy::quiet = true;
 	privacy::assumeFront = false;

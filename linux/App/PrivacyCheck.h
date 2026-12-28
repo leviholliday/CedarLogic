@@ -14,6 +14,10 @@
 //                               thanks), the updaters' sheet after What's New and before
 //                               Show Me Around (Yes), Escape, Choose what to send, See
 //                               exactly what's sent, asked once, each answer in native.ini.
+//                               Then the re-ask after a normal update (CedarStatsAsk.h): when
+//                               it's due, after Show Me Around (never holding it back), its
+//                               three buttons in a row, Tab/Enter and the accessible name, No
+//                               thanks, Not now (twice), Escape, closing it, Yes, once a launch.
 //                               With CL_EXPECT_POLICY=1 (and CL_POLICY_FILE saying both are
 //                               off): nobody asked, nothing counted, Settings greyed out.
 //

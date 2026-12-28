@@ -4,6 +4,7 @@
 // the old one away as it fades out. (The launch screen is Splash.cpp.)
 
 #include "Welcome.h"
+#include "A11y.h"
 #include "Brand.h"
 #include "Chrome.h"
 #include "Commands.h"
@@ -18,6 +19,8 @@
 
 #include <commctrl.h>
 #include <dwmapi.h>
+
+#include "CedarStatsAsk.h"
 
 #include <algorithm>
 #include <cmath>
@@ -449,9 +452,13 @@ bool panelClick(int id) {
 // Continue with These) and "See exactly what's sent". Drawn with a null
 // target, it only measures (the sheet's height).
 
-enum { kAskYes = 700, kAskNo, kAskChoose, kAskSent, kAskCrash, kAskUsage, kAskContinue, kAskEnd };
+// (In privacy::Control's order. kAskStatsYes, kAskNotNow and kAskNoThanks
+// are the usage stats question's, below.)
+enum { kAskYes = 700, kAskNo, kAskChoose, kAskSent, kAskCrash, kAskUsage, kAskContinue, kAskStatsYes, kAskNotNow, kAskNoThanks, kAskEnd };
 
 struct Ask {
+	bool reask = false;    // the usage stats question after an update (paintStatsAsk)
+	int focus = -1;        // its control with the keyboard (a kAsk... id), -1 none
 	bool choosing = false;
 	bool crash = false, usage = false;
 	double shownAt = -1;   // the glow's clock (from the first frame)
@@ -466,6 +473,7 @@ struct Ask {
 		usage = privacy::usageOn();
 		shownAt = -1;
 		answered = privacy::Choice::None;
+		focus = reask ? (int)kAskNotNow : -1;
 		for (bool& d : drawn) d = false;
 	}
 };
@@ -495,23 +503,27 @@ void choiceButton(ID2D1RenderTarget* rt, const D2D1_RECT_F& r, const std::string
 	text(rt, shown, r.left, (r.top + r.bottom - 13.5f * 1.34f) / 2, 13.5f, kSemi, kPrimary, r.right - r.left, DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
-// The question from (x, y), `w` wide; returns its height.
-float paintAsk(ID2D1RenderTarget* rt, Panel& panel, Ask& a, float x, float y, float w, bool compact) {
+// The eyebrow, the title and the note in its quote card (the lamp lit
+// beside it), from (x, y), `w` wide; returns the height used, the gap after
+// the card included.
+float askHeader(ID2D1RenderTarget* rt, Ask& a, float x, float y, float w, bool compact, const char* eyebrowText, const char* title,
+                const char* note, const char* signature) {
 	if (rt && a.shownAt < 0) a.shownAt = nowSeconds();
 	const double t = a.shownAt < 0 ? 0 : nowSeconds() - a.shownAt;
 	const float gap = compact ? 14.0f : 18.0f;
 	float at = y;
-	std::string eyebrow = privacy::kEyebrow;
+	std::string eyebrow = eyebrowText;
 	for (char& c : eyebrow) c = (char)toupper((unsigned char)c);
 	at += text(rt, eyebrow, x, at, 11, kBold, kNeon, 0, DWRITE_TEXT_ALIGNMENT_LEADING, 1.6f) + 8;
-	at += text(rt, privacy::kTitle, x, at, 28, kBold, kPrimary, w) + gap;
+	at += text(rt, title, x, at, 28, kBold, kPrimary, w) + gap;
 
 	// The note, in a quote card, the lamp lit beside it.
 	const float noteSize = compact ? 13.5f : 14.5f;
 	const float textX = x + 18 + 34 + 16, textW = x + w - 18 - textX;
-	const std::string quote = std::string("“") + privacy::kNote + "”";
+	const std::string quote = std::string("“") + note + "”";
+	const std::string signed_ = std::string("— ") + signature;
 	const float nh = text(nullptr, quote, 0, 0, noteSize, kNormal, kPrimary, textW);
-	const float sh = text(nullptr, "— Levi", 0, 0, 12, kNormal, kSecondary);
+	const float sh = text(nullptr, signed_, 0, 0, 12, kNormal, kSecondary);
 	const float cardH = 18 + nh + 10 + sh + 18;
 	const D2D1_RECT_F card = D2D1::RectF(x, at, x + w, at + cardH);
 	if (rt) {
@@ -532,9 +544,16 @@ float paintAsk(ID2D1RenderTarget* rt, Panel& panel, Ask& a, float x, float y, fl
 			b->Release();
 		}
 		text(rt, quote, textX, at + 18, noteSize, kNormal, kPrimary, textW);
-		text(rt, std::string("— ") + privacy::kSignature, textX, at + 18 + nh + 10, 12, kNormal, kSecondary);
+		text(rt, signed_, textX, at + 18 + nh + 10, 12, kNormal, kSecondary);
 	}
 	at += cardH + gap;
+	return at - y;
+}
+
+// The question from (x, y), `w` wide; returns its height.
+float paintAsk(ID2D1RenderTarget* rt, Panel& panel, Ask& a, float x, float y, float w, bool compact) {
+	const float gap = compact ? 14.0f : 18.0f;
+	float at = y + askHeader(rt, a, x, y, w, compact, privacy::kEyebrow, privacy::kTitle, privacy::kNote, privacy::kSignature);
 
 	if (!a.choosing) {
 		const float bw = (w - 14) / 2;
@@ -609,6 +628,76 @@ bool askClick(Ask& a, int id, HWND owner, const std::function<void(privacy::Choi
 	case kAskCrash: if (privacy::crashOffered()) a.crash = !a.crash; return true;
 	case kAskUsage: if (privacy::usageOffered()) a.usage = !a.usage; return true;
 	case kAskContinue: done(privacy::Choice::Custom, a.crash, a.usage); return true;
+	default: return false;
+	}
+}
+
+// ---- The usage stats question, after a normal update ----------------------------------
+// The sheet's other content (Privacy.h, CedarStatsAsk.h): the same eyebrow,
+// title and quote card in its own words; three equal buttons in a row (Yes,
+// Not now, No thanks); "See exactly what's sent"; and the line saying what
+// each does. No switches: it's only about usage stats. The control with the
+// keyboard has a ring round it.
+
+// Its controls in the keyboard's order, and their names.
+const int kStatsOrder[] = { kAskStatsYes, kAskNotNow, kAskNoThanks, kAskSent };
+const char* statsControlName(int id) {
+	switch (id) {
+	case kAskStatsYes: return CL_STATS_ASK_YES;
+	case kAskNotNow: return CL_STATS_ASK_NOT_NOW;
+	case kAskNoThanks: return CL_STATS_ASK_NO_THANKS;
+	case kAskSent: return "See exactly what's sent";
+	default: return "";
+	}
+}
+
+void focusRing(ID2D1RenderTarget* rt, const D2D1_RECT_F& r, float radius) {
+	strokeRound(rt, D2D1::RectF(r.left - 3.5f, r.top - 3.5f, r.right + 3.5f, r.bottom + 3.5f), radius + 3.5f, D2D1::ColorF(0.55f, 1, 0.7f, 0.95f), 2);
+}
+
+float paintStatsAsk(ID2D1RenderTarget* rt, Panel& panel, Ask& a, float x, float y, float w) {
+	const float gap = 14.0f;
+	float at = y + askHeader(rt, a, x, y, w, true, CL_STATS_ASK_EYEBROW, CL_STATS_ASK_TITLE, CL_STATS_ASK_NOTE, CL_STATS_ASK_SIGNATURE);
+
+	// Yes, Not now, No thanks: the same size, weight and colour.
+	const float bw = (w - 2 * 14) / 3;
+	const int ids[] = { kAskStatsYes, kAskNotNow, kAskNoThanks };
+	for (int i = 0; i < 3; i++) {
+		const float left = x + i * (bw + 14);
+		const D2D1_RECT_F r = D2D1::RectF(left, at, left + bw, at + 40);
+		if (rt) {
+			choiceButton(rt, r, statsControlName(ids[i]), false, panel.hot == ids[i] || a.focus == ids[i]);
+			if (a.focus == ids[i]) focusRing(rt, r, 20);
+		}
+		askHit(panel, a, r, ids[i]);
+	}
+	at += 40 + gap;
+
+	// "See exactly what's sent", with its magnifier (MDL2).
+	const std::string sent = statsControlName(kAskSent);
+	const float sw = 20 + textWidth(sent, 12.5f, kSemi);
+	const D2D1_RECT_F sentR = D2D1::RectF(x, at - 3, x + sw + 4, at + 19);
+	if (rt) {
+		const D2D1_COLOR_F lit = D2D1::ColorF(0.55f, 1, 0.7f);
+		const bool hot = panel.hot == kAskSent || a.focus == kAskSent;
+		drawIcon(rt, (wchar_t)0xE721, D2D1::RectF(sentR.left, at - 1, sentR.left + 16, at + 17), 11, hot ? lit : kNeon);
+		text(rt, sent, sentR.left + 20, at, 12.5f, kSemi, hot ? lit : kNeon);
+		if (a.focus == kAskSent) focusRing(rt, sentR, 6);
+	}
+	askHit(panel, a, sentR, kAskSent);
+	at += 18 + 10;
+	at += text(rt, CL_STATS_ASK_FOOT, x, at, 11.5f, kNormal, kFaint, w);
+	return at - y;
+}
+
+// A click (or Enter or Space) on one of its controls: true when it was one.
+// An answer goes to `done` (CL_STATS_ASK_ANSWER_...).
+bool statsAskClick(int id, HWND owner, const std::function<void(int)>& done) {
+	switch (id) {
+	case kAskStatsYes: done(CL_STATS_ASK_ANSWER_YES); return true;
+	case kAskNotNow: done(CL_STATS_ASK_ANSWER_NOT_NOW); return true;
+	case kAskNoThanks: done(CL_STATS_ASK_ANSWER_NO_THANKS); return true;
+	case kAskSent: privacy::showWhatsSent(owner); return true;
 	default: return false;
 	}
 }
@@ -2066,6 +2155,8 @@ void closeNow() { close(0); }
 // The welcome's question as a sheet over the circuit window (Privacy.h), in
 // the brand's look: 640 points wide and as tall as the taller of its two
 // ways, measured before it goes up, so nothing in it resizes the window.
+// The usage stats question after an update is the same sheet with its own
+// content (paintStatsAsk), its height measured the same way.
 
 namespace privacy {
 
@@ -2083,10 +2174,12 @@ const float kSheetW = 640, kSheetPadX = 36, kSheetPadY = 30;
 // Someone who'd said yes to crash reports before is told so above it.
 bool crashAlreadyOn() { return crashAllowed() == 1 && crashOffered(); }
 
-float sheetHeight() {
+float sheetHeight(bool reask) {
 	Panel measure;
 	Ask a;
+	a.reask = reask;
 	a.reset();
+	if (reask) return std::ceil(kSheetPadY + paintStatsAsk(nullptr, measure, a, kSheetPadX, 0, kSheetW - 2 * kSheetPadX) + kSheetPadY);
 	float h = 0;
 	for (bool switches : { false, true }) {
 		a.choosing = switches;
@@ -2102,16 +2195,61 @@ void sheetAnswered(Choice c, bool crash, bool usage) {
 	showme::startWhenReady();
 }
 
-}  // namespace
+void statsAnswered(int answer) {
+	answerStatsAsk(answer);
+	closeSheet();
+}
 
-bool sheetOpen() { return g_sheet != nullptr; }
+// What a screen reader is told about the usage stats question: the control
+// with the keyboard as the window's name (a button, or the link), the
+// question and what the keys do as its description.
+void statsAskSay(Sheet* s, bool aloud) {
+	const HWND h = s->panel.hwnd;
+	if (h == nullptr) return;
+	const int f = s->ask.focus;
+	a11y::setRole(h, f == kAskSent ? ROLE_SYSTEM_LINK : ROLE_SYSTEM_PUSHBUTTON);
+	a11y::setName(h, statsControlName(f));
+	a11y::setState(h, STATE_SYSTEM_FOCUSABLE | STATE_SYSTEM_FOCUSED);
+	a11y::changed(h);
+	if (aloud) {
+		int at = 0;
+		for (int i = 0; i < 4; i++) if (kStatsOrder[i] == f) at = i;
+		a11y::announce(h, strf("%s, %s, %d of 4", statsControlName(f), f == kAskSent ? "link" : "button", at + 1));
+	}
+}
 
-void presentSheet(CircuitWindow* over) {
+// Tab, Shift+Tab and the arrows move round its controls; Enter or Space
+// presses the one with the keyboard; Escape is Not now.
+bool statsAskKey(UINT vk) {
+	Sheet* s = g_sheet;
+	if (s == nullptr) return false;
+	if (vk == VK_ESCAPE) { statsAnswered(CL_STATS_ASK_ANSWER_NOT_NOW); return true; }
+	if (vk == VK_RETURN || vk == VK_SPACE) {
+		statsAskClick(s->ask.focus, s->panel.hwnd, statsAnswered);
+		if (g_sheet) g_sheet->panel.redraw();
+		return true;
+	}
+	int step = 0;
+	if (vk == VK_TAB) step = (GetKeyState(VK_SHIFT) & 0x8000) ? -1 : 1;
+	else if (vk == VK_RIGHT || vk == VK_DOWN) step = 1;
+	else if (vk == VK_LEFT || vk == VK_UP) step = -1;
+	if (step == 0) return false;
+	int at = 0;
+	for (int i = 0; i < 4; i++) if (kStatsOrder[i] == s->ask.focus) at = i;
+	s->ask.focus = kStatsOrder[(at + step + 4) % 4];
+	statsAskSay(s, true);
+	s->panel.redraw();
+	return true;
+}
+
+void openSheet(CircuitWindow* over, bool reask) {
 	if (over == nullptr || g_sheet || !windowAlive(over)) return;
 	delete g_sheetGone;
 	g_sheetGone = nullptr;
+	markAskedThisLaunch();
 	g_sheet = new Sheet();
 	g_sheet->window = over;
+	g_sheet->ask.reask = reask;
 	g_sheet->ask.reset();
 	Panel& p = g_sheet->panel;
 	p.paint = [](ID2D1RenderTarget* rt, float w, float h) {
@@ -2119,30 +2257,43 @@ void presentSheet(CircuitWindow* over) {
 		if (s == nullptr) return;
 		ground(rt, w, h, 0.5f, 0.0f);
 		float y = kSheetPadY;
-		if (crashAlreadyOn()) {
+		if (!s->ask.reask && crashAlreadyOn()) {
 			glyph(rt, 0xE73E, kSheetPadX - 2, y - 1, 9, kSecondary);
 			text(rt, "Crash reports are on, as you chose before. This adds usage stats, if you'd like.", kSheetPadX + 18, y, 11.5f, kNormal,
 			     kSecondary, w - 2 * kSheetPadX - 18);
 			y += 24;
 		}
 		for (bool& d : s->ask.drawn) d = false;
-		paintAsk(rt, s->panel, s->ask, kSheetPadX, y, w - 2 * kSheetPadX, true);
+		if (s->ask.reask) paintStatsAsk(rt, s->panel, s->ask, kSheetPadX, y, w - 2 * kSheetPadX);
+		else paintAsk(rt, s->panel, s->ask, kSheetPadX, y, w - 2 * kSheetPadX, true);
 	};
 	p.click = [](int id) {
 		Sheet* s = g_sheet;
 		if (s == nullptr) return;
-		askClick(s->ask, id, s->panel.hwnd, sheetAnswered);
+		if (s->ask.reask) {
+			// The keyboard goes where the click was (as a button's would).
+			for (int k : kStatsOrder) if (k == id && s->ask.focus != id) { s->ask.focus = id; statsAskSay(s, false); }
+			statsAskClick(id, s->panel.hwnd, statsAnswered);
+		} else {
+			askClick(s->ask, id, s->panel.hwnd, sheetAnswered);
+		}
 		if (g_sheet) g_sheet->panel.redraw();
 	};
-	// Escape (and Alt+F4) is No thanks.
+	// Escape (and Alt+F4) is No thanks; on the usage stats question, Not now.
 	p.key = [](UINT vk) {
-		if (vk != VK_ESCAPE || g_sheet == nullptr) return false;
+		if (g_sheet == nullptr) return false;
+		if (g_sheet->ask.reask) return statsAskKey(vk);
+		if (vk != VK_ESCAPE) return false;
 		sheetAnswered(Choice::No, crashAllowed() == 1, false);
 		return true;
 	};
 	p.message = [](UINT msg, WPARAM, LPARAM, LRESULT& r) {
-		if (msg != WM_CLOSE || g_sheet == nullptr) return false;
-		sheetAnswered(Choice::No, crashAllowed() == 1, false);
+		if (g_sheet == nullptr) return false;
+		// Tab reaches the key handler as itself, never as a dialog's.
+		if (msg == WM_GETDLGCODE && g_sheet->ask.reask) { r = DLGC_WANTALLKEYS; return true; }
+		if (msg != WM_CLOSE) return false;
+		if (g_sheet->ask.reask) statsAnswered(CL_STATS_ASK_ANSWER_NOT_NOW);
+		else sheetAnswered(Choice::No, crashAllowed() == 1, false);
 		r = 0;
 		return true;
 	};
@@ -2152,13 +2303,28 @@ void presentSheet(CircuitWindow* over) {
 		g_sheetGone = g_sheet;
 		g_sheet = nullptr;
 	};
-	const RECT r = centeredOn(over->window(), (int)kSheetW, (int)sheetHeight());
+	const RECT r = centeredOn(over->window(), (int)kSheetW, (int)sheetHeight(reask));
 	p.create(over->window(), r.right - r.left, r.bottom - r.top, r.left, r.top);
+	if (reask) {
+		SetWindowTextW(p.hwnd, W(CL_STATS_ASK_TITLE).c_str());
+		a11y::setDescription(p.hwnd, std::string(CL_STATS_ASK_TITLE) + " " + CL_STATS_ASK_NOTE + " " + CL_STATS_ASK_FOOT +
+		                                 " Tab or the arrow keys move between Yes, Not now, No thanks and See exactly what's sent; Enter or "
+		                                 "Space chooses; Escape is Not now.");
+		statsAskSay(g_sheet, false);
+	}
 	EnableWindow(over->window(), FALSE);
 	ShowWindow(p.hwnd, SW_SHOWNORMAL);
 	SetForegroundWindow(p.hwnd);
 	SetFocus(p.hwnd);
 }
+
+}  // namespace
+
+bool sheetOpen() { return g_sheet != nullptr; }
+bool statsAskOpen() { return g_sheet != nullptr && g_sheet->ask.reask; }
+
+void presentSheet(CircuitWindow* over) { openSheet(over, false); }
+void presentStatsAsk(CircuitWindow* over) { openSheet(over, true); }
 
 void closeSheet() {
 	Sheet* s = g_sheet;
@@ -2208,6 +2374,13 @@ bool controlRect(Control c, RECT& screen) {
 	ClientToScreen(p->hwnd, &br);
 	screen = RECT{ tl.x, tl.y, br.x, br.y };
 	return true;
+}
+
+int focusedControl() {
+	Ask* a = nullptr;
+	Panel* p = nullptr;
+	if (!showing(a, p) || !a->reask || a->focus < kAskYes) return -1;
+	return a->focus - kAskYes;
 }
 
 bool choosing() {

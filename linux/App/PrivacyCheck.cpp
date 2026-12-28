@@ -13,10 +13,14 @@
 #include "Welcome.h"
 #include "Window.h"
 
+#include "CedarStatsAsk.h"
+
 #include <glib/gstdio.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 
@@ -156,6 +160,14 @@ void policyChecks(CircuitWindow* w) {
 	privacy::askWhenReady();
 	pump(1500);
 	check(!privacy::owed() && !privacy::sheetOpen() && !privacy::watching(), "policy: nobody is asked (no sheet)");
+	prefs().privacyAsked = true;
+	prefs().statsAskDone = "1.0";
+	prefs().updateChannel = 0;
+	privacy::forgetAskedThisLaunch();
+	privacy::askWhenReady();
+	pump(1000);
+	check(!privacy::statsAskDue() && !privacy::sheetOpen() && !privacy::watching(), "policy: nor asked again about usage stats after an update");
+	notAsked();
 	gchar* tmp = g_dir_make_tmp("cl-policy-XXXXXX", nullptr);
 	{
 		usage::Engine e(tmp ? tmp : "/tmp");
@@ -195,6 +207,187 @@ void policyChecks(CircuitWindow* w) {
 	check(switches == 2 && enabled == 0, format("policy: Settings > Privacy has both switches greyed out (%d of %d enabled)", enabled, switches));
 	if (GtkWidget* s = settings::window()) gtk_widget_destroy(s);
 	pump(200);
+}
+
+// ---- Asked once more about usage stats after a normal update (CedarStatsAsk.h).
+
+// Someone who answered the first-run question, as given: usage stats on or off, the update
+// channel (1 Beta tester), the version last asked at; nothing Not now'd; a new launch.
+void reaskState(bool statsOn, int channel, const std::string& done) {
+	privacy::stopWatching();
+	prefs().hasSeenWelcome = true;
+	prefs().privacyAsked = true;
+	prefs().privacyChoice = "no";
+	if (usagestats::on() != statsOn) usagestats::set(statsOn);
+	prefs().updateChannel = channel;
+	prefs().statsAskDone = done;
+	prefs().statsAskLater.clear();
+	prefs().save();
+	privacy::forgetAskedThisLaunch();
+}
+
+// The re-ask up by itself, a new launch's way (Show Me Around seen, nothing pending).
+bool reaskUp(CircuitWindow* w) {
+	showme::stopWatching();
+	privacy::presentSheet(w, true);
+	const bool up = waitFor([] { return privacy::reaskOpen() && privacy::askWindow() && gtk_widget_get_mapped(privacy::askWindow()); }, 3000);
+	pump(700);   // (drawn, so its controls are where they are)
+	return up;
+}
+
+void reaskChecks(CircuitWindow* w) {
+	std::string why;
+	const std::string version = CL_VERSION;
+	check(cl_stats_ask_normal_version(CL_VERSION), "re-ask: this build's version is a normal one (" + version + ")");
+
+	// ---- When it's due.
+	reaskState(false, 0, "1.0");
+	check(privacy::statsAskDue(), "re-ask due: asked before, usage stats off, not a Beta tester, last asked at an older version");
+	reaskState(true, 0, "1.0");
+	check(!privacy::statsAskDue(), "re-ask due: not with usage stats on");
+	reaskState(false, 1, "1.0");
+	check(!privacy::statsAskDue(), "re-ask due: never for a Beta tester");
+	reaskState(false, 0, version);
+	check(!privacy::statsAskDue(), "re-ask due: not when last asked at this version");
+	reaskState(false, 0, "");
+	check(privacy::statsAskDue(), "re-ask due: never asked at any version (an update from before 4.2) counts as older");
+
+	// Never asked: the first-run sheet, not this one; and its answer counts as asked.
+	reaskState(false, 0, "1.0");
+	notAsked();
+	prefs().showMeAroundSeen = true;
+	prefs().save();
+	check(privacy::owed() && !privacy::statsAskDue(), "re-ask due: not when the first-run question is owed");
+	privacy::askWhenReady();
+	const bool firstUp = waitFor([] { return privacy::sheetOpen(); }, 5000);
+	check(firstUp && !privacy::reaskOpen(), "re-ask: never asked -- the first-run sheet comes up, not the re-ask");
+	pressKey(privacy::askWindow(), GDK_KEY_Escape);
+	pump(600);
+	check(!privacy::sheetOpen() && prefs().privacyAsked && prefs().statsAskDone == version,
+	      "re-ask: the first-run sheet's answer (record) keeps this version as asked at (statsAskDone)");
+	check(!privacy::statsAskDue(), "re-ask: so it isn't due on that launch too");
+
+	// ---- In a real launch's order: after Show Me Around, never holding it back.
+	reaskState(false, 0, "1.0");
+	prefs().showMeAroundSeen = false;
+	prefs().save();
+	showme::setQuiet(false);
+	privacy::askWhenReady();
+	showme::startWhenReady();
+	pump(400);
+	check(privacy::watching() && !privacy::holdsShowMeAround(), "re-ask: watching, and not holding Show Me Around back");
+	const bool walkFirst = waitFor([] { return showme::active(); }, 5000);
+	check(walkFirst && !privacy::sheetOpen(), "re-ask: Show Me Around starts first (the sheet waits while it's to start)");
+	pump(1500);
+	check(showme::active() && !privacy::sheetOpen(), "re-ask: never over Show Me Around");
+	showme::end();
+	pump(300);
+	showme::setQuiet(true);
+	const bool up = waitFor([] { return privacy::reaskOpen() && privacy::askWindow() != nullptr; }, 5000);
+	check(up && !showme::active(), "re-ask: comes up over the circuit window once Show Me Around is done");
+	pump(700);
+	GtkWidget* sheet = privacy::askWindow();
+	int w1 = 0, h1 = 0, w2 = 0, h2 = 0;
+	if (sheet) gtk_window_get_size(GTK_WINDOW(sheet), &w1, &h1);
+	const GdkRectangle room = usableArea(sheet);
+	check(sheet && gtk_widget_get_mapped(sheet) && strcmp(gtk_widget_get_name(sheet), "stats-ask-sheet") == 0 &&
+	          w1 == std::min(640, room.width) && gtk_window_get_transient_for(GTK_WINDOW(sheet)) == w->window() &&
+	          gtk_window_get_modal(GTK_WINDOW(sheet)),
+	      format("re-ask: a real window, %dx%d (640 wide, or the screen's room), modal over the circuit window", w1, h1));
+	check(sheet && onScreen(sheet, why), "re-ask: it fits the screen (" + why + ")");
+	int tx, ty;
+	check(privacy::controlPoint(privacy::CtlYes, tx, ty) && privacy::controlPoint(privacy::CtlNotNow, tx, ty) &&
+	          privacy::controlPoint(privacy::CtlNo, tx, ty) && privacy::controlPoint(privacy::CtlSeeSent, tx, ty),
+	      "re-ask: Yes, Not now, No thanks and See exactly what's sent are drawn");
+	check(!privacy::controlPoint(privacy::CtlChoose, tx, ty) && !privacy::controlPoint(privacy::CtlCrashSwitch, tx, ty),
+	      "re-ask: no Choose what to send, no crash reports switch (usage stats only)");
+	int yx = 0, yy = 0, nx = 0, ny = 0, ox = 0, oy = 0;
+	privacy::controlPoint(privacy::CtlYes, yx, yy);
+	privacy::controlPoint(privacy::CtlNotNow, nx, ny);
+	privacy::controlPoint(privacy::CtlNo, ox, oy);
+	check(yy == ny && ny == oy && yx < nx && nx < ox && std::abs((nx - yx) - (ox - nx)) <= 2,
+	      format("re-ask: the three buttons in one row, evenly spaced (%d, %d, %d at y %d)", yx, nx, ox, yy));
+	check(privacy::sheetAccessibleName() == CL_STATS_ASK_TITLE, "re-ask: its accessible name is its title (\"" + privacy::sheetAccessibleName() + "\")");
+	pump(2800);   // (the card's glow, all the way through)
+	if (sheet && privacy::askWindow() == sheet) gtk_window_get_size(GTK_WINDOW(sheet), &w2, &h2);
+	check(w1 == w2 && h1 == h2, "re-ask: its size holds as it settles");
+
+	// The keyboard: Tab rings Yes, then Not now; Shift+Tab back; the accessible name follows.
+	pressKey(sheet, GDK_KEY_Tab);
+	const bool ringYes = privacy::reaskFocus() == privacy::CtlYes && privacy::sheetAccessibleName() == CL_STATS_ASK_YES;
+	pressKey(sheet, GDK_KEY_Tab);
+	const bool ringNotNow = privacy::reaskFocus() == privacy::CtlNotNow && privacy::sheetAccessibleName() == CL_STATS_ASK_NOT_NOW;
+	pressKey(sheet, GDK_KEY_Tab);
+	const bool ringNo = privacy::reaskFocus() == privacy::CtlNo && privacy::sheetAccessibleName() == CL_STATS_ASK_NO_THANKS;
+	pressKey(sheet, GDK_KEY_ISO_Left_Tab);
+	const bool ringBack = privacy::reaskFocus() == privacy::CtlNotNow;
+	check(ringYes && ringNotNow && ringNo && ringBack && privacy::reaskOpen(),
+	      "re-ask: Tab rings Yes, Not now, No thanks in turn, Shift+Tab goes back; the accessible name follows the ring");
+
+	// ---- No thanks (the real pointer).
+	const bool noClick = clickControl(privacy::CtlNo, why);
+	pump(700);
+	check(noClick, "re-ask: No thanks clicked with the real pointer " + why);
+	check(!privacy::sheetOpen() && !usagestats::on() && prefs().statsAskDone == version && prefs().statsAskLater.empty(),
+	      "re-ask: No thanks -- closed, usage stats still off, kept as asked at this version");
+	check(iniHas("statsAskDone=" + version) && iniHas("usageStats=false"), "re-ask: ...saved in native.ini");
+	privacy::forgetAskedThisLaunch();
+	check(!privacy::statsAskDue(), "re-ask: not due again until the next normal version");
+
+	// ---- Not now (the real pointer), then Not now again at the next launch (the keyboard).
+	reaskState(false, 0, "1.0");
+	check(reaskUp(w), "re-ask: up again (Not now)");
+	const bool laterClick = clickControl(privacy::CtlNotNow, why);
+	pump(700);
+	check(laterClick && !privacy::sheetOpen() && prefs().statsAskLater == version && prefs().statsAskDone == "1.0" && !usagestats::on(),
+	      "re-ask: Not now -- closed, kept as later at this version, done unchanged " + why);
+	check(iniHas("statsAskLater=" + version) && iniHas("statsAskDone=1.0"), "re-ask: ...saved in native.ini");
+	check(!privacy::statsAskDue(), "re-ask: once a launch (not again this launch)");
+	privacy::forgetAskedThisLaunch();
+	check(privacy::statsAskDue(), "re-ask: due again at the next launch after Not now");
+	check(reaskUp(w), "re-ask: up at the next launch");
+	pressKey(privacy::askWindow(), GDK_KEY_Tab);
+	pressKey(privacy::askWindow(), GDK_KEY_Tab);
+	const bool ringed = privacy::reaskFocus() == privacy::CtlNotNow;
+	pressKey(privacy::askWindow(), GDK_KEY_Return);
+	pump(600);
+	check(ringed && !privacy::sheetOpen() && prefs().statsAskDone == version,
+	      "re-ask: a second Not now (Tab to it, Enter) counts as No thanks -- asked at this version");
+
+	// ---- Escape is Not now.
+	reaskState(false, 0, "1.0");
+	check(reaskUp(w), "re-ask: up again (Escape)");
+	pressKey(privacy::askWindow(), GDK_KEY_Escape);
+	pump(600);
+	check(!privacy::sheetOpen() && prefs().statsAskLater == version && prefs().statsAskDone == "1.0" && !usagestats::on(),
+	      "re-ask: Escape is Not now");
+
+	// ---- Closing its window is Not now too.
+	reaskState(false, 0, "1.0");
+	check(reaskUp(w), "re-ask: up again (closing it)");
+	if (GtkWidget* aw = privacy::askWindow()) gtk_window_close(GTK_WINDOW(aw));
+	pump(600);
+	check(!privacy::sheetOpen() && prefs().statsAskLater == version && prefs().statsAskDone == "1.0", "re-ask: closing its window is Not now");
+
+	// ---- Yes (the real pointer): usage stats on, crash reports as they were.
+	reaskState(false, 0, "1.0");
+	const int crashBefore = prefs().crashReports;
+	check(reaskUp(w), "re-ask: up again (Yes)");
+	const bool yesClick = clickControl(privacy::CtlYes, why);
+	pump(800);
+	check(yesClick, "re-ask: Yes clicked with the real pointer " + why);
+	check(!privacy::sheetOpen() && usagestats::on() && prefs().usageStats && prefs().crashReports == crashBefore && prefs().statsAskDone == version,
+	      format("re-ask: Yes -- closed, usage stats on, crash reports untouched (%d), kept as asked at this version", crashBefore));
+	check(iniHas("usageStats=true") && iniHas("statsAskDone=" + version), "re-ask: ...saved in native.ini");
+
+	// ---- Once a launch: due again by its settings, but not this launch.
+	prefs().statsAskDone = "1.0";
+	usagestats::set(false);
+	prefs().save();
+	privacy::askWhenReady();
+	pump(1500);
+	check(!privacy::sheetOpen() && !privacy::watching(), "re-ask: at most once a launch");
+	privacy::stopWatching();
 }
 
 }  // namespace
@@ -247,6 +440,8 @@ int consentCheck(CircuitWindow* w) {
 		      "welcome: No thanks -- asked, \"no\", usage stats off, crash reports off");
 		check(iniHas("privacyAsked=true") && iniHas("privacyChoice=no") && iniHas("usageStats=false") && iniHas("crashReports=0"),
 		      "welcome: ...saved in native.ini");
+		check(prefs().statsAskDone == CL_VERSION && iniHas(std::string("statsAskDone=") + CL_VERSION),
+		      std::string("welcome: the answer counts as asked at this version for the re-ask (statsAskDone=") + CL_VERSION + ")");
 		check(welcome::window() != nullptr && privacy::askWindow() == nullptr, "welcome: and on to the last page by itself, no crash");
 		welcome::closeForCheck(2);
 		pump(400);
@@ -378,6 +573,8 @@ int consentCheck(CircuitWindow* w) {
 		check(switches == 2 && enabled == 2, format("Settings > Privacy: two switches, both take a click (%d of %d)", enabled, switches));
 		if (GtkWidget* s = settings::window()) gtk_widget_destroy(s);
 		pump(200);
+
+		reaskChecks(w);
 	});
 	privacy::quiet = true;
 	if (privacy::sheetOpen()) privacy::closeSheet();

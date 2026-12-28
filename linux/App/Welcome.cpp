@@ -16,6 +16,8 @@
 #include "Sync.h"
 #include "Window.h"
 
+#include "CedarStatsAsk.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -490,11 +492,14 @@ bool choiceClick(int id, int showId, int hoverId) {
 // eyebrow and title, a card with a lit LED (glowing once, as it arrives)
 // and the note signed "-- Levi", the two equal buttons, "Choose what to
 // send" (two switches and Continue with these instead of the buttons), "See
-// exactly what's sent" and the line about Settings > Privacy.
+// exactly what's sent" and the line about Settings > Privacy. The re-ask
+// after a normal update (CedarStatsAsk.h) is drawn alike, with its own words
+// and three buttons (paintReask).
 
 namespace {
 
-enum { kAskYes = 700, kAskNo, kAskChoose, kAskSent, kAskCrash, kAskUsage, kAskContinue, kAskEnd };
+// (In privacy::Control's order: kAskNotNow is the re-ask's.)
+enum { kAskYes = 700, kAskNo, kAskChoose, kAskSent, kAskCrash, kAskUsage, kAskContinue, kAskNotNow, kAskEnd };
 
 struct Ask {
 	bool choosing = false;
@@ -531,13 +536,47 @@ void askHit(Panel& panel, Ask& a, const RectF& r, int id) {
 
 // One of the two equal buttons: glass with a neon edge, the label in the
 // ground's text colour (a tick on the one chosen).
-void choiceButton(cairo_t* cr, const RectF& r, const std::string& label, bool chosen, bool hot) {
+void choiceButton(cairo_t* cr, const RectF& r, const std::string& label, bool chosen, bool hot, float size = 13.5f) {
 	const float rad = (r.bottom - r.top) / 2;
 	fillRound(cr, r, rad, colorF(1, 1, 1, hot ? 0.15f : 0.08f));
 	strokeRound(cr, rectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), rad, alpha(kNeon, hot ? 0.75f : 0.45f));
 	const std::string shown = chosen ? "✓  " + label : label;
-	const float th = text(nullptr, shown, 0, 0, 13.5f, SemiBold, kPrimary);
-	text(cr, shown, r.left, (r.top + r.bottom - th) / 2, 13.5f, SemiBold, kPrimary, r.right - r.left, TextAlign::Center);
+	const float th = text(nullptr, shown, 0, 0, size, SemiBold, kPrimary);
+	text(cr, shown, r.left, (r.top + r.bottom - th) / 2, size, SemiBold, kPrimary, r.right - r.left, TextAlign::Center);
+}
+
+// The keyboard's ring round a control (the re-ask's Tab).
+void focusRing(cairo_t* cr, const RectF& r, float radius) {
+	strokeRound(cr, rectF(r.left - 3.5f, r.top - 3.5f, r.right + 3.5f, r.bottom + 3.5f), radius + 3.5f, alpha(kNeon, 0.95f), 2);
+}
+
+// The note's card: a lit LED (glowing once, `t` seconds after it arrived) and
+// the note in quotes, signed "-- <name>". Returns its height; with no `cr`, only measures.
+float noteCard(cairo_t* cr, double t, float x, float y, float w, float noteSize, const std::string& note, const std::string& name) {
+	const float textX = x + 18 + 34 + 16, textW = x + w - 18 - textX;
+	const std::string quote = std::string("“") + note + "”";
+	const float nh = text(nullptr, quote, 0, 0, noteSize, Normal, kPrimary, textW);
+	const std::string signature = std::string("— ") + name;
+	const float sh = text(nullptr, signature, 0, 0, 12, Normal, kSecondary);
+	const float cardH = 18 + nh + 10 + sh + 18;
+	const RectF cardR = rectF(x, y, x + w, y + cardH);
+	if (cr) {
+		const float g = askGlow(t);
+		if (g > 0.01f) glow(cr, cardR, 14, alpha(kNeon, 0.3f * g), 14);
+		fillRound(cr, cardR, 14, alpha(kNeon, 0.05f + 0.05f * g));
+		strokeRound(cr, rectF(cardR.left + 0.5f, cardR.top + 0.5f, cardR.right - 0.5f, cardR.bottom - 0.5f), 14, alpha(kNeon, 0.22f + 0.48f * g));
+		fillRound(cr, rectF(x, y + 14, x + 3, y + cardH - 14), 1.5f, alpha(kNeon, 0.8f));
+		// The LED, lit (a warm amber, as the canvas's lights).
+		const Color lamp = colorF(1, 196 / 255.0f, 64 / 255.0f), rim = colorF(230 / 255.0f, 160 / 255.0f, 20 / 255.0f);
+		const PointF lc = pointF(x + 18 + 17, y + 20 + 17);
+		fillCircle(cr, lc, 17, alpha(lamp, 0.18f));
+		glow(cr, rectF(lc.x - 9, lc.y - 9, lc.x + 9, lc.y + 9), 9, alpha(lamp, 0.8f), 8);
+		fillCircle(cr, lc, 9, lamp);
+		strokeCircle(cr, lc, 8, rim, 2);
+		text(cr, quote, textX, y + 18, noteSize, Normal, kPrimary, textW);
+		text(cr, signature, textX, y + 18 + nh + 10, 12, Normal, kSecondary);
+	}
+	return cardH;
 }
 
 // A switch row: its title and line on the left, the switch at the right.
@@ -568,31 +607,7 @@ float paintAsk(cairo_t* cr, Panel& panel, Ask& a, float x, float y, float w, boo
 	at += text(cr, eyebrow, x, at, 11, Bold, kNeon, 0, TextAlign::Leading, 1.6f) + 8;
 	at += text(cr, privacy::kTitle, x, at, compact ? 26 : 28, Bold, kPrimary, w) + gap;
 
-	const float noteSize = compact ? 13.5f : 14.5f;
-	const float textX = x + 18 + 34 + 16, textW = x + w - 18 - textX;
-	const std::string quote = std::string("“") + privacy::kNote + "”";
-	const float nh = text(nullptr, quote, 0, 0, noteSize, Normal, kPrimary, textW);
-	const std::string signature = std::string("— ") + privacy::kSignature;
-	const float sh = text(nullptr, signature, 0, 0, 12, Normal, kSecondary);
-	const float cardH = 18 + nh + 10 + sh + 18;
-	const RectF cardR = rectF(x, at, x + w, at + cardH);
-	if (cr) {
-		const float g = askGlow(t);
-		if (g > 0.01f) glow(cr, cardR, 14, alpha(kNeon, 0.3f * g), 14);
-		fillRound(cr, cardR, 14, alpha(kNeon, 0.05f + 0.05f * g));
-		strokeRound(cr, rectF(cardR.left + 0.5f, cardR.top + 0.5f, cardR.right - 0.5f, cardR.bottom - 0.5f), 14, alpha(kNeon, 0.22f + 0.48f * g));
-		fillRound(cr, rectF(x, at + 14, x + 3, at + cardH - 14), 1.5f, alpha(kNeon, 0.8f));
-		// The LED, lit (a warm amber, as the canvas's lights).
-		const Color lamp = colorF(1, 196 / 255.0f, 64 / 255.0f), rim = colorF(230 / 255.0f, 160 / 255.0f, 20 / 255.0f);
-		const PointF lc = pointF(x + 18 + 17, at + 20 + 17);
-		fillCircle(cr, lc, 17, alpha(lamp, 0.18f));
-		glow(cr, rectF(lc.x - 9, lc.y - 9, lc.x + 9, lc.y + 9), 9, alpha(lamp, 0.8f), 8);
-		fillCircle(cr, lc, 9, lamp);
-		strokeCircle(cr, lc, 8, rim, 2);
-		text(cr, quote, textX, at + 18, noteSize, Normal, kPrimary, textW);
-		text(cr, signature, textX, at + 18 + nh + 10, 12, Normal, kSecondary);
-	}
-	at += cardH + gap;
+	at += noteCard(cr, t, x, at, w, compact ? 13.5f : 14.5f, privacy::kNote, privacy::kSignature) + gap;
 
 	if (!a.choosing) {
 		const float bw = (w - 14) / 2;
@@ -644,6 +659,52 @@ float paintAsk(cairo_t* cr, Panel& panel, Ask& a, float x, float y, float w, boo
 	askHit(panel, a, sentR, kAskSent);
 	at += 18 + 10;
 	at += text(cr, privacy::kLater, x, at, 11.5f, Normal, kFaint, w);
+	return at - y;
+}
+
+// The re-ask after a normal update (CedarStatsAsk.h, its words): the eyebrow
+// and title, the signed note, Yes / Not now / No thanks as three equal
+// buttons in a row, "See exactly what's sent" and the faint line. `focus`:
+// the control the keyboard's ring is on (-1 none). Returns its height; with
+// no `cr`, only measures.
+float paintReask(cairo_t* cr, Panel& panel, Ask& a, int focus, float x, float y, float w) {
+	if (cr && a.shownAt < 0) a.shownAt = nowSeconds();
+	const double t = a.shownAt < 0 ? 0 : nowSeconds() - a.shownAt;
+	const float gap = 14;
+	float at = y;
+	std::string eyebrow = CL_STATS_ASK_EYEBROW;
+	for (char& c : eyebrow) c = (char)toupper((unsigned char)c);
+	at += text(cr, eyebrow, x, at, 11, Bold, kNeon, 0, TextAlign::Leading, 1.6f) + 8;
+	at += text(cr, CL_STATS_ASK_TITLE, x, at, 26, Bold, kPrimary, w) + gap;
+	at += noteCard(cr, t, x, at, w, 13.5f, CL_STATS_ASK_NOTE, CL_STATS_ASK_SIGNATURE) + gap;
+
+	// Three equal buttons; the labels a little smaller if the longest wouldn't fit in one line.
+	const float bgap = 12, bw = (w - 2 * bgap) / 3;
+	const float size = textWidth(CL_STATS_ASK_YES, 13.5f, SemiBold) > bw - 20 ? 12.5f : 13.5f;
+	struct Btn { int id; const char* label; };
+	const Btn btns[] = { { kAskYes, CL_STATS_ASK_YES }, { kAskNotNow, CL_STATS_ASK_NOT_NOW }, { kAskNo, CL_STATS_ASK_NO_THANKS } };
+	for (int i = 0; i < 3; i++) {
+		const float left = x + i * (bw + bgap);
+		const RectF r = rectF(left, at, i == 2 ? x + w : left + bw, at + 40);
+		if (cr) {
+			choiceButton(cr, r, btns[i].label, false, panel.hot == btns[i].id, size);
+			if (focus == btns[i].id) focusRing(cr, r, 20);
+		}
+		askHit(panel, a, r, btns[i].id);
+	}
+	at += 40 + gap;
+
+	const std::string sent = "See exactly what's sent";
+	const RectF sentR = rectF(x, at - 3, x + 24 + textWidth(sent, 12.5f, SemiBold), at + 19);
+	if (cr) {
+		const Color lit = colorF(0.55f, 1, 0.7f);
+		glyph(cr, "edit-find-symbolic", sentR.left, at + 1, 13, panel.hot == kAskSent ? lit : kNeon);
+		text(cr, sent, sentR.left + 20, at, 12.5f, SemiBold, panel.hot == kAskSent ? lit : kNeon);
+		if (focus == kAskSent) focusRing(cr, sentR, 6);
+	}
+	askHit(panel, a, sentR, kAskSent);
+	at += 18 + 10;
+	at += text(cr, CL_STATS_ASK_FOOT, x, at, 11.5f, Normal, kFaint, w);
 	return at - y;
 }
 
@@ -1862,6 +1923,10 @@ GtkWidget* window() { return g_new ? g_new->panel.win : nullptr; }
 // the brand's look: 640 points wide and as tall as the taller of its two
 // ways, measured before it goes up, so nothing in it resizes the window (on
 // a screen with less room, the window takes what there is and it scrolls).
+// The re-ask after a normal update (Privacy.h, CedarStatsAsk.h) is the same
+// sheet with its own content (paintReask): measured the same way, Escape and
+// closing it are Not now, and Tab moves a ring between its controls (Enter
+// or Space presses the one ringed), its name given to a screen reader.
 
 namespace privacy {
 
@@ -1871,6 +1936,8 @@ struct Sheet {
 	Panel panel;
 	Ask ask;
 	CircuitWindow* window = nullptr;
+	bool reask = false;
+	int focus = -1;   // the re-ask's ringed control (kAsk*), -1 none
 };
 Sheet* g_sheet = nullptr;
 const float kSheetW = 640, kSheetPadX = 36, kSheetPadY = 30;
@@ -1878,10 +1945,11 @@ const float kSheetW = 640, kSheetPadX = 36, kSheetPadY = 30;
 // Someone who'd said yes to crash reports before is told so above it.
 bool crashAlreadyOn() { return crashAllowed() == 1 && crashOffered(); }
 
-float sheetHeight() {
+float sheetHeight(bool reask) {
 	Panel measure;
 	Ask a;
 	a.reset();
+	if (reask) return std::ceil(kSheetPadY + paintReask(nullptr, measure, a, -1, kSheetPadX, 0, kSheetW - 2 * kSheetPadX) + kSheetPadY);
 	float h = 0;
 	for (bool switches : { false, true }) {
 		a.choosing = switches;
@@ -1897,15 +1965,95 @@ void sheetAnswered(Choice c, bool crash, bool usage) {
 	showme::startWhenReady();
 }
 
+// ---- The re-ask's answers and keyboard.
+
+void reaskAnswered(int answer) {
+	answerStatsAsk(answer);
+	closeSheet();
+}
+
+// Its controls in Tab's order, and what each is called.
+const int kReaskOrder[] = { kAskYes, kAskNotNow, kAskNo, kAskSent };
+const char* reaskLabel(int id) {
+	switch (id) {
+	case kAskYes: return CL_STATS_ASK_YES;
+	case kAskNotNow: return CL_STATS_ASK_NOT_NOW;
+	case kAskNo: return CL_STATS_ASK_NO_THANKS;
+	case kAskSent: return "See exactly what's sent";
+	default: return "";
+	}
+}
+
+// The drawing's accessible name and role follow the ring: the control's name as
+// a button (a link for See exactly what's sent), or the sheet's title.
+void reaskAccessible(Sheet* s) {
+	if (s == nullptr || s->panel.area == nullptr) return;
+	AtkObject* acc = gtk_widget_get_accessible(s->panel.area);
+	if (acc == nullptr) return;
+	if (s->focus >= 0) {
+		atk_object_set_role(acc, s->focus == kAskSent ? ATK_ROLE_LINK : ATK_ROLE_PUSH_BUTTON);
+		atk_object_set_name(acc, reaskLabel(s->focus));
+	} else {
+		atk_object_set_role(acc, ATK_ROLE_PANEL);
+		atk_object_set_name(acc, CL_STATS_ASK_TITLE);
+	}
+	atk_object_set_description(acc, CL_STATS_ASK_NOTE);
+}
+
+void reaskMove(Sheet* s, int d) {
+	const int n = (int)(sizeof kReaskOrder / sizeof kReaskOrder[0]);
+	int at = -1;
+	for (int i = 0; i < n; i++) if (kReaskOrder[i] == s->focus) at = i;
+	at = at < 0 ? (d > 0 ? 0 : n - 1) : (at + d + n) % n;
+	s->focus = kReaskOrder[at];
+	reaskAccessible(s);
+	s->panel.redraw();
+}
+
+void reaskClick(Sheet* s, int id) {
+	switch (id) {
+	case kAskYes: reaskAnswered(CL_STATS_ASK_ANSWER_YES); break;
+	case kAskNotNow: reaskAnswered(CL_STATS_ASK_ANSWER_NOT_NOW); break;
+	case kAskNo: reaskAnswered(CL_STATS_ASK_ANSWER_NO_THANKS); break;
+	case kAskSent: showWhatsSent(GTK_WINDOW(s->panel.win)); break;
+	default: break;
+	}
+}
+
+bool reaskKey(Sheet* s, guint k, guint state) {
+	switch (k) {
+	case GDK_KEY_Escape: reaskAnswered(CL_STATS_ASK_ANSWER_NOT_NOW); return true;
+	case GDK_KEY_Tab:
+	case GDK_KEY_KP_Tab: reaskMove(s, (state & GDK_SHIFT_MASK) ? -1 : 1); return true;
+	case GDK_KEY_ISO_Left_Tab:
+	case GDK_KEY_Left:
+	case GDK_KEY_Up: reaskMove(s, -1); return true;
+	case GDK_KEY_Right:
+	case GDK_KEY_Down: reaskMove(s, 1); return true;
+	case GDK_KEY_Return:
+	case GDK_KEY_KP_Enter:
+	case GDK_KEY_ISO_Enter:
+	case GDK_KEY_space:
+	case GDK_KEY_KP_Space:
+		if (s->focus >= 0) reaskClick(s, s->focus);
+		return true;
+	default: return false;
+	}
+}
+
 }  // namespace
 
 bool sheetOpen() { return g_sheet != nullptr; }
+bool reaskOpen() { return g_sheet != nullptr && g_sheet->reask; }
 
-void presentSheet(CircuitWindow* over) {
+void presentSheet(CircuitWindow* over, bool reask) {
 	if (over == nullptr || g_sheet || !windowAlive(over)) return;
 	stopWatching();
+	// One privacy question a launch (CedarStatsAsk.h).
+	noteAskedThisLaunch();
 	g_sheet = new Sheet();
 	g_sheet->window = over;
+	g_sheet->reask = reask;
 	g_sheet->ask.reset();
 	Panel& p = g_sheet->panel;
 	p.paint = [](cairo_t* cr, float w, float h) {
@@ -1913,6 +2061,11 @@ void presentSheet(CircuitWindow* over) {
 		if (s == nullptr) return;
 		ground(cr, w, h, 0.5f, 0.0f);
 		float y = kSheetPadY;
+		if (s->reask) {
+			for (bool& d : s->ask.drawn) d = false;
+			paintReask(cr, s->panel, s->ask, s->focus, kSheetPadX, y, kSheetW - 2 * kSheetPadX);
+			return;
+		}
 		if (crashAlreadyOn()) {
 			text(cr, "Crash reports are on, as you chose before. This adds usage stats, if you'd like.", kSheetPadX, y, 11.5f, Normal, kSecondary,
 			     w - 2 * kSheetPadX);
@@ -1924,26 +2077,36 @@ void presentSheet(CircuitWindow* over) {
 	p.click = [](int id) {
 		Sheet* s = g_sheet;
 		if (s == nullptr) return;
+		if (s->reask) {
+			reaskClick(s, id);
+			return;
+		}
 		askClick(s->ask, id, GTK_WINDOW(s->panel.win), sheetAnswered);
 		if (g_sheet) g_sheet->panel.redraw();
 	};
-	// Escape (and closing it) is No thanks.
-	p.key = [](guint k, guint) {
-		if (k != GDK_KEY_Escape || g_sheet == nullptr) return false;
+	// Escape (and closing it) is No thanks; on the re-ask, Not now (and its Tab, Enter, Space).
+	p.key = [](guint k, guint state) {
+		Sheet* s = g_sheet;
+		if (s == nullptr) return false;
+		if (s->reask) return reaskKey(s, k, state);
+		if (k != GDK_KEY_Escape) return false;
 		sheetAnswered(Choice::No, crashAllowed() == 1, false);
 		return true;
 	};
 	p.animating = [] { return g_sheet && askAnimating(g_sheet->ask); };
-	p.create(over->window(), (int)kSheetW, (int)sheetHeight());
-	gtk_widget_set_name(p.win, "privacy-sheet");
-	gtk_window_set_title(GTK_WINDOW(p.win), "A small favour");
-	// Its circuit window going takes it with it (unanswered: asked again next time).
+	p.create(over->window(), (int)kSheetW, (int)sheetHeight(reask));
+	gtk_widget_set_name(p.win, reask ? "stats-ask-sheet" : "privacy-sheet");
+	gtk_window_set_title(GTK_WINDOW(p.win), reask ? CL_STATS_ASK_TITLE : "A small favour");
+	if (reask) reaskAccessible(g_sheet);
+	// Its circuit window going takes it with it (unanswered: asked again next time;
+	// the re-ask counts it as Not now).
 	gtk_window_set_destroy_with_parent(GTK_WINDOW(p.win), TRUE);
 	g_signal_connect(p.win, "destroy", CL_CALLBACK(+[](GtkWidget* w, gpointer) {
 		if (g_sheet && g_sheet->panel.win == w) {
 			Sheet* s = g_sheet;
 			g_sheet = nullptr;
 			s->panel.win = s->panel.area = s->panel.overlay = s->panel.scroll = nullptr;
+			if (s->reask) guarded("the usage stats question", [] { answerStatsAsk(CL_STATS_ASK_ANSWER_NOT_NOW); });
 			delete s;
 		}
 	}), nullptr);
@@ -2013,10 +2176,19 @@ bool switchState(bool crash) {
 void setChoosing(bool on) {
 	Ask* a = nullptr;
 	Panel* p = nullptr;
-	if (!showing(a, p)) return;
+	if (!showing(a, p) || reaskOpen()) return;
 	a->choosing = on;
 	for (bool& d : a->drawn) d = false;
 	p->redraw();
+}
+
+int reaskFocus() { return reaskOpen() && g_sheet->focus >= 0 ? g_sheet->focus - kAskYes : -1; }
+
+std::string sheetAccessibleName() {
+	if (g_sheet == nullptr || g_sheet->panel.area == nullptr) return "";
+	AtkObject* acc = gtk_widget_get_accessible(g_sheet->panel.area);
+	const char* n = acc ? atk_object_get_name(acc) : nullptr;
+	return n ? n : "";
 }
 
 }  // namespace privacy

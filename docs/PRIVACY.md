@@ -2,13 +2,21 @@
 
 CedarLogic can send two kinds of anonymous information to its developer:
 **crash reports** and **usage stats**. Both are **off** until you turn them on,
-and you are asked about them once:
+and you are asked about them once (and, about usage stats only, once more
+after each normal update while they're off):
 
 - On a new install, the welcome has a page called "A small favour" with two
   buttons, **Yes, send anonymous reports** and **No thanks**. "Choose what to
   send" lets you pick one and not the other.
 - After an update, the same question comes up once as a sheet over your
   circuit window, after What's New.
+- From 4.2, if usage stats are off, each normal update (never a beta, and
+  never for a Beta tester) asks once more, about usage stats only, after
+  What's New and Show Me Around: **Yes, share usage stats**, **Not now**
+  (asked once more the next time CedarLogic opens) or **No thanks** (not
+  again until the next normal update). Crash reports are left as they are.
+  It isn't asked when usage stats are on or turned off by an administrator,
+  or on a launch that already asked the first question.
 - You can change your answer any time in **Settings > Privacy**.
 
 The question reads:

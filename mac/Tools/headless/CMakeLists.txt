@@ -96,6 +96,10 @@ target_include_directories(message_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/m
 add_executable(notes_check ${ROOT}/mac/Tools/notes_check.cpp ${ROOT}/mac/CedarCore/ReleaseNotes.cpp ${ROOT}/mac/CedarCore/SyncJson.cpp)
 target_include_directories(notes_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
 
+# Asking once more about usage stats after a normal update (CedarStatsAsk.h): when, and what each answer keeps.
+add_executable(stats_ask_check ${ROOT}/mac/Tools/stats_ask_check.cpp ${ROOT}/mac/CedarCore/StatsAsk.cpp)
+target_include_directories(stats_ask_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
+
 if(CL_LIBFUZZER)
 	add_executable(fuzz_load_libfuzzer ${ROOT}/mac/Tools/fuzz_load.cpp)
 	target_compile_definitions(fuzz_load_libfuzzer PRIVATE CL_LIBFUZZER)
@@ -127,6 +131,7 @@ add_test(NAME palette_order_check COMMAND palette_order_check ${GATEDEFS})
 add_test(NAME examples_check COMMAND examples_check ${GATEDEFS} ${ROOT}/res/templates)
 add_test(NAME message_check COMMAND message_check ${ROOT}/docs/message.json)
 add_test(NAME notes_check COMMAND notes_check)
+add_test(NAME stats_ask_check COMMAND stats_ask_check)
 # Search Commands' matching (Windows and Linux), and that their two copies of it
 # are still the same.
 add_executable(command_match_check ${ROOT}/mac/Tools/command_match_check.cpp)

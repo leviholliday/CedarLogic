@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 GUARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "api-guard.py")
-HEADERS = ["CedarCore.h", "CedarMessage.h", "CedarSync.h", "CedarClassroom.h"]
+HEADERS = ["CedarCore.h", "CedarMessage.h", "CedarStatsAsk.h", "CedarSync.h", "CedarClassroom.h"]
 
 GOOD = "int cl_one(void) try { return 1; } CL_API_CATCH\n"
 BARE = "void cl_two(int a) { (void)a; }\n"

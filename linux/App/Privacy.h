@@ -11,7 +11,17 @@
 // Crash reports are sentry-native's in-process backend (CrashReports.h);
 // the answer is kept in native.ini (crashReports), as the usage stats' is.
 //
-// The welcome's page and the sheet are drawn in Welcome.cpp (the brand's
+// Asked once more (CedarStatsAsk.h, the shared core's rules and words):
+// after each normal (non-beta) update, someone who doesn't send usage stats
+// is asked again, once, with Yes, Not now and No thanks, as a sheet over the
+// circuit window that waits behind everything else -- the welcome, What's
+// New, the lesson, Show Me Around (running or still to start) and any other
+// sheet -- and never holds any of them back. Any answer to the first-run
+// question counts as asked at that version (prefs().statsAskDone), so a
+// first launch never asks twice; Not now asks at the next launch, a second
+// Not now at the same version is No thanks (prefs().statsAskLater).
+//
+// The welcome's page and the sheets are drawn in Welcome.cpp (the brand's
 // look and its panels); the rest is here.
 
 #ifndef CL_LINUX_PRIVACY_H
@@ -57,7 +67,8 @@ int crashAllowed();
 bool usageOn();
 
 // The answer, from the welcome, the sheet or Settings. "No thanks" leaves
-// crash reports on for someone who'd said yes to them before.
+// crash reports on for someone who'd said yes to them before. It also keeps
+// this version as asked at for the re-ask (prefs().statsAskDone).
 void record(Choice c, bool crash, bool usage);
 // Yes, No thanks, or the two switches as they're set.
 void answer(Choice c, bool crash = false, bool usage = false);
@@ -65,14 +76,31 @@ void answer(Choice c, bool crash = false, bool usage = false);
 // The sheet is owed: someone past the welcome who hasn't been asked.
 bool owed();
 
+// The re-ask is due now (cl_stats_ask_due): asked before, usage stats off and
+// not turned off by policy, not a Beta tester, a normal version other than
+// the one last asked at, and no privacy question shown this launch.
+bool statsAskDue();
+// Its answer (CL_STATS_ASK_ANSWER_*): Yes turns usage stats on (crash reports
+// as they are); then the version is kept as done or as later (cl_stats_ask_after).
+void answerStatsAsk(int answer);
+// A privacy question was shown this launch (either sheet): no other this launch.
+void noteAskedThisLaunch();
+bool askedThisLaunch();
+// For the checks: as if this were a new launch.
+void forgetAskedThisLaunch();
+
 // At launch (and as the welcome closes): watches for the moment a circuit
 // window is in front and taking input, with no launch screen, intro,
 // welcome, What's New, lesson or dialog over it (showme::readyWindow), and
-// asks there. Never in test and picture runs (`quiet`), unless a check says so.
+// asks there: the first-run question when it's owed, or else the re-ask when
+// it's due -- that one also waits for Show Me Around to be neither on nor
+// waiting to start. Once a launch. Never in test and picture runs (`quiet`),
+// unless a check says so.
 void askWhenReady();
 bool watching();
 void stopWatching();
-// Show Me Around waits for this: the question comes first.
+// Show Me Around waits for this: the first-run question comes first (the
+// re-ask never holds it back: it comes after).
 bool holdsShowMeAround();
 extern bool quiet;
 
@@ -80,13 +108,21 @@ extern bool quiet;
 // points wide (less on a small screen, where it scrolls) and as tall as the
 // taller of its two ways (Yes / No thanks, or the two switches). Escape is
 // No thanks. Answered, it closes and Show Me Around follows (the first time).
-void presentSheet(CircuitWindow* over);
+// With `reask`, the re-ask instead (same look and mechanics, its own words,
+// usage stats only): the eyebrow and title, the signed note, three equal
+// buttons in a row (Yes, Not now, No thanks), See exactly what's sent and
+// the faint line. Escape and closing it are Not now. Tab (and the arrows)
+// move a ring between its controls, Enter or Space presses the one ringed;
+// the drawing's accessible name follows the ringed control.
+void presentSheet(CircuitWindow* over, bool reask = false);
 bool sheetOpen();
+bool reaskOpen();   // the sheet up is the re-ask
 void closeSheet();
 // The welcome's "A small favour" page or the sheet, whichever is up: its
 // window, and a control's middle on the screen (for --privacy-check's real
 // clicks; it's scrolled into view first); false when it isn't showing.
-enum Control { CtlYes, CtlNo, CtlChoose, CtlSeeSent, CtlCrashSwitch, CtlUsageSwitch, CtlContinue };
+// (On the re-ask: CtlYes, CtlNotNow, CtlNo for No thanks, CtlSeeSent.)
+enum Control { CtlYes, CtlNo, CtlChoose, CtlSeeSent, CtlCrashSwitch, CtlUsageSwitch, CtlContinue, CtlNotNow };
 GtkWidget* askWindow();
 bool controlPoint(Control c, int& screenX, int& screenY);
 // The two switches showing ("Choose what to send"), and their state, as drawn.
@@ -94,6 +130,10 @@ bool choosing();
 bool switchState(bool crash);
 // For pictures: the switches showing (or not) on the question that's up.
 void setChoosing(bool on);
+// The re-ask's keyboard ring: the Control it's on (-1 none), and the
+// drawing's accessible name as a screen reader gets it.
+int reaskFocus();
+std::string sheetAccessibleName();
 
 // "See exactly what's sent": the next usage report exactly as it would go
 // now, pretty-printed, what crash reports would carry, and in plain words

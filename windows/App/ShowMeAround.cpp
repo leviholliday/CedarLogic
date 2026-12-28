@@ -890,6 +890,8 @@ void startWhenReady() {
 
 bool watching() { return g.wanted; }
 
+bool pending() { return g.wanted || g.settleTimer != 0 || (bool)g_thenPending; }
+
 void stopWatching() {
 	if (g.autoTimer) KillTimer(nullptr, g.autoTimer);
 	g.autoTimer = 0;

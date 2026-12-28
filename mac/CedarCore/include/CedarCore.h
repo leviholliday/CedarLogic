@@ -29,6 +29,7 @@ typedef cairo_t *CLContext;
 #include "CedarSync.h"
 #include "CedarClassroom.h"
 #include "CedarMessage.h"
+#include "CedarStatsAsk.h"
 
 #ifdef __cplusplus
 extern "C" {
