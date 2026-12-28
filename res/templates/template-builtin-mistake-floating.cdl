@@ -58,15 +58,15 @@
     (wire
       (ids "1")
       (seg "0" h
-        (pts 2.5 2 11 2)
+        (pts 3 2 11 2)
         (connect "3" "IN_0")
-        (cross 2.5 "2"))
+        (cross 3 "2"))
       (seg "1" h
-        (pts 2 4 2.5 4)
+        (pts 2 4 3 4)
         (connect "1" "OUT_0")
-        (cross 2.5 "2"))
+        (cross 3 "2"))
       (seg "2" v
-        (pts 2.5 2 2.5 4)
+        (pts 3 2 3 4)
         (cross 2 "0")
         (cross 4 "1")))
     (wire

@@ -155,27 +155,27 @@
     (wire
       (ids "1")
       (seg "0" h
-        (pts 18 -26 21 -26)
+        (pts 18 -26 20.5 -26)
         (connect "2" "CLK")
-        (cross 21 "2"))
+        (cross 20.5 "2"))
       (seg "1" h
-        (pts 21 -21 25 -21)
+        (pts 20.5 -21 25 -21)
         (connect "1" "clock")
-        (cross 21 "2"))
+        (cross 20.5 "2"))
       (seg "2" v
-        (pts 21 -26 21 -21)
+        (pts 20.5 -26 20.5 -21)
         (cross -26 "0")
         (cross -21 "1")))
     (wire
       (ids "2")
       (seg "0" h
-        (pts 35 -20.00000191 44 -20.00000191)
-        (connect "3" "OUT_0")
-        (connect "1" "shift_enable")))
+        (pts 35 -20 44 -20)
+        (connect "1" "shift_enable")
+        (connect "3" "OUT_0")))
     (wire
       (ids "3")
       (seg "0" h
-        (pts 39.5 -25.00000191 44 -25.00000191)
+        (pts 39.5 -25 44 -25)
         (connect "5" "OUT_0")
         (cross 39.5 "2"))
       (seg "1" h
@@ -183,8 +183,8 @@
         (connect "1" "load")
         (cross 39.5 "2"))
       (seg "2" v
-        (pts 39.5 -25.00000191 39.5 -21)
-        (cross -25.00000191 "0")
+        (pts 39.5 -25 39.5 -21)
+        (cross -25 "0")
         (cross -21 "1")))
     (wire
       (ids "4")
@@ -289,24 +289,24 @@
         (connect "1" "carry_out")
         (cross 22.5 "2"))
       (seg "1" h
-        (pts 20 -14.99999714 22.5 -14.99999714)
+        (pts 20 -15 22.5 -15)
         (connect "23" "IN_0")
         (cross 22.5 "2"))
       (seg "2" v
-        (pts 22.5 -18.5 22.5 -14.99999714)
+        (pts 22.5 -18.5 22.5 -15)
         (cross -18.5 "0")
-        (cross -14.99999714 "1")))
+        (cross -15 "1")))
     (wire
       (ids "13")
       (seg "0" h
-        (pts 35 -18.5 38.5 -18.5)
+        (pts 35 -18.5 38 -18.5)
         (connect "1" "carry_in")
-        (cross 38.5 "2"))
+        (cross 38 "2"))
       (seg "1" h
-        (pts 38.5 -16.00000191 39 -16.00000191)
+        (pts 38 -16 39 -16)
         (connect "24" "IN_0")
-        (cross 38.5 "2"))
+        (cross 38 "2"))
       (seg "2" v
-        (pts 38.5 -18.5 38.5 -16.00000191)
+        (pts 38 -18.5 38 -16)
         (cross -18.5 "0")
-        (cross -16.00000191 "1")))))
+        (cross -16 "1")))))
