@@ -286,6 +286,8 @@ CircuitWindow::~CircuitWindow() {
 	showme::windowClosed(this);
 	if (timer) g_source_remove(timer);
 	if (autosaveId) g_source_remove(autosaveId);
+	if (gripIdle) g_source_remove(gripIdle);
+	gripIdle = 0;
 	timer = 0;
 	delete scope;
 	scope = nullptr;
@@ -380,16 +382,39 @@ void CircuitWindow::build() {
 	gtk_box_pack_start(GTK_BOX(v), banner, FALSE, FALSE, 0);
 
 	GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-	// In an overlay, which the Actions rail slides out over (Rail.h).
+	// Over the row, the side panel's edge (dragged to widen it); all of that
+	// in an overlay, which the Actions rail slides out over (Rail.h).
+	GtkWidget* gripOver = gtk_overlay_new();
+	gtk_container_add(GTK_CONTAINER(gripOver), row);
+	panelGrip = gtk_drawing_area_new();
+	gtk_widget_set_name(panelGrip, "sidepanel-edge");
+	gtk_widget_set_halign(panelGrip, GTK_ALIGN_START);
+	gtk_widget_set_valign(panelGrip, GTK_ALIGN_FILL);
+	gtk_widget_set_size_request(panelGrip, kGripWidth, -1);
+	gtk_widget_set_no_show_all(panelGrip, TRUE);
+	gtk_widget_add_events(panelGrip, GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK | GDK_POINTER_MOTION_MASK | GDK_BUTTON1_MOTION_MASK);
+	g_signal_connect(panelGrip, "realize", CL_CALLBACK(+[](GtkWidget* g, gpointer) {
+		GdkDisplay* d = gtk_widget_get_display(g);
+		GdkCursor* c = gdk_cursor_new_from_name(d, "col-resize");
+		if (!c) c = gdk_cursor_new_from_name(d, "ew-resize");
+		if (c) {
+			gdk_window_set_cursor(gtk_widget_get_window(g), c);
+			g_object_unref(c);
+		}
+	}), nullptr);
+	g_signal_connect(panelGrip, "button-press-event", G_CALLBACK(gripPressCb), this);
+	g_signal_connect(panelGrip, "motion-notify-event", G_CALLBACK(gripMotionCb), this);
+	g_signal_connect(panelGrip, "button-release-event", G_CALLBACK(gripReleaseCb), this);
+	gtk_overlay_add_overlay(GTK_OVERLAY(gripOver), panelGrip);
 	railParts = new Rail(this);
-	gtk_box_pack_start(GTK_BOX(v), railParts->wrap(row), TRUE, TRUE, 0);
+	gtk_box_pack_start(GTK_BOX(v), railParts->wrap(gripOver), TRUE, TRUE, 0);
 	// The side panel (the Mac's CLSidePanel): as wide as its gates need, and
 	// sliding away in focus mode.
 	GtkWidget* leftBox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
 	gtk_widget_set_name(leftBox, "sidepanel");
 	palette = new GatePalette(this);
 	paletteBox = leftBox;
-	gtk_widget_set_size_request(leftBox, paletteWidth(), -1);
+	gtk_widget_set_size_request(leftBox, paletteWidth(), -1);   // applyPaletteWidth's, before there's a window to measure
 	gtk_box_pack_start(GTK_BOX(leftBox), palette->widget(), TRUE, TRUE, 0);
 	GtkWidget* mapLine = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 	gtk_widget_set_name(mapLine, "sash");
@@ -404,7 +429,13 @@ void CircuitWindow::build() {
 	gtk_widget_set_name(sash, "sash");
 	gtk_widget_set_size_request(sash, 1, -1);
 	gtk_box_pack_start(GTK_BOX(sideRow), sash, FALSE, FALSE, 0);
+	g_signal_connect(sash, "size-allocate", CL_CALLBACK(+[](GtkWidget*, GdkRectangle*, gpointer self) {
+		static_cast<CircuitWindow*>(self)->queuePlaceGrip();
+	}), this);
 	sideRevealer = gtk_revealer_new();
+	g_signal_connect(sideRevealer, "notify::child-revealed", CL_CALLBACK(+[](GObject*, GParamSpec*, gpointer self) {
+		static_cast<CircuitWindow*>(self)->queuePlaceGrip();
+	}), this);
 	gtk_revealer_set_transition_type(GTK_REVEALER(sideRevealer), GTK_REVEALER_TRANSITION_TYPE_SLIDE_RIGHT);
 	gtk_revealer_set_transition_duration(GTK_REVEALER(sideRevealer), 240);
 	gtk_container_add(GTK_CONTAINER(sideRevealer), sideRow);
@@ -474,7 +505,9 @@ void CircuitWindow::build() {
 }
 
 // The side panel is as wide as its gates need (Settings > Appearance >
-// Gate size), as the Mac's is.
+// Gate size), as the Mac's is, until its edge is dragged (as the Windows
+// app's is): then it keeps that width, and the gate size only changes the
+// tiles in it.
 // View > Side Panel > Panel on the Right: next to the canvas, between it and
 // the notes (the Actions rail stays at the window's edge), its line on its
 // left; it slides away to the right.
@@ -485,6 +518,7 @@ void CircuitWindow::placeSidePanel() {
 	gtk_box_reorder_child(GTK_BOX(contentRow), sideRevealer, right ? 1 : 0);
 	gtk_revealer_set_transition_type(GTK_REVEALER(sideRevealer),
 	                                 right ? GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT : GTK_REVEALER_TRANSITION_TYPE_SLIDE_RIGHT);
+	queuePlaceGrip();
 }
 
 void CircuitWindow::sidePanelChanged() {
@@ -510,7 +544,113 @@ void CircuitWindow::updateSidePanelActions() {
 	setChecked(win, "panel-right", prefs().panelRight);
 }
 
-int CircuitWindow::paletteWidth() const { return std::max(176, std::min(prefs().gateSize * 3 + 30, 340)); }
+int CircuitWindow::gateSizePanelWidth() { return std::max(176, std::min(prefs().gateSize * 3 + 30, 340)); }
+
+// The width dragged to (never more than the screen has room for beside a
+// canvas: a width from a bigger screen doesn't hold the window open past
+// this one's), or the gate size's.
+int CircuitWindow::paletteWidth() const {
+	if (prefs().sidePanelWidth <= 0) return gateSizePanelWidth();
+	int screen = 0;
+	GdkDisplay* d = gdk_display_get_default();
+	GdkMonitor* m = nullptr;
+	if (d && win && gtk_widget_get_window(win)) m = gdk_display_get_monitor_at_window(d, gtk_widget_get_window(win));
+	if (d && !m) m = gdk_display_get_primary_monitor(d);
+	if (d && !m && gdk_display_get_n_monitors(d) > 0) m = gdk_display_get_monitor(d, 0);
+	if (m) {
+		GdkRectangle r;
+		gdk_monitor_get_workarea(m, &r);
+		screen = r.width;
+	}
+	const int most = screen > 0 ? std::max(kPanelMin, std::min(kPanelMax, screen - kCanvasRoom)) : kPanelMax;
+	return std::max(kPanelMin, std::min(prefs().sidePanelWidth, most));
+}
+
+void CircuitWindow::applyPaletteWidth() {
+	if (paletteBox) gtk_widget_set_size_request(paletteBox, paletteWidth(), -1);
+}
+
+// ---- The side panel's edge ------------------------------------------------------
+// Its line next to the canvas drags (the Windows app's): a band a few points
+// either side of it, over the panel's edge and the canvas's, with the
+// resize pointer. The width is kept (prefs().sidePanelWidth) when it's let
+// go; a double-click gives the panel back to the gate size. Not there in
+// focus mode, or while the panel's hidden or sliding.
+
+void CircuitWindow::queuePlaceGrip() {
+	if (gripIdle || !panelGrip) return;
+	gripIdle = g_idle_add(+[](gpointer self) -> gboolean {
+		CircuitWindow* w = static_cast<CircuitWindow*>(self);
+		w->gripIdle = 0;
+		w->placeGrip();
+		return G_SOURCE_REMOVE;
+	}, this);
+}
+
+void CircuitWindow::placeGrip() {
+	if (!panelGrip || !sideSash || !sideRevealer || !contentRow) return;
+	const bool shown = !focusOn && prefs().showPalette && gtk_widget_get_mapped(sideSash) &&
+	                   gtk_revealer_get_child_revealed(GTK_REVEALER(sideRevealer)) && gtk_revealer_get_reveal_child(GTK_REVEALER(sideRevealer));
+	int x = 0, y = 0;
+	if (shown && !gtk_widget_translate_coordinates(sideSash, contentRow, 0, 0, &x, &y)) x = -1;
+	if (!shown || x < 0) {
+		if (gtk_widget_get_visible(panelGrip) && !gripDragging) gtk_widget_hide(panelGrip);
+		return;
+	}
+	const int at = std::max(0, x - (kGripWidth - 1) / 2);
+	if (gtk_widget_get_margin_start(panelGrip) != at) gtk_widget_set_margin_start(panelGrip, at);
+	if (!gtk_widget_get_visible(panelGrip)) gtk_widget_show(panelGrip);
+}
+
+gboolean CircuitWindow::gripPressCb(GtkWidget*, GdkEventButton* e, gpointer self) {
+	CircuitWindow* w = static_cast<CircuitWindow*>(self);
+	if (e->button != 1) return FALSE;
+	if (e->type == GDK_2BUTTON_PRESS) {
+		// Back to the gate size's width, in every window.
+		w->gripDragging = false;
+		prefs().sidePanelWidth = 0;
+		prefs().save();
+		for (CircuitWindow* c : circuitWindows()) c->applyPaletteWidth();
+		return TRUE;
+	}
+	if (e->type != GDK_BUTTON_PRESS) return TRUE;
+	w->gripDragging = true;
+	w->gripMoved = false;
+	w->gripStartX = e->x_root;
+	w->gripStartW = w->sidePanelShownWidth() > 0 ? w->sidePanelShownWidth() : w->paletteWidth();
+	// As wide as leaves the canvas area (both sides of a split, the
+	// oscilloscope's) kCanvasRoom, whatever else is open beside it.
+	const int areaW = w->scopePaned ? gtk_widget_get_allocated_width(w->scopePaned) : 0;
+	w->gripMaxW = std::max(kPanelMin, std::min(kPanelMax, w->gripStartW + areaW - kCanvasRoom));
+	return TRUE;
+}
+
+gboolean CircuitWindow::gripMotionCb(GtkWidget*, GdkEventMotion* e, gpointer self) {
+	CircuitWindow* w = static_cast<CircuitWindow*>(self);
+	if (!w->gripDragging) return FALSE;
+	const double dx = e->x_root - w->gripStartX;
+	if (!w->gripMoved && std::abs(dx) < 1) return TRUE;
+	w->gripMoved = true;
+	const int width = (int)std::lround(w->gripStartW + (prefs().panelRight ? -dx : dx));
+	const int now = std::max(kPanelMin, std::min(width, w->gripMaxW));
+	if (now != prefs().sidePanelWidth) {
+		prefs().sidePanelWidth = now;
+		w->applyPaletteWidth();
+	}
+	return TRUE;
+}
+
+gboolean CircuitWindow::gripReleaseCb(GtkWidget*, GdkEventButton* e, gpointer self) {
+	CircuitWindow* w = static_cast<CircuitWindow*>(self);
+	if (e->button != 1 || !w->gripDragging) return FALSE;
+	w->gripDragging = false;
+	if (w->gripMoved) {
+		prefs().save();
+		for (CircuitWindow* c : circuitWindows()) c->applyPaletteWidth();
+	}
+	w->queuePlaceGrip();
+	return TRUE;
+}
 
 void CircuitWindow::addActions() {
 	for (const Command& c : kCommands) {
@@ -1634,7 +1774,7 @@ void CircuitWindow::themeChanged() {
 
 void CircuitWindow::prefsChanged() {
 	if (!focusOn) revealChrome(sideRevealer, prefs().showPalette);
-	gtk_widget_set_size_request(paletteBox, paletteWidth(), -1);
+	applyPaletteWidth();
 	if (statusBar) statusBar->settingsChanged();
 	if (toolbar) toolbar->layoutNow();
 	refreshMenuKeys();   // Tidy Up's key follows Settings' way
@@ -2779,6 +2919,7 @@ void CircuitWindow::toggleFocusMode() {
 	for (TabStrip* t : strips) if (t) t->setTitleRow(focusOn);
 	// The rail folds to its tab (not away), and comes back as it was.
 	if (railParts) railParts->setFocus(focusOn);
+	queuePlaceGrip();
 	updateActions();
 	if (focusOn) note("Focus mode. Ctrl+. brings the toolbar and the side panel back.");
 	if (Canvas* c = currentCanvas()) gtk_widget_grab_focus(c->widget());

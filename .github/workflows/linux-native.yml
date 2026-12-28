@@ -247,7 +247,9 @@ jobs:
       # sort's tiles as the core orders them, a category moved up and down (saved and
       # read back, Shift+1 following it), Reset, the panel right of the canvas and back,
       # the right-click menu, and a tile dragged onto the canvas with the panel on the
-      # right. Settings of its own in a temporary folder.
+      # right; its edge dragged wider (saved and read back, kept through a gate size
+      # change), on the right, to its limits, in split view and through focus mode, and
+      # double-clicked back to the gate size's width. Settings of its own in a temporary folder.
       - name: Side panel check
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" timeout 90 linux/build/cedarlogic --side-panel-check res/samples/practice.cdl | tee side-panel-check.log
@@ -255,7 +257,10 @@ jobs:
           grep -q "side panel check: all passed" side-panel-check.log
           # Settings' category list from the keyboard and to a screen reader.
           for want in "to a screen reader: Settings' category list is Categories" "Alt+Up on a category in Settings moves it up" "Alt+Down moves it back" \
-                      "Move Up to the top: greyed, the keyboard moves on"; do
+                      "Move Up to the top: greyed, the keyboard moves on" \
+                      "its edge is over the line at its right" "its edge dragged 80 points right" "the settings file keeps the width" \
+                      "a bigger gate size keeps the dragged width" "on the right, dragged 40 points left" "never narrower than 160" \
+                      "in split view, dragged 60 points" "in focus mode, no edge to drag" "double-clicking its edge: the gate size's width again"; do
             grep -F "PASS " side-panel-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
           done
 
@@ -696,6 +701,51 @@ jobs:
             wait $app
             cat drag-right.log
           ' || echo "drag test (panel on the right) failed"
+          # The side panel's edge, with a real pointer: the app says where the edge is; pulled
+          # 90 points toward the canvas and let go; then the app opened again with the same
+          # settings must show the panel at that width. Fails the build if not.
+          for side in left right; do
+            RESIZE=$(fresh)
+            opt=--panel-$side; sign=1; [ $side = right ] && sign=-1
+            XDG_CONFIG_HOME=$RESIZE xvfb-run -a -s "-screen 0 1600x1000x24" bash -c '
+              "$APPIMAGE" '"$opt"' --hold 9 --screenshot renders/side-panel/resize-drag-'"$side"'.png res/samples/practice.cdl 2> resize-1.log &
+              app=$!
+              sleep 4
+              set -- $(sed -n "s/^side panel edge at \([0-9]*\) \([0-9]*\); \([0-9]*\) wide.*/\1 \2 \3/p" resize-1.log)
+              if [ -n "$3" ]; then
+                xdotool mousemove $1 $2 sleep 0.3 mousedown 1 sleep 0.2
+                for d in 10 30 50 70 90; do xdotool mousemove $(($1 + '"$sign"' * d)) $2; sleep 0.08; done
+                sleep 0.3
+                xdotool mouseup 1
+                sleep 0.3
+                xdotool mousemove 900 900
+              fi
+              wait $app
+            ' || true
+            cat resize-1.log
+            before=$(sed -n "s/^side panel edge at [0-9]* [0-9]*; \([0-9]*\) wide.*/\1/p" resize-1.log)
+            after=$(sed -n "s/^side panel \([0-9]*\) wide at the end (setting \([0-9]*\)).*/\1 \2/p" resize-1.log)
+            XDG_CONFIG_HOME=$RESIZE xvfb-run -a -s "-screen 0 1600x1000x24" \
+              timeout 60 "$APPIMAGE" $opt --hold 6 --screenshot renders/side-panel/resize-reopened-$side.png res/samples/practice.cdl 2> resize-2.log || true
+            cat resize-2.log
+            reopened=$(sed -n "s/^side panel \([0-9]*\) wide at the end (setting \([0-9]*\)).*/\1 \2/p" resize-2.log)
+            echo "side panel ($side): $before wide, dragged to [$after], reopened [$reopened]"
+            want=$((before + 90))
+            [ -n "$before" ] && [ "$after" = "$want $want" ] && [ "$reopened" = "$want $want" ] ||
+              { echo "::error::side panel edge ($side): $before wide, dragged 90 to [$after], reopened [$reopened], wanted $want"; exit 1; }
+          done
+          # A dragged panel, light and dark, left and right, at a few widths; and on the
+          # Raspberry Pi's 800x480 screen, the window filling it.
+          for look in light dark; do
+            for opts in "wide:--side-panel-width 420" "narrow:--side-panel-width 160" "wide-right:--panel-right --side-panel-width 420" \
+                        "wide-right-split:--panel-right --side-panel-width 360 --show split"; do
+              name=${opts%%:*}
+              XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 1600x1000x24" \
+                timeout 60 "$APPIMAGE" --$look ${opts#*:} --screenshot "renders/side-panel/resize-$name-$look.png" res/samples/practice.cdl || echo "no resize $name $look"
+            done
+            XDG_CONFIG_HOME=$(fresh) xvfb-run -a -s "-screen 0 800x480x24" \
+              timeout 60 "$APPIMAGE" --$look --side-panel-width 800 --screenshot "renders/side-panel/resize-pi-800x480-$look.png" res/samples/practice.cdl || echo "no resize pi $look"
+          done
           for t in 0.5 1.2 2.0; do
             xvfb-run -a -s "-screen 0 1600x1000x24" timeout 30 "$APPIMAGE" --splash-frame $t "renders/splash-$t.png" || echo "no splash $t"
           done

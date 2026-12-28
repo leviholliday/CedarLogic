@@ -473,7 +473,10 @@ private:
 	std::string title() const { return gate() + " only is on"; }
 	std::string body() const { return "Build other gates from " + gate() + " gates. Save each as a part to use it again."; }
 	// Before it has a size: the panel's width (CircuitWindow::paletteWidth) less its margins.
-	float estimatedWidth() const { return (float)std::max(176, std::min(prefs().gateSize * 3 + 30, 340)) - 16; }
+	float estimatedWidth() const {
+		const int dragged = prefs().sidePanelWidth;
+		return (float)(dragged > 0 ? std::max(CircuitWindow::kPanelMin, dragged) : CircuitWindow::gateSizePanelWidth()) - 16;
+	}
 	// Where the link goes, under the words, for a width.
 	RectF linkRect(float w) const {
 		const float textW = std::max(20.0f, w - 2 * kPadX);

@@ -379,6 +379,16 @@ public:
 	GatePalette* gatePalette() const { return palette; }
 	// The side panel's box (with the minimap), for the check's comparing of places.
 	GtkWidget* sidePanelWidget() const { return sideRevealer; }
+	// The side panel's inner edge, dragged to make it wider or narrower
+	// (double-click: back to the gate size's width); for the check.
+	GtkWidget* sidePanelGrip() const { return panelGrip; }
+	// The panel's width now (its box's), and the width the gate size gives it.
+	int sidePanelShownWidth() const { return paletteBox ? gtk_widget_get_allocated_width(paletteBox) : 0; }
+	static int gateSizePanelWidth();
+	// The dragged width's limits (the Windows app's): 160 to 800 points, and
+	// at least kCanvasRoom left for the canvas area. The edge's band is
+	// kGripWidth wide, centred on the line.
+	static constexpr int kPanelMin = 160, kPanelMax = 800, kCanvasRoom = 300, kGripWidth = 7;
 	void showRam(long gate);
 	void showPreferences();
 	void showShortcuts();
@@ -436,6 +446,18 @@ private:
 	bool focusOn = false;
 	bool fullScreenOn = false;
 	int paletteWidth() const;
+	// The side panel's edge (Window.cpp, "The side panel's edge").
+	GtkWidget* panelGrip = nullptr;
+	guint gripIdle = 0;
+	bool gripDragging = false, gripMoved = false;
+	double gripStartX = 0;
+	int gripStartW = 0, gripMaxW = 0;
+	void applyPaletteWidth();
+	void placeGrip();
+	void queuePlaceGrip();
+	static gboolean gripPressCb(GtkWidget*, GdkEventButton*, gpointer);
+	static gboolean gripMotionCb(GtkWidget*, GdkEventMotion*, gpointer);
+	static gboolean gripReleaseCb(GtkWidget*, GdkEventButton*, gpointer);
 	// A tab one place along its side (the tab menu's Move Left and Right).
 	void moveTabBy(int page, int delta);
 	void layoutSplit();

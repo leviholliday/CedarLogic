@@ -209,7 +209,8 @@ void Prefs::load() {
 		windowWidth = readInt(k, "windowWidth", windowWidth, 400, 20000);
 		windowHeight = readInt(k, "windowHeight", windowHeight, 300, 20000);
 		windowMaximized = readBool(k, "windowMaximized", windowMaximized);
-		paletteWidth = readInt(k, "paletteWidth", paletteWidth, 120, 800);
+		sidePanelWidth = readInt(k, "sidePanelWidth", sidePanelWidth, 0, 800);
+		if (sidePanelWidth > 0 && sidePanelWidth < 160) sidePanelWidth = 160;
 		lastFolder = readString(k, "lastFolder", lastFolder);
 		lastCircuit = readString(k, "lastCircuit", lastCircuit);
 		studentName = readString(k, "studentName", studentName);
@@ -346,7 +347,7 @@ void Prefs::save() const {
 	g_key_file_set_integer(k, kGroup, "windowWidth", windowWidth);
 	g_key_file_set_integer(k, kGroup, "windowHeight", windowHeight);
 	g_key_file_set_boolean(k, kGroup, "windowMaximized", windowMaximized);
-	g_key_file_set_integer(k, kGroup, "paletteWidth", paletteWidth);
+	g_key_file_set_integer(k, kGroup, "sidePanelWidth", sidePanelWidth);
 	g_key_file_set_string(k, kGroup, "lastFolder", lastFolder.c_str());
 	g_key_file_set_string(k, kGroup, "lastCircuit", lastCircuit.c_str());
 	g_key_file_set_string(k, kGroup, "studentName", studentName.c_str());

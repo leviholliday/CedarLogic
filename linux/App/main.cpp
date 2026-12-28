@@ -115,6 +115,8 @@ bool gNandOnlyCheck = false;    // --nand-only-check (Palette.h)
 int gPanelRight = -1, gPaletteSort = -1;
 // --palette-parts N: View > Side Panel's Parts (0 all, 1 NAND only, 2 NOR only) for a picture run.
 int gPaletteParts = -1;
+// --side-panel-width N: the side panel dragged to N points wide (0: the gate size's) for a picture run.
+int gSidePanelWidth = -1;
 
 // A window's picture, as a PNG.
 bool writeWindow(GtkWidget* top, const std::string& file) {
@@ -213,6 +215,14 @@ gboolean firstTileCb(gpointer) {
 		int ox = 0, oy = 0;
 		gdk_window_get_origin(gtk_widget_get_window(t), &ox, &oy);
 		fprintf(stderr, "first tile at %d %d; %d gates\n", ox + (int)x, oy + (int)y, cl_document_gate_count(w->document(), w->currentPage()));
+	}
+	// And its edge (the line next to the canvas), to drag it wider (Window.h).
+	GtkWidget* g = w ? w->sidePanelGrip() : nullptr;
+	if (g && gtk_widget_get_mapped(g) && gtk_widget_get_window(g)) {
+		int ox = 0, oy = 0;
+		gdk_window_get_origin(gtk_widget_get_window(g), &ox, &oy);
+		fprintf(stderr, "side panel edge at %d %d; %d wide\n", ox + gtk_widget_get_allocated_width(g) / 2, oy + gtk_widget_get_allocated_height(g) / 2,
+		        w->sidePanelShownWidth());
 	}
 	return G_SOURCE_REMOVE;
 }
@@ -932,7 +942,10 @@ gboolean screenshotCb(gpointer app) {
 		if (cairo_surface_write_to_png(s, gScreenshot.c_str()) == CAIRO_STATUS_SUCCESS) gExitCode = 0;
 		cairo_surface_destroy(s);
 		fprintf(stderr, "%s %s (%dx%d)\n", gExitCode ? "couldn't write" : "wrote", gScreenshot.c_str(), width, height);
-		if (gHold > 5) fprintf(stderr, "%d gates at the end\n", cl_document_gate_count(w->document(), w->currentPage()));
+		if (gHold > 5) {
+			fprintf(stderr, "%d gates at the end\n", cl_document_gate_count(w->document(), w->currentPage()));
+			fprintf(stderr, "side panel %d wide at the end (setting %d)\n", w->sidePanelShownWidth(), prefs().sidePanelWidth);
+		}
 	}
 	for (CircuitWindow* c : std::vector<CircuitWindow*>(circuitWindows())) gtk_widget_destroy(GTK_WIDGET(c->window()));
 	g_application_quit(G_APPLICATION(app));
@@ -1408,6 +1421,7 @@ void startupCb(GApplication* gapp, gpointer) {
 	}
 	if (gTheme >= 0) prefs().dark = gTheme == 1;
 	if (gPanelRight >= 0) prefs().panelRight = gPanelRight == 1;
+	if (gSidePanelWidth >= 0) prefs().sidePanelWidth = gSidePanelWidth == 0 ? 0 : std::max(160, std::min(gSidePanelWidth, 800));
 	if (gPaletteSort >= 0) prefs().paletteSort = std::min(gPaletteSort, (int)CL_PALETTE_SORT_INPUTS);
 	if (gPaletteParts >= 0) prefs().paletteParts = gPaletteParts <= CL_PALETTE_PARTS_NOR ? gPaletteParts : (int)CL_PALETTE_PARTS_ALL;
 	applyTheme();
@@ -1931,6 +1945,7 @@ int main(int argc, char** argv) {
 		if (strcmp(argv[i], "--version") == 0) { printf("CedarLogic %s (native Linux)\n", CL_VERSION); return 0; }
 		if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) { gScreenshot = argv[++i]; continue; }
 		if (strcmp(argv[i], "--dark") == 0 || strcmp(argv[i], "--light") == 0) { gTheme = strcmp(argv[i], "--dark") == 0; continue; }
+		if (strcmp(argv[i], "--side-panel-width") == 0 && i + 1 < argc) { gSidePanelWidth = std::max(0, atoi(argv[++i])); continue; }
 		if (strcmp(argv[i], "--panel-right") == 0 || strcmp(argv[i], "--panel-left") == 0) { gPanelRight = strcmp(argv[i], "--panel-right") == 0; continue; }
 		if (strcmp(argv[i], "--palette-sort") == 0 && i + 1 < argc) { gPaletteSort = std::max(0, atoi(argv[++i])); continue; }
 		if (strcmp(argv[i], "--palette-parts") == 0 && i + 1 < argc) { gPaletteParts = std::max(0, atoi(argv[++i])); continue; }

@@ -97,7 +97,9 @@ struct Prefs {
 	bool hasSeenWelcome = false;
 	int windowWidth = 1180, windowHeight = 780;
 	bool windowMaximized = false;
-	int paletteWidth = 236;
+	// The side panel's width, dragged at its inner edge (points, 160...800); 0 follows
+	// the gate size (Settings > Appearance), as before it was ever dragged.
+	int sidePanelWidth = 0;
 	std::vector<std::string> recent;   // most recent first
 	std::string lastFolder;
 	std::string lastCircuit;                      // the Your Circuits circuit last in front
