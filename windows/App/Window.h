@@ -41,6 +41,9 @@ public:
 	const std::string& filePath() const { return path; }
 	// An untouched new circuit (a file opened next replaces it).
 	bool isPristine() const;
+	// Changes not saved yet: Tidy Up's preview on show counts (the circuit on
+	// screen isn't the one saved; Esc puts it back, and edited again only if
+	// it was before).
 	bool isDirty() const;
 
 	// Replace the circuit shown (open over an untouched new one).
@@ -148,9 +151,11 @@ public:
 	// A part's own colour (Circuit > Colour, the right-click menu's): the
 	// selected parts get Default, a ready-made colour, or Custom...; Apply to
 	// All gives every part of the one selected part's type on the page its
-	// colour. fillColorMenu builds the Colour menu for the selection now.
+	// colour. fillColorMenu builds the Colour menu for the selection now; its
+	// swatch bitmaps go in `swatches`, freed at the next fill (or with
+	// freeSwatches once the menu is destroyed).
 	void colorParts(int command);
-	void fillColorMenu(HMENU m);
+	void fillColorMenu(HMENU m, std::vector<HBITMAP>& swatches);
 	void noteLockedHeld();
 	int selectedLockedCount(bool locked) const;
 	// Edit's one item: Unlock Part(s) when every selected part is locked.
@@ -459,6 +464,8 @@ private:
 	uint64_t tidyKey = 0;             // the page Tidy Up's preview is on
 	std::map<uint64_t, bool> seenPages;
 	HMENU menus = nullptr, recentMenu = nullptr, windowMenu = nullptr, circuitMenu = nullptr, colorMenu = nullptr;
+	// The swatches on Circuit > Colour's items, and on the right-click menu's.
+	std::vector<HBITMAP> colorSwatches, menuSwatches;
 	std::vector<std::string> recentPaths;   // Open Recent's circuits, as the menu shows them
 
 	void build();

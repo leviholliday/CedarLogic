@@ -205,7 +205,11 @@ RECT CircuitWindow::tourSpot(int spot) const {
 	return r;
 }
 
+void freeSwatches(std::vector<HBITMAP>& swatches);   // the Colour menus' (below)
+
 CircuitWindow::~CircuitWindow() {
+	freeSwatches(colorSwatches);
+	freeSwatches(menuSwatches);
 	// Its walk round ends with it (not seen yet: it starts again on the next window).
 	showme::windowClosed(this);
 	delete scope;
@@ -1377,7 +1381,7 @@ void CircuitWindow::writeRecovery() {
 	recovery::write(recoveryBase, text, path, displayName());
 }
 
-bool CircuitWindow::isDirty() const { return forceDirty || cl_document_is_edited(doc); }
+bool CircuitWindow::isDirty() const { return forceDirty || cl_document_is_edited(doc) || cl_edit_tidy_active(doc); }
 
 bool CircuitWindow::isPristine() const {
 	if (!path.empty() || isDirty() || cl_document_page_count(doc) != 1) return false;
@@ -1479,7 +1483,7 @@ int CircuitWindow::commandChecked(int command) const {
 
 void CircuitWindow::updateMenu(HMENU menu) {
 	if (menu == windowMenu) rebuildWindowList();
-	if (menu == colorMenu) fillColorMenu(menu);
+	if (menu == colorMenu) fillColorMenu(menu, colorSwatches);
 	// Circuit > Colour: only with parts selected that can change.
 	if (menu == circuitMenu)
 		for (int i = 0; i < GetMenuItemCount(menu); i++)
@@ -2459,6 +2463,14 @@ static std::string writeText(const std::string& file, const std::string& text) {
 // something on it (so an empty new window leaves nothing behind). A version
 // is kept when one's due, or now when `explicitSave` (Ctrl+S).
 bool CircuitWindow::saveQuietly(bool explicitSave) {
+	// Tidy Up's preview on show is kept first, as any other key keeps it: an
+	// undo step, so what's saved is a circuit Undo knows how it got. (Saved
+	// as a preview, a clean circuit's preview was lost on Close, and Esc after
+	// a save put it back with the window saying saved.)
+	if (cl_edit_tidy_active(doc)) {
+		cl_edit_tidy_end(doc, true);
+		edited();
+	}
 	library::Item it;
 	const bool inLibrary = library::itemFor(path, it);
 	if (!inLibrary && !cl_document_has_content(doc) && !explicitSave) return true;   // nothing to keep
@@ -2816,12 +2828,12 @@ void CircuitWindow::lockSelection(bool lock) {
 namespace {
 
 // A round swatch for a Colour menu item, `size` pixels (premultiplied, so
-// its edge is smooth on any menu). A hollow ring for Default. Kept.
+// its edge is smooth on any menu). A hollow ring for Default. A menu doesn't
+// own its items' bitmaps (DestroyMenu leaves them), so whoever fills the menu
+// keeps them and frees them once the menu is gone (freeSwatches). They used
+// to be kept for good in a cache keyed by colour and size, which grew with
+// every custom colour and every DPI the window met.
 HBITMAP colorSwatch(const partcolor::Rgb* c, int size) {
-	static std::map<std::pair<COLORREF, int>, HBITMAP> made;
-	const COLORREF key = c ? RGB((int)std::lround(c->r * 255), (int)std::lround(c->g * 255), (int)std::lround(c->b * 255)) : 0xFF000000u;
-	auto it = made.find({ key, size });
-	if (it != made.end()) return it->second;
 	BITMAPINFO bi = {};
 	bi.bmiHeader.biSize = sizeof bi.bmiHeader;
 	bi.bmiHeader.biWidth = size;
@@ -2853,12 +2865,12 @@ HBITMAP colorSwatch(const partcolor::Rgb* c, int size) {
 			const auto ch = [&](double v) { return (uint32_t)std::lround(std::max(0.0, std::min(1.0, v)) * a * 255); };
 			px[y * size + x] = ((uint32_t)std::lround(a * 255) << 24) | (ch(r) << 16) | (ch(g) << 8) | ch(bl);
 		}
-	made[{ key, size }] = b;
 	return b;
 }
 
-void setItemBitmap(HMENU m, UINT command, HBITMAP b) {
+void setItemBitmap(HMENU m, UINT command, HBITMAP b, std::vector<HBITMAP>& kept) {
 	if (b == nullptr) return;
+	kept.push_back(b);
 	MENUITEMINFOW mi = { sizeof mi };
 	mi.fMask = MIIM_BITMAP;
 	mi.hbmpItem = b;
@@ -2867,8 +2879,15 @@ void setItemBitmap(HMENU m, UINT command, HBITMAP b) {
 
 }  // namespace
 
-void CircuitWindow::fillColorMenu(HMENU m) {
+void freeSwatches(std::vector<HBITMAP>& swatches) {
+	for (HBITMAP b : swatches) DeleteObject(b);
+	swatches.clear();
+}
+
+void CircuitWindow::fillColorMenu(HMENU m, std::vector<HBITMAP>& swatches) {
 	while (GetMenuItemCount(m) > 0) DeleteMenu(m, 0, MF_BYPOSITION);
+	// The items that showed the last ones are gone: free them.
+	freeSwatches(swatches);
 	const int size = std::max(12, MulDiv(14, (int)GetDpiForWindow(hwnd), 96));
 	// Each name with a letter of its own to pick it by (Default's D, Custom's C, Apply's A).
 	std::string used = "dca";
@@ -2882,17 +2901,17 @@ void CircuitWindow::fillColorMenu(HMENU m) {
 		return name;
 	};
 	item(m, CMD_PART_COLOR_DEFAULT, "&Default");
-	setItemBitmap(m, CMD_PART_COLOR_DEFAULT, colorSwatch(nullptr, size));
+	setItemBitmap(m, CMD_PART_COLOR_DEFAULT, colorSwatch(nullptr, size), swatches);
 	for (int i = 0; i < partcolor::count(); i++) {
 		partcolor::Rgb c;
 		const std::string name = partcolor::name(i, &c);
 		item(m, CMD_PART_COLOR + i, withKey(name).c_str());
-		setItemBitmap(m, CMD_PART_COLOR + i, colorSwatch(&c, size));
+		setItemBitmap(m, CMD_PART_COLOR + i, colorSwatch(&c, size), swatches);
 	}
 	item(m, CMD_PART_COLOR_CUSTOM, "&Custom\u2026");
 	partcolor::Rgb now;
 	if (cl_edit_selection_color(doc, currentPage(), &now.r, &now.g, &now.b) == CL_COLOR_OWN && partcolor::presetOf(now) < 0)
-		setItemBitmap(m, CMD_PART_COLOR_CUSTOM, colorSwatch(&now, size));
+		setItemBitmap(m, CMD_PART_COLOR_CUSTOM, colorSwatch(&now, size), swatches);
 	// Apply to All: for one part, when there are others like it on the page.
 	const long g = cl_edit_single_gate(doc, currentPage());
 	if (g >= 0 && cl_document_count_same_type(doc, currentPage(), g) > 1) {
@@ -3072,7 +3091,7 @@ void CircuitWindow::showContextMenu(int target, double wx, double wy, POINT scre
 		// Its own colour (or every selected part's).
 		{
 			HMENU colors = CreatePopupMenu();
-			fillColorMenu(colors);
+			fillColorMenu(colors, menuSwatches);
 			updateMenu(colors);
 			AppendMenuW(m, MF_POPUP | (canEdit() ? 0 : MF_GRAYED), (UINT_PTR)colors, L"C&olour");
 		}
@@ -3093,6 +3112,7 @@ void CircuitWindow::showContextMenu(int target, double wx, double wy, POINT scre
 	updateMenu(m);
 	const int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, screen.x, screen.y, 0, hwnd, nullptr);
 	DestroyMenu(m);
+	freeSwatches(menuSwatches);   // its Colour items' swatches (the menu didn't own them)
 	if (cmd == CMD_DISCONNECT) {
 		if (Canvas* c = currentCanvas()) {
 			cl_edit_disconnect_pin(doc, currentPage(), wx, wy, c->unitsPerPoint());
