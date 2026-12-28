@@ -25,9 +25,16 @@
 //                   New, before Show Me Around; Yes clicked), Escape, "Choose
 //                   what to send" with its switches and Continue with These,
 //                   "See exactly what's sent" opening and closing, asked once,
-//                   and the settings saved in native.ini each time. With
+//                   and the settings saved in native.ini each time; then the
+//                   usage stats question after a normal update (CedarStatsAsk.h):
+//                   when it's due, the first-run question first (its answer
+//                   counting as asked), waiting for Show Me Around, its size,
+//                   its three buttons clicked (No thanks, Not now twice, Yes),
+//                   Escape and Alt+F4 as Not now, and Tab, the arrows and
+//                   Enter with what a screen reader is told. With
 //                   CL_EXPECT_POLICY=1 (the policy keys set by CI): nothing is
-//                   offered, nothing counted, the sheet is never owed, and
+//                   offered, nothing counted, the sheet is never owed (nor
+//                   the usage stats question due), and
 //                   Settings > Privacy has both switches greyed out.
 //
 // Each in a home folder of its own (CEDARLOGIC_HOME): your settings are

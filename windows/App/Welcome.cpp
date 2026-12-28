@@ -473,7 +473,7 @@ struct Ask {
 		usage = privacy::usageOn();
 		shownAt = -1;
 		answered = privacy::Choice::None;
-		focus = reask ? kAskNotNow : -1;
+		focus = reask ? (int)kAskNotNow : -1;
 		for (bool& d : drawn) d = false;
 	}
 };
