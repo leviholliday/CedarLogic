@@ -20,7 +20,7 @@ vm.runInNewContext(readFileSync(site + "/public/assets/js/sim.js", "utf8"), ctx)
 const { PRESETS } = ctx.CedarLogicOnline;
 
 const KEYS = ["d-flip-flop", "jk-flip-flop", "t-flip-flop", "register", "counter-3bit", "adder-4bit", "decoder-2to4", "mux-4to1",
-  "comparator-2bit", "parity", "edge-detector", "sr-latch-enable"];
+  "comparator-2bit", "parity", "edge-detector", "sr-latch-enable", "nand-exercises", "nand-exercises-solved", "nor-exercises", "nor-exercises-solved"];
 const num = v => { const r = Math.round(v * 1000) / 1000; return Number.isInteger(r) ? r.toFixed(1) : String(r); };
 const str = s => JSON.stringify(s);
 const NAME = 1.4, NOTE = 1;
@@ -52,9 +52,9 @@ function page(pg, name) {
                         parts: [
                             ${[...parts, ...labels].join(",\n                            ")},
                         ],
-                        wires: [
+                        wires: ${wires.length ? `[
                             ${wires.join(",\n                            ")},
-                        ],
+                        ]` : "[]"},
                         big: [${bigs || ":"}])`;
 }
 

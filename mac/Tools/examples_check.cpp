@@ -9,8 +9,9 @@
 // counts 0 to 7 (the counting register, and a ripple counter); the 4-bit
 // adder adds (the part, and four 1-bit full adders); the decoder's and the
 // multiplexer's truth tables (the parts, and gates); the comparator, parity
-// generator, edge detector and SR latch with enable. Also each two-page
-// template's page names.
+// generator, edge detector and SR latch with enable; the NAND and NOR
+// exercises (each page's truth table, solved, and its switches and lights
+// with no gates, to build). Also each two-page template's page names.
 //   examples_check <cl_gatedefs.xml> <dir with template-builtin-*.cdl>
 // (`CedarLogic --render-ui <dir>` writes them.)
 #include "CedarCore.h"
@@ -246,6 +247,61 @@ int main(int argc, char** argv) {
 		p.set("EN", 0); p.set("R", 1); check(Q(p) == "10", p.name + ": EN off, R does nothing");
 		p.set("EN", 1); check(Q(p) == "01", p.name + ": EN on, R resets it (" + Q(p) + ")");
 	});
+
+	// The NAND and NOR exercises: a named page per gate. Solved, each page's
+	// lights follow its truth table for every combination of its switches;
+	// to build, the same switches and lights with no gates on the page.
+	struct Ex { std::string tab; std::vector<std::string> ins, outs; std::function<std::string(int, int)> f; };
+	auto b = [](int v) { return std::string(1, '0' + v); };
+	const std::vector<Ex> nand = {
+		{ "NOT", { "A" }, { "Y" }, [&](int a, int) { return b(!a); } },
+		{ "AND", { "A", "B" }, { "Y" }, [&](int a, int c) { return b(a & c); } },
+		{ "OR", { "A", "B" }, { "Y" }, [&](int a, int c) { return b(a | c); } },
+		{ "NOR", { "A", "B" }, { "Y" }, [&](int a, int c) { return b(!(a | c)); } },
+		{ "XOR", { "A", "B" }, { "Y" }, [&](int a, int c) { return b(a ^ c); } },
+		{ "Half Adder", { "A", "B" }, { "S", "C" }, [&](int a, int c) { return b(a ^ c) + b(a & c); } },
+	};
+	const std::vector<Ex> nor = { nand[0], { "OR", { "A", "B" }, { "Y" }, [&](int a, int c) { return b(a | c); } },
+		{ "AND", { "A", "B" }, { "Y" }, [&](int a, int c) { return b(a & c); } } };
+	auto exercises = [&](const std::string& id, const char* gate, const std::vector<Ex>& list) {
+		for (bool solved : { true, false }) {
+			const std::string tid = id + (solved ? "-solved" : "");
+			Page p;
+			if (!open(p, dir, tid, 0, {})) continue;
+			const int n = cl_document_page_count(p.doc);
+			std::string names, want;
+			for (int i = 0; i < n; i++) names += (i ? ", " : "") + std::string(cl_document_page_name(p.doc, i));
+			for (size_t i = 0; i < list.size(); i++) want += (i ? ", " : "") + list[i].tab;
+			check(names == want, tid + ": its pages (" + names + ")");
+			cl_document_close(p.doc);
+			for (int pg = 0; pg < (int)list.size(); pg++) {
+				const Ex& e = list[pg];
+				std::map<std::string, int> start;
+				for (const auto& s : e.ins) start[s] = 0;
+				run(dir, tid, pg, start, [&](Page& p) {
+					p.name += " (" + e.tab + ")";
+					for (const auto& s : e.ins) check(p.at.count(s), p.name + ": switch " + s);
+					CLFindResult r[64];
+					int gates = 0;
+					const int m = std::min(64, cl_find(p.doc, gate, r, 64));
+					for (int i = 0; i < m; i++) gates += r[i].page == pg && std::string(r[i].kind) == "Part";
+					if (!solved) { check(gates == 0 && p.lights(e.outs).find_first_of("01?") == std::string::npos, p.name + ": no gates yet, lights not driven (" + p.lights(e.outs) + ")"); return; }
+					std::string bad;
+					const int k = (int)e.ins.size();
+					for (int v = 0; v < 1 << k; v++) {
+						const int a = k == 1 ? v : v >> 1, c = k == 1 ? 0 : v & 1;
+						p.set(e.ins[0], a);
+						if (k > 1) p.set(e.ins[1], c);
+						const std::string got = p.lights(e.outs);
+						if (got != e.f(a, c)) bad += " " + b(a) + (k > 1 ? b(c) : "") + ":" + got;
+					}
+					check(gates > 0 && bad.empty(), p.name + ": " + std::to_string(gates) + " " + gate + ", the truth table for all " + std::to_string(1 << k) + " rows" + bad);
+				});
+			}
+		}
+	};
+	exercises("nand-exercises", "BA_NAND2", nand);
+	exercises("nor-exercises", "BE_NOR2", nor);
 
 	printf("%d of %d checks passed\n", checks - failures, checks);
 	return failures ? 1 : 0;

@@ -112,7 +112,7 @@ jobs:
           have = sorted(n for n in os.listdir(d) if n.endswith(".cdl"))
           missing, extra = sorted(set(want) - set(have)), sorted(set(have) - set(want))
           print("%d templates, %d files" % (len(rows), len(have)))
-          if missing or extra or len(have) != 50:
+          if missing or extra or len(have) != 54:
               sys.exit("templates: missing %s, not in index.tsv %s" % (missing, extra))
           PY
           $B/clock_check.exe $L res/templates

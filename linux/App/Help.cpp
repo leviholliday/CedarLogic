@@ -84,7 +84,8 @@ const std::vector<Page>& pages() {
 		      "lights, labels and My Parts in the side panel, its search and Add a Gate. Build NOT, AND, OR and the rest from NAND gates, then "
 		      "save each as a part (Edit ▸ Save as Part…) to use it again. NOR Only does the same with NOR. A note at the top of the panel "
 		      "shows it's on; **Show All Parts** turns it off. It's a setting of yours: circuits aren't changed, and one with other gates "
-		      "opens and runs as usual."),
+		      "opens and runs as usual. To practise, File ▸ New from Template ▸ **NAND and NOR Only** has a page for each gate to "
+		      "build, with its truth table, and the same set solved."),
 		    tip("Settings (Ctrl+,) turns the names under the side panel's gates on or off.") },
 		  false },
 		{ "wiring", "Wiring", "network-wired-symbolic", "Pin to pin, or let C do it.",

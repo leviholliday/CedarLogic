@@ -22,6 +22,10 @@ builtin-comb-mux-4to1	Combinational	4-to-1 Multiplexer	S1 and S0 choose which of
 builtin-comb-comparator-2bit	Combinational	2-Bit Comparator	Is A bigger, equal or smaller than B? XNORs, ANDs, an OR and a NOR	
 builtin-comb-parity	Combinational	Parity Generator	Three XOR gates: P makes the number of 1s even, a check bit for data	
 builtin-count-3bit	Counters and Displays	3-Bit Counter	A counting register stepping 0 to 7. Page 2: a ripple counter of three J-K flip-flops	
+builtin-nand-exercises	NAND and NOR Only	NAND Exercises	Build NOT, AND, OR, NOR, XOR and a half adder from NAND gates only, a page each	
+builtin-nand-exercises-solved	NAND and NOR Only	NAND Exercises, Solved	The same six pages with the NAND gates in	
+builtin-nor-exercises	NAND and NOR Only	NOR Exercises	Build NOT, OR and AND from NOR gates only, a page each	
+builtin-nor-exercises-solved	NAND and NOR Only	NOR Exercises, Solved	The same three pages with the NOR gates in	
 builtin-mistake-latch	Classic Mistakes	J-K Latch from Gates	A J-K latch made from gates. Turn Reset off and EN on, then watch Q and Q'	
 builtin-mistake-gated-clock	Classic Mistakes	Every Other Count	A counter that should go up on every other press of Step Clock. Press it and watch the count	
 builtin-mistake-floating	Classic Mistakes	A and B Light	A light that should come on when A and B are both on. Try every combination	
