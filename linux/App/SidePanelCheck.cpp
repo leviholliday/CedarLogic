@@ -7,8 +7,11 @@
 // shown category kept), Reset, and a move back to the library's order
 // keeping nothing; the panel right of the canvas (and left of the Actions
 // rail) and back; the items' ticks and greying; a right-click's menu; and a
-// tile dragged onto the canvas with the panel on the right. Settings of its
-// own in a temporary folder (main.cpp). Exits with the result.
+// tile dragged onto the canvas with the panel on the right; then its edge
+// dragged (wider, on the right, to its limits, in split view, through focus
+// mode, the width saved and read back, kept through a gate size change) and
+// double-clicked back to the gate size's width. Settings of its own in a
+// temporary folder (main.cpp). Exits with the result.
 
 #include "Palette.h"
 #include "Canvas.h"
@@ -28,6 +31,7 @@ namespace sidepanel {
 namespace {
 
 int g_step = 0, g_failures = 0, g_passes = 0, g_gates = 0, g_wait = 0;
+int g_auto = 0, g_winW = 0, g_gateSize = 48, g_width = 0;
 std::string g_moved;
 
 void check(bool ok, const std::string& what) {
@@ -168,6 +172,25 @@ void pointer(GtkWidget* area, GdkEventType type, double x, double y, guint butto
 	if (dev) { gdk_event_set_device(e, dev); gdk_event_set_source_device(e, dev); }
 	gtk_main_do_event(e);
 	gdk_event_free(e);
+}
+
+// The side panel's edge pulled dx points (right is +), in steps, as a pointer would.
+void dragEdge(GtkWidget* grip, double dx) {
+	const double x = 3, y = 120;
+	pointer(grip, GDK_BUTTON_PRESS, x, y, 1, 0);
+	for (int i = 1; i <= 6; i++) pointer(grip, GDK_MOTION_NOTIFY, x + dx * i / 6, y, 0, GDK_BUTTON1_MASK);
+	pointer(grip, GDK_BUTTON_RELEASE, x + dx, y, 1, GDK_BUTTON1_MASK);
+}
+
+bool mapped(GtkWidget* w) { return w && gtk_widget_get_visible(w) && gtk_widget_get_mapped(w); }
+
+int windowWidth(CircuitWindow* w) { return gtk_widget_get_allocated_width(GTK_WIDGET(w->window())); }
+
+// The width as saved: the settings file read back.
+bool widthSaved(int want) {
+	prefs().sidePanelWidth = -7;
+	prefs().load();
+	return prefs().sidePanelWidth == want;
 }
 
 std::string labelIn(GtkWidget* w) {
@@ -463,6 +486,134 @@ gboolean tick(gpointer) {
 		          pr <= cl,
 		      format("Panel on the Left: back left of the canvas (panel %d-%d, canvas %d-%d)", pl, pr, cl, cr));
 		reread();
+		break;
+	}
+	// ---- Its edge ----
+	// (Places are measured before each check's words: an argument's order isn't fixed.)
+	case 9: {
+		GtkWidget* g = w->sidePanelGrip();
+		g_auto = w->sidePanelShownWidth();
+		g_gateSize = prefs().gateSize;
+		g_winW = windowWidth(w);
+		check(prefs().sidePanelWidth == 0 && g_auto >= CircuitWindow::gateSizePanelWidth() && g_auto <= CircuitWindow::gateSizePanelWidth() + 40,
+		      format("a new install: the side panel is the gate size's width (%d asked, %d shown)", CircuitWindow::gateSizePanelWidth(), g_auto));
+		int gl = 0, gr = 0, pl = 0, pr = 0;
+		const bool placed = mapped(g) && placeOf(w, g, gl, gr) && placeOf(w, w->sidePanelWidget(), pl, pr);
+		check(placed && gl <= pr - 1 && gr >= pr + 1, format("its edge is over the line at its right (edge %d-%d, panel %d-%d)", gl, gr, pl, pr));
+		check(g && gtk_widget_get_window(g) && gdk_window_get_cursor(gtk_widget_get_window(g)) != nullptr, "with the resize pointer");
+		dragEdge(g, 80);
+		g_wait = 2;
+		break;
+	}
+	case 10: {
+		g_width = g_auto + 80;
+		const int set = prefs().sidePanelWidth, shown = w->sidePanelShownWidth(), ww = windowWidth(w);
+		check(set == g_width && shown == g_width, format("its edge dragged 80 points right: %d wide (%d shown, %d wanted)", set, shown, g_width));
+		check(ww == g_winW, format("the window stays %d wide (%d)", g_winW, ww));
+		const bool saved = widthSaved(g_width);
+		check(saved, format("the settings file keeps the width (%d read back)", prefs().sidePanelWidth));
+		// The gate size changes the tiles, not a dragged panel.
+		prefs().gateSize = 72;
+		w->prefsChanged();
+		g_wait = 2;
+		break;
+	}
+	case 11: {
+		const int shown = w->sidePanelShownWidth();
+		check(shown == g_width, format("a bigger gate size keeps the dragged width (%d)", shown));
+		w->runAction("win.panel-right");
+		g_wait = 2;
+		break;
+	}
+	case 12: {
+		GtkWidget* g = w->sidePanelGrip();
+		int gl = 0, gr = 0, pl = 0, pr = 0;
+		const bool placed = mapped(g) && placeOf(w, g, gl, gr) && placeOf(w, w->sidePanelWidget(), pl, pr);
+		const int shown = w->sidePanelShownWidth();
+		check(shown == g_width && placed && gl <= pl && gr >= pl + 2,
+		      format("on the right, the same width (%d), its edge over the line at its left (edge %d-%d, panel %d-%d)", shown, gl, gr, pl, pr));
+		dragEdge(g, -40);
+		g_wait = 2;
+		break;
+	}
+	case 13: {
+		g_width += 40;
+		const int set = prefs().sidePanelWidth, shown = w->sidePanelShownWidth();
+		check(set == g_width && shown == g_width, format("on the right, dragged 40 points left: 40 wider (%d, %d shown)", set, shown));
+		dragEdge(w->sidePanelGrip(), -3000);
+		g_wait = 2;
+		break;
+	}
+	case 14: {
+		int cl = 0, cr = 0;
+		Canvas* c = w->currentCanvas();
+		const bool placed = c && placeOf(w, c->widget(), cl, cr);
+		const int set = prefs().sidePanelWidth, shown = w->sidePanelShownWidth(), ww = windowWidth(w);
+		check(set <= CircuitWindow::kPanelMax && set > g_width && shown == set && ww == g_winW && placed && cr - cl >= CircuitWindow::kCanvasRoom - 60,
+		      format("dragged far: as wide as leaves the canvas room (%d wide, canvas %d, window %d)", shown, cr - cl, ww));
+		dragEdge(w->sidePanelGrip(), 3000);
+		g_wait = 2;
+		break;
+	}
+	case 15: {
+		const int least = w->sidePanelNarrowest(), set = prefs().sidePanelWidth, shown = w->sidePanelShownWidth();
+		check(least >= CircuitWindow::kPanelMin && set == least && shown == least,
+		      format("dragged far the other way: never narrower than 160 or its contents (%d; %d, %d shown)", least, set, shown));
+		g_width = least;
+		w->runAction("win.split-view");
+		g_wait = 3;
+		break;
+	}
+	case 16: {
+		GtkWidget* g = w->sidePanelGrip();
+		int gl = 0, gr = 0, pl = 0, pr = 0;
+		const bool placed = mapped(g) && placeOf(w, g, gl, gr) && placeOf(w, w->sidePanelWidget(), pl, pr);
+		check(w->splitOpen() && placed && gl <= pl && gr >= pl + 2, format("in split view, its edge is there (edge %d-%d, panel %d-%d)", gl, gr, pl, pr));
+		dragEdge(g, -60);
+		g_wait = 2;
+		break;
+	}
+	case 17: {
+		g_width += 60;
+		const int set = prefs().sidePanelWidth, shown = w->sidePanelShownWidth(), ww = windowWidth(w);
+		check(set == g_width && shown == g_width && ww == g_winW,
+		      format("in split view, dragged 60 points: %d wide (%d shown, %d wanted), the window as it was (%d)", set, shown, g_width, ww));
+		w->runAction("win.split-view");
+		w->toggleFocusMode();
+		g_wait = 3;
+		break;
+	}
+	case 18:
+		check(!mapped(w->sidePanelGrip()), "in focus mode, no edge to drag");
+		w->toggleFocusMode();
+		g_wait = 3;
+		break;
+	case 19: {
+		GtkWidget* g = w->sidePanelGrip();
+		const int shown = w->sidePanelShownWidth();
+		check(mapped(g) && shown == g_width, format("after focus mode, the edge and the width (%d) back", shown));
+		// A double-click: the gate size's width again.
+		pointer(g, GDK_BUTTON_PRESS, 3, 120, 1, 0);
+		pointer(g, GDK_BUTTON_RELEASE, 3, 120, 1, GDK_BUTTON1_MASK);
+		pointer(g, GDK_2BUTTON_PRESS, 3, 120, 1, 0);
+		pointer(g, GDK_BUTTON_RELEASE, 3, 120, 1, GDK_BUTTON1_MASK);
+		g_wait = 2;
+		break;
+	}
+	case 20: {
+		const int gate = CircuitWindow::gateSizePanelWidth(), set = prefs().sidePanelWidth, shown = w->sidePanelShownWidth();
+		check(set == 0 && shown == gate, format("double-clicking its edge: the gate size's width again (%d; %d shown)", gate, shown));
+		const bool saved = widthSaved(0);
+		check(saved, "and the settings file keeps nothing");
+		prefs().gateSize = g_gateSize;
+		w->prefsChanged();
+		w->runAction("win.panel-left");
+		g_wait = 2;
+		break;
+	}
+	case 21: {
+		const int shown = w->sidePanelShownWidth();
+		check(shown == g_auto && !prefs().panelRight, format("and it follows the gate size again (%d at %d, %d before)", shown, prefs().gateSize, g_auto));
 		break;
 	}
 	default:

@@ -89,7 +89,12 @@ without the website: `python3 linux/Tools/sync_mock.py`, then
   the rest from one gate (NAND Only, NOR Only: a note at the panel's top,
   the search and Add a Gate follow it, circuits are never changed), kept as
   `paletteSort`, `paletteCategoryOrder`, `panelRight` and `paletteParts` in
-  the settings, with rows in Settings > Appearance),
+  the settings, with rows in Settings > Appearance; as wide as the gate size
+  gives it until its edge, the line next to the canvas, is dragged, as on
+  Windows: 160 (or what its category button needs) to 800 points, leaving
+  the canvas area 300, kept as
+  `sidePanelWidth` (0 follows the gate size; a double-click on the edge puts
+  that back), `CircuitWindow::placeGrip` in `Window.cpp`),
   the status bar where notes appear (`StatusBar`), the Actions panel on the
   right edge (`Actions`, `Rail`; below), Help > Show Me Around (`ShowMeAround`; below), the Mac's seven-page
   Settings and changeable shortcuts (`Settings`, `Shortcuts`,

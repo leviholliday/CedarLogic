@@ -14,6 +14,7 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 - **NAND and NOR exercises.** File > New from Template > NAND and NOR Only: NOT, AND, OR, NOR, XOR and a half adder to build from NAND gates, a page each with its switches, lights and truth table, and NOT, OR and AND from NOR; each set also comes solved. The website's examples have them too. (Mac, Windows, Linux)
 - **Windows and Linux: Search Commands.** Help > Search Commands… (Ctrl+Shift+P): type part of a name, like "tidy" or "truth table", and press Enter to run it, as the Mac's Help menu search does. (Windows, Linux)
 - **Side panel options.** View > Side Panel sorts gates by name or number of inputs, moves a category up or down (Reset Category Order puts them back; Shift+1 to Shift+0 follow the new order) and puts the panel on the right. Right-click the panel or use Settings > Appearance for the same choices. They're never saved in a circuit. (Mac, Windows, Linux)
+- **Linux: drag the side panel wider or narrower.** Drag the line between the side panel and the canvas, as on Windows (it's on the panel's left when the panel is on the right). The width is kept for next time, and the gate size then changes only the tiles; double-click the line to go back to the gate size's width. (Linux)
 - **Help > Release Notes** opens this version's notes on the website, in your browser. Help's search finds it too. (Mac, Windows, Linux)
 
 ### Changed
