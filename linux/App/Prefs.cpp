@@ -127,6 +127,8 @@ void Prefs::load() {
 		privacyAsked = existed && readBool(k, "privacyAsked", false);
 		privacyChoice = existed ? readString(k, "privacyChoice", "") : std::string();
 		if (privacyChoice != "yes" && privacyChoice != "no" && privacyChoice != "custom") privacyChoice.clear();
+		statsAskDone = existed ? readString(k, "statsAskDone", "") : std::string();
+		statsAskLater = existed ? readString(k, "statsAskLater", "") : std::string();
 		auto list = [&](const char* key, std::vector<std::string>& out) {
 			gsize n = 0;
 			gchar** v = existed ? g_key_file_get_string_list(k, kGroup, key, &n, nullptr) : nullptr;
@@ -405,6 +407,8 @@ void Prefs::save() const {
 	g_key_file_set_boolean(k, kGroup, "usageStats", usageStats);
 	g_key_file_set_boolean(k, kGroup, "privacyAsked", privacyAsked);
 	g_key_file_set_string(k, kGroup, "privacyChoice", privacyChoice.c_str());
+	g_key_file_set_string(k, kGroup, "statsAskDone", statsAskDone.c_str());
+	g_key_file_set_string(k, kGroup, "statsAskLater", statsAskLater.c_str());
 	{
 		std::vector<const gchar*> order, shown;
 		for (const std::string& a : actionsOrder) order.push_back(a.c_str());
