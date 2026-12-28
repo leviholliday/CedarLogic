@@ -1463,6 +1463,25 @@ static double guardedDouble() try { if (throwNow) throw std::logic_error("test")
 static GuardRect guardedStruct() try { if (throwNow) throw std::logic_error("test"); return { 1, 2, 3 }; } CL_API_CATCH
 static int voidRan = 0;
 static void guardedVoid() try { voidRan++; if (throwNow) throw std::logic_error("test"); voidRan++; } CL_API_CATCH_VOID
+// Its own failure value (cl_edit_build's -1), and an error buffer's reason (cl_document_export_legacy).
+static int guardedMinusOne() try { if (throwNow) throw std::out_of_range("test"); return 3; } CL_API_CATCH_RETURN(-1)
+static int guardedWithError(char* error, int errorLen) try {
+	if (throwNow) throw std::out_of_range("test");
+	return 0;
+} CL_API_CATCH_RETURN(cl::apiFailedWithError(error, errorLen))
+// A done callback (Classroom's, Sync's) told it failed, once; and one that throws back stays in.
+struct DoneSeen { int calls = 0; bool ok = true; std::string message; };
+static void noteDone(void* ctx, bool ok, const char* message) {
+	auto* d = static_cast<DoneSeen*>(ctx);
+	d->calls++;
+	d->ok = ok;
+	d->message = message ? message : "(null)";
+}
+static void guardedDone(void (*done)(void*, bool, const char*), void* ctx) try {
+	if (throwNow) throw std::bad_alloc();
+	if (done) done(ctx, true, "");
+} CL_API_CATCH_DONE(if (done) done(ctx, false, cl::kApiFailedMessage))
+static void throwingDone(void*, bool, const char*) { throw std::runtime_error("from the callback"); }
 
 static void apiGuardCases() {
 	printf("a C++ exception stops at the C API\n");
@@ -1478,11 +1497,26 @@ static void apiGuardCases() {
 	      "a call that throws returns 0, false, NULL, an empty struct, or \"\" for text");
 	guardedVoid();
 	CHECK(voidRan == 1, "a void call that throws stops there, and returns");
-	CHECK(cl_api_errors_caught() == before + 8, "... and each is counted (cl_api_errors_caught)");
+	CHECK(guardedMinusOne() == -1, "CL_API_CATCH_RETURN(-1): a call whose failure is -1 returns -1, not 0");
+	char why[64] = "unchanged";
+	CHECK(guardedWithError(why, (int)sizeof why) == -1 && std::strcmp(why, cl::kApiFailedMessage) == 0 && guardedWithError(nullptr, 0) == -1,
+	      "... and with an error buffer, the reason in it");
+	DoneSeen seen;
+	guardedDone(noteDone, &seen);
+	CHECK(seen.calls == 1 && !seen.ok && seen.message == cl::kApiFailedMessage,
+	      ("CL_API_CATCH_DONE: a call with a done callback that throws calls it once, as failed (" + seen.message + ")").c_str());
+	guardedDone(throwingDone, nullptr);
+	guardedDone(nullptr, nullptr);
+	CHECK(true, "... and a callback that throws back, or none, doesn't leave the call");
+	CHECK(cl_api_errors_caught() == before + 14, "... and each is counted (cl_api_errors_caught)");
 	throwNow = false;
 	CHECK(guardedInt() == 7 && guardedBool() && std::strcmp(guardedText(), "text") == 0 && guardedDouble() == 2.5
-	      && guardedStruct().n == 3, "calls that don't throw return what they return");
-	CHECK(cl_api_errors_caught() == before + 8, "... and aren't counted");
+	      && guardedStruct().n == 3 && guardedMinusOne() == 3 && guardedWithError(why, (int)sizeof why) == 0,
+	      "calls that don't throw return what they return");
+	seen = DoneSeen();
+	guardedDone(noteDone, &seen);
+	CHECK(seen.calls == 1 && seen.ok, "... a done callback is called once, by the call itself");
+	CHECK(cl_api_errors_caught() == before + 14, "... and aren't counted");
 }
 
 int main(int argc, char** argv) {
