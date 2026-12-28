@@ -281,6 +281,18 @@ void press(GtkWidget* win, guint keyval) {
 	pump(400);   // (a button pressed by a key goes down, then clicks)
 }
 
+// `win` told it has the keyboard's focus, or has lost it: a headless display
+// never says so itself, and GTK only moves Tab past a button in a window that has it.
+void windowFocus(GtkWidget* win, bool in) {
+	GdkEvent* e = gdk_event_new(GDK_FOCUS_CHANGE);
+	e->focus_change.window = GDK_WINDOW(g_object_ref(gtk_widget_get_window(win)));
+	e->focus_change.send_event = TRUE;
+	e->focus_change.in = in;
+	gtk_widget_send_focus_change(win, e);
+	gdk_event_free(e);
+	pump(60);
+}
+
 // Settings > Appearance's App colour: seven named toggle buttons, the colour
 // in use pressed, worked by the keyboard alone, with a ring where it is.
 void checkAccentKeys(GtkWidget* win, const std::string& where) {
@@ -303,6 +315,9 @@ void checkAccentKeys(GtkWidget* win, const std::string& where) {
 		pressed += on;
 	}
 	expect(wrong.empty() && pressed == 1, where + ": App colour's swatches are named toggle buttons Tab can reach, the one in use pressed" + wrong);
+
+	const bool inactive = !gtk_window_is_active(GTK_WINDOW(win));
+	if (inactive) windowFocus(win, true);
 
 	gtk_widget_grab_focus(b[0]);
 	gtk_window_set_focus_visible(GTK_WINDOW(win), FALSE);
@@ -343,6 +358,7 @@ void checkAccentKeys(GtkWidget* win, const std::string& where) {
 	// Back as it was.
 	for (int i = 0; i < 7; i++) if (accents[i] == was) gtk_button_clicked(GTK_BUTTON(b[(size_t)i]));
 	gtk_window_set_focus(GTK_WINDOW(win), nullptr);
+	if (inactive) windowFocus(win, false);
 	pump(200);
 }
 
