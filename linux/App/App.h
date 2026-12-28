@@ -175,6 +175,12 @@ struct Prefs {
 	bool usageStats = false;      // the switch
 	bool privacyAsked = false;
 	std::string privacyChoice;    // "yes", "no" or "custom" ("" not asked)
+	// Asking once more about usage stats after a normal update (CedarStatsAsk.h,
+	// Privacy.h), as the Mac's cl.statsAskDone and cl.statsAskLater: the version
+	// last asked at (any answer to the first-run question counts), and the
+	// version Not now was chosen at ("" for never).
+	std::string statsAskDone;
+	std::string statsAskLater;
 
 	double wireScale() const;
 	void load();
