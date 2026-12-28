@@ -753,26 +753,36 @@ jobs:
             HOW=$how xvfb-run -a -s "-screen 0 1600x1000x24" env -u CI ${forced:+CL_INTRO=$forced} CL_INTRO_LOG=1 G_DEBUG=fatal-criticals \
               XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" bash -c '
               up() { xdotool search --onlyvisible --name "$1" > /dev/null 2>&1; }
-              "$APPIMAGE" > "renders/intro-live-$HOW.log" 2>&1 &
+              # In a process group of its own: the AppImage runtime forks the app and waits for it,
+              # so killing the runtime alone left the app running. Still up when the next launch
+              # came, it held the app id on the session bus: that launch handed over to it and
+              # ended at once, with no window ("no circuit window").
+              setsid "$APPIMAGE" > "renders/intro-live-$HOW.log" 2>&1 &
               app=$!
+              stop() {
+                kill -- -$app 2> /dev/null
+                for i in $(seq 100); do kill -0 -- -$app 2> /dev/null || return 0; sleep 0.1; done
+                echo "CedarLogic was still running 10 s after it was asked to quit ($HOW)"
+                kill -9 -- -$app 2> /dev/null
+                return 1
+              }
               if [ "$HOW" = none ]; then
                 # Straight in: the circuit window, and never a launch screen.
                 for i in $(seq 80); do up " — CedarLogic\$" && break; up "^CedarLogic\$" && break; sleep 0.1; done
-                up "^CedarLogic\$" && { echo "a launch screen came up with None ($HOW)"; kill $app; exit 1; }
-                up " — CedarLogic\$" || { echo "no circuit window ($HOW)"; kill $app; exit 1; }
+                up "^CedarLogic\$" && { echo "a launch screen came up with None ($HOW)"; stop; exit 1; }
+                up " — CedarLogic\$" || { echo "no circuit window ($HOW)"; stop; exit 1; }
                 sleep 1
-                up "^CedarLogic\$" && { echo "a launch screen came up with None ($HOW)"; kill $app; exit 1; }
-                kill $app
-                wait $app 2> /dev/null
+                up "^CedarLogic\$" && { echo "a launch screen came up with None ($HOW)"; stop; exit 1; }
+                stop || exit 1
                 exit 0
               fi
               if [ "$HOW" = menu ]; then
                 # The launch screen, then the circuit window, and no intro.
                 for i in $(seq 80); do up " — CedarLogic\$" && break; sleep 0.25; done
-                up " — CedarLogic\$" || { echo "no circuit window ($HOW)"; kill $app; exit 1; }
+                up " — CedarLogic\$" || { echo "no circuit window ($HOW)"; stop; exit 1; }
                 for i in $(seq 20); do up "^CedarLogic\$" || break; sleep 0.25; done
                 sleep 1
-                grep -q "intro:" "renders/intro-live-$HOW.log" && { echo "an intro played at a launch owed none ($HOW)"; kill $app; exit 1; }
+                grep -q "intro:" "renders/intro-live-$HOW.log" && { echo "an intro played at a launch owed none ($HOW)"; stop; exit 1; }
                 xdotool mousemove 800 500
                 sleep 0.3
                 xdotool key alt+h
@@ -780,20 +790,19 @@ jobs:
                 xdotool key i
               fi
               for i in $(seq 80); do up "^CedarLogic\$" && break; sleep 0.25; done
-              up "^CedarLogic\$" || { echo "no intro window ($HOW)"; kill $app; exit 1; }
+              up "^CedarLogic\$" || { echo "no intro window ($HOW)"; stop; exit 1; }
               # (Its own clock slows it where frames come slowly, as they may on a
               # virtual display: up to 30 s.)
               tries=120
               if [ "$HOW" = skip ]; then sleep 1; xdotool mousemove 800 500 click 1; tries=12; fi
               for i in $(seq $tries); do up "^CedarLogic\$" || break; sleep 0.25; done
-              up "^CedarLogic\$" && { echo "the intro window is still up ($HOW)"; kill $app; exit 1; }
+              up "^CedarLogic\$" && { echo "the intro window is still up ($HOW)"; stop; exit 1; }
               kill -0 $app 2> /dev/null || { echo "CedarLogic ended during the intro ($HOW)"; exit 1; }
               sleep 0.5
-              up " — CedarLogic\$" || { echo "no circuit window after the intro ($HOW)"; kill $app; exit 1; }
-              kill $app
-              wait $app 2> /dev/null
+              up " — CedarLogic\$" || { echo "no circuit window after the intro ($HOW)"; stop; exit 1; }
+              stop || exit 1
               exit 0
-            '
+            ' || { cat "renders/intro-live-$how.log"; exit 1; }
             log="renders/intro-live-$how.log"
             cat "$log"
             case $how in
