@@ -57,7 +57,14 @@ std::string join(const std::vector<Key>& keys) {
 std::vector<Key> keyList(const Action& a) {
 	auto it = overrides().find(a.id);
 	if (it != overrides().end()) return split(it->second);
-	return split(a.keys);
+	// A default that one of your own shortcuts already gives to another
+	// command is theirs: a key added in an update (Ctrl+Shift+P, Search
+	// Commands) you had set up for something else stays with that.
+	std::vector<Key> out = split(a.keys);
+	for (const auto& kv : overrides())
+		for (const Key& taken : split(kv.second))
+			out.erase(std::remove(out.begin(), out.end(), taken), out.end());
+	return out;
 }
 
 // The keys with a name of their own (letters, digits, F1... and the number
