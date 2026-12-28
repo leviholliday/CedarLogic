@@ -3150,8 +3150,16 @@ void CircuitWindow::toggleSimView() {
 	cl_edit_hover_clear(doc);   // what was lit belongs to the other mode
 	if (simViewOn) {
 		if (Canvas* c = currentCanvas()) c->cancelDrag();
+		// Parts on the pointer (a paste, a duplicate, a new gate) were never put down:
+		// taken back, as Escape does (and as Linux does).
+		if (isFloating()) cancelFloating();
 		cl_edit_cancel(doc);
-		if (cl_edit_tidy_active(doc)) cl_edit_tidy_end(doc, true);
+		// Tidy Up's preview is kept, as any other key keeps it: an edit, so the title's *,
+		// Undo and autosave hear of it (they didn't: the title said saved until the next edit).
+		if (cl_edit_tidy_active(doc)) {
+			cl_edit_tidy_end(doc, true);
+			edited();
+		}
 		cl_edit_select_none(doc, currentPage());
 		pendingGate.clear();
 		if (!isRunning) setRunning(true);   // "Run" means run
