@@ -1,0 +1,41 @@
+<circuit>
+<CurrentPage>0</CurrentPage>
+<page 0>
+<PageViewport>-60,20,-20,-25</PageViewport>
+<gate>
+<ID>48</ID>
+<type>AE_DFF_LOW</type>
+<position>-33.5,-3.5</position>
+<input>
+<ID>IN_0</ID>27 </input>
+<gparam>angle 0.0</gparam></gate>
+<gate>
+<ID>49</ID>
+<type>AE_DFF_LOW</type>
+<position>-33.5,5.5</position>
+<input>
+<ID>IN_0</ID>27 </input>
+<gparam>angle 0.0</gparam></gate>
+<wire>
+<ID>27</ID>
+<shape>
+<vsegment>
+<ID>0</ID>
+<points>-39.5,-20.5,-39.5,14.5</points>
+<intersection>-39.5 0</intersection>
+<intersection>-1.5 4</intersection>
+<intersection>7.5 5</intersection></vsegment>
+<hsegment>
+<ID>4</ID>
+<points>-39.5,-1.5,-36.5,-1.5</points>
+<connection>
+<GID>48</GID>
+<name>IN_0</name></connection>
+<intersection>-39.5 0</intersection></hsegment>
+<hsegment>
+<ID>5</ID>
+<points>-39.5,7.5,-36.5,7.5</points>
+<connection>
+<GID>49</GID>
+<name>IN_0</name></connection>
+<intersection>-39.5 0</intersection></hsegment></shape></wire></page 0></circuit>
