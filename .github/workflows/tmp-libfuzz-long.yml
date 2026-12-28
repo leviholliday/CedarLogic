@@ -1,0 +1,38 @@
+name: TEMP long libFuzzer (delete before merge)
+on:
+  push:
+    branches: [fix/fuzz-load-crash]
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      CC: clang
+      CXX: clang++
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+      CL_GATEDEFS: ${{ github.workspace }}/res/cl_gatedefs.xml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: (sudo apt-get update || true) && sudo apt-get install -y clang cmake ninja-build
+      - run: |
+          cmake -S mac/Tools/headless -B build/headless -G Ninja -DCL_SANITIZE=ON -DCL_LIBFUZZER=ON
+          cmake --build build/headless --target fuzz_load_libfuzzer
+      - run: |
+          mkdir -p fuzz-logs/libfuzzer corpus
+          cp format/tests/fixtures/*.cdl format/tests/fixtures/pagelinks/*.cdl tests/fixtures/*.cdl corpus/
+          build/headless/fuzz_load_libfuzzer corpus -seed=${{ matrix.shard }}000 -max_total_time=1800 -timeout=20 -rss_limit_mb=4096 \
+            -max_len=400000 -artifact_prefix=fuzz-logs/libfuzzer/ -print_final_stats=1 2>&1 | tail -200
+          test "${PIPESTATUS[0]}" = 0
+        shell: bash
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.shard }}
+          path: fuzz-logs
