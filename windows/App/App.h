@@ -187,6 +187,10 @@ struct Prefs {
 	// passes the install marker too; else it's read: installMarker()).
 	void loadFrom(const std::string& path, const std::string* marker = nullptr);
 	std::string text() const;
+	// save(), to any file. Keys in the file this copy doesn't know (a newer
+	// CedarLogic's) stay, so running an older copy after a newer one doesn't
+	// lose the newer one's settings; keys this copy retired go.
+	void saveTo(const std::string& path) const;
 	// Tell the engine about the wire settings.
 	void applyWireDots() const;
 	// Tell the engine whether new pages share links.
