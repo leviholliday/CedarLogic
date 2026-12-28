@@ -179,6 +179,9 @@ struct Prefs {
 	double wireScale() const;
 	void load();
 	void save() const;
+	// save(), to any file. Keys in the file this copy doesn't know (a newer
+	// CedarLogic's) stay; keys this copy retired go.
+	void saveTo(const std::string& path) const;
 	// Tell the engine about the wire settings (and whether new pages share links).
 	void applyWireDots() const;
 	void noteRecent(const std::string& path);

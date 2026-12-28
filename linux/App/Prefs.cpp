@@ -158,8 +158,10 @@ void Prefs::load() {
 		wireColorsLight = readString(k, "wireColorsLight", "");
 		wireColorsDark = readString(k, "wireColorsDark", "");
 		// One set for both themes, before each had its own (moved below, once
-		// it's known which theme is on).
-		if (!g_key_file_has_key(k, kGroup, "wireColorsLight", nullptr) && !g_key_file_has_key(k, kGroup, "wireColorsDark", nullptr))
+		// it's known which theme is on), once (wireColorsMoved, as the Mac's
+		// cl.wireColorsMoved).
+		if (!readBool(k, "wireColorsMoved", false) && !g_key_file_has_key(k, kGroup, "wireColorsLight", nullptr) &&
+		    !g_key_file_has_key(k, kGroup, "wireColorsDark", nullptr))
 			oneSet = readString(k, "wireColors", "");
 		mouseWheel = readInt(k, "mouseWheel", mouseWheel, 0, 1);
 		touchpadScroll = readInt(k, "touchpadScroll", touchpadScroll, 0, 1);
@@ -288,8 +290,30 @@ void Prefs::load() {
 	}
 }
 
-void Prefs::save() const {
+void Prefs::save() const { saveTo(prefsPath()); }
+
+// Keys this copy once wrote or read and has since replaced: a save drops
+// them, rather than keeping them as a newer copy's.
+static const char* const kRetiredKeys[] = {
+	"paletteWidth",       // sidePanelWidth
+	"actionsMode",        // actionsOn (0.4)
+	"actionsHint",
+	"introEveryLaunch",   // introAtLaunch
+	"wireColors",         // wireColorsLight and wireColorsDark (wireColorsMoved)
+};
+
+void Prefs::saveTo(const std::string& path) const {
+	// What's there to begin with: keys (and groups) this copy doesn't know,
+	// a newer CedarLogic's, stay, so running an older copy after a newer one
+	// doesn't lose the newer one's settings. Every key this copy knows is
+	// set below, or removed. (g_key_file_save_to_file writes a temporary and
+	// moves it over, so a crash can't leave the file half written.)
 	GKeyFile* k = g_key_file_new();
+	if (!g_key_file_load_from_file(k, path.c_str(), G_KEY_FILE_NONE, nullptr)) {
+		g_key_file_free(k);
+		k = g_key_file_new();
+	}
+	for (const char* gone : kRetiredKeys) g_key_file_remove_key(k, kGroup, gone, nullptr);
 	g_key_file_set_integer(k, kGroup, "themeMode", themeMode);
 	g_key_file_set_boolean(k, kGroup, "lastDark", dark);
 	g_key_file_set_integer(k, kGroup, "accent", accent);
@@ -303,6 +327,7 @@ void Prefs::save() const {
 	g_key_file_set_integer(k, kGroup, "lowWire", lowWire);
 	g_key_file_set_string(k, kGroup, "wireColorsLight", wireColorsLight.c_str());
 	g_key_file_set_string(k, kGroup, "wireColorsDark", wireColorsDark.c_str());
+	g_key_file_set_boolean(k, kGroup, "wireColorsMoved", TRUE);
 	g_key_file_set_integer(k, kGroup, "mouseWheel", mouseWheel);
 	g_key_file_set_integer(k, kGroup, "touchpadScroll", touchpadScroll);
 	g_key_file_set_boolean(k, kGroup, "reverseWheel", reverseWheel);
@@ -326,7 +351,7 @@ void Prefs::save() const {
 		std::vector<const char*> titles;
 		for (const std::string& t : paletteCategoryOrder) titles.push_back(t.c_str());
 		g_key_file_set_string_list(k, kGroup, "paletteCategoryOrder", titles.data(), titles.size());
-	}
+	} else g_key_file_remove_key(k, kGroup, "paletteCategoryOrder", nullptr);
 	g_key_file_set_integer(k, kGroup, "toolbarStyle", toolbarStyle);
 	g_key_file_set_integer(k, kGroup, "toolbarHidden", toolbarHidden);
 	g_key_file_set_boolean(k, kGroup, "showTitle", showTitle);
@@ -352,6 +377,7 @@ void Prefs::save() const {
 	g_key_file_set_string(k, kGroup, "lastCircuit", lastCircuit.c_str());
 	g_key_file_set_string(k, kGroup, "studentName", studentName.c_str());
 	if (!feedbackInstallId.empty()) g_key_file_set_string(k, kGroup, "feedbackInstallId", feedbackInstallId.c_str());
+	else g_key_file_remove_key(k, kGroup, "feedbackInstallId", nullptr);
 	g_key_file_set_integer(k, kGroup, "templateClock", templateClock);
 	g_key_file_set_integer(k, kGroup, "inkTool", inkTool);
 	g_key_file_set_string(k, kGroup, "inkPenColor", inkPenColor.c_str());
@@ -415,7 +441,7 @@ void Prefs::save() const {
 	std::vector<const gchar*> list;
 	for (const std::string& r : recent) list.push_back(r.c_str());
 	g_key_file_set_string_list(k, kGroup, "recent", list.data(), list.size());
-	g_key_file_save_to_file(k, prefsPath().c_str(), nullptr);
+	g_key_file_save_to_file(k, path.c_str(), nullptr);
 	g_key_file_free(k);
 }
 
