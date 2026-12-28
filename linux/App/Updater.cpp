@@ -198,11 +198,27 @@ bool download(const std::string& url, const std::string& dest) {
 	for (const std::string& a : { std::string("--max-time"), std::string("300"), std::string("-o"), dest, std::string("--"), url }) curl.push_back(a);
 	std::vector<std::string> wget = wgetArgs();
 	for (const std::string& a : { std::string("-T"), std::string("120"), std::string("-O"), dest, std::string("--"), url }) wget.push_back(a);
-	for (const std::vector<std::string>* args : { &curl, &wget }) {
+	// (Each opens `dest` truncating it, so a failed try's leftovers go without
+	// removing the file in between: the AppImage's temp file is made with
+	// O_EXCL beside it, and removing it would free its name for anyone who
+	// can write to that folder to put a link there before the next try.)
+	for (const std::vector<std::string>* args : { &curl, &wget })
 		if (runProgram(*args)) return true;
-		std::remove(dest.c_str());
-	}
+	std::remove(dest.c_str());
 	return false;
+}
+
+// A new, empty file in `dir` for the AppImage's download: a random name, made
+// with O_EXCL (a file or link already there is never written through) and
+// 0600 until it's checked and renamed over the AppImage, which can be in a
+// folder others can write to (/tmp, a shared drive). "" when the folder won't
+// take one.
+std::string newUpdateFile(const std::string& dir) {
+	std::string path = dir + "/.CedarLogic-update-XXXXXX";
+	const int fd = g_mkstemp_full(&path[0], O_RDWR, 0600);
+	if (fd < 0) return std::string();
+	close(fd);
+	return path;
 }
 
 // The value of one "key":"value" string field in a JSON document, unescaping
@@ -890,7 +906,11 @@ void install(GtkApplication* app, const Asset& asset) {
 		g_free(d);
 		return s;
 	}();
-	const std::string temp = format("%s/.CedarLogic-update-%d", dir.c_str(), (int)getpid());
+	const std::string temp = newUpdateFile(dir);
+	if (temp.empty()) {
+		showMessage(parent, GTK_MESSAGE_WARNING, "The update couldn't be downloaded", "Check that you can write to " + dir + ".");
+		return;
+	}
 
 	std::string why;
 	const Got got = downloadVerified(parent, asset, temp, why);
@@ -1119,6 +1139,50 @@ updatesig::SelfTestHooks hooksFor(Kind kind, const std::string& assetName, const
 	};
 	h.verifyFile = verifyFile;
 	return h;
+}
+
+// The AppImage's download file, and what happens with neither curl nor wget.
+bool downloadFileTest(const std::string& dir, std::string& report) {
+	bool all = true;
+	auto expect = [&](const std::string& label, bool ok, const std::string& detail = "") {
+		report += std::string(ok ? "  ok   " : "  FAIL ") + label + (detail.empty() ? "" : " -- " + detail) + "\n";
+		all = all && ok;
+	};
+	g_mkdir_with_parents(dir.c_str(), 0700);
+	// What the old name was (the process id): a link planted there is never followed now.
+	const std::string victim = joinPath(dir, "victim"), planted = joinPath(dir, format(".CedarLogic-update-%d", (int)getpid()));
+	g_file_set_contents(victim.c_str(), "keep", 4, nullptr);
+	const bool linked = symlink(victim.c_str(), planted.c_str()) == 0;
+	const std::string a = newUpdateFile(dir), b = newUpdateFile(dir);
+	struct stat sa = {}, sb = {};
+	const bool made = !a.empty() && !b.empty() && lstat(a.c_str(), &sa) == 0 && lstat(b.c_str(), &sb) == 0;
+	expect("a download file is made beside the AppImage", made, a);
+	expect("each one has a name of its own, not the process id", made && a != b && a != planted && b != planted, a + ", " + b);
+	expect("it's a new, empty, plain file only this user can read (0600) until it's checked",
+	       made && S_ISREG(sa.st_mode) && (sa.st_mode & 07777) == 0600 && sa.st_size == 0 && sa.st_uid == geteuid(),
+	       format("mode %o, %lld bytes", (unsigned)(sa.st_mode & 07777), (long long)sa.st_size));
+	std::string kept;
+	readWhole(victim, kept);
+	expect("a link someone put at the old name isn't written through", linked && kept == "keep");
+	expect("a folder that can't take one gives no file (the update says so and stops)",
+	       newUpdateFile(joinPath(dir, "not-there")).empty());
+	// Neither curl nor wget on PATH: the check finds nothing and the download fails, quietly,
+	// leaving no file behind (the window then says CedarLogic needs curl or wget).
+	const char* oldPath = g_getenv("PATH");
+	const std::string savedPath = oldPath ? oldPath : "";
+	const std::string empty = joinPath(dir, "empty-bin");
+	g_mkdir_with_parents(empty.c_str(), 0700);
+	g_setenv("PATH", empty.c_str(), TRUE);
+	const std::string body = fetch("https://github.invalid/releases");
+	const bool got = download("https://github.invalid/CedarLogic.AppImage", a);
+	if (oldPath) g_setenv("PATH", savedPath.c_str(), TRUE);
+	else g_unsetenv("PATH");
+	expect("no curl or wget: the check gets nothing, without a crash", body.empty());
+	expect("no curl or wget: the download fails and leaves no file", !got && !g_file_test(a.c_str(), G_FILE_TEST_EXISTS));
+	std::remove(b.c_str());
+	std::remove(planted.c_str());
+	std::remove(victim.c_str());
+	return all;
 }
 
 // The .deb's root step with a test key and a stand-in for apt.
@@ -1578,6 +1642,8 @@ int Updater_SelfTest(int argc, char** argv) {
 		ok = updatesig::selfTest(std::string(dir) + "/release-appimage",
 		                         hooksFor(Kind::AppImage, "CedarLogic-Native-0.4.1-" + cpuArch() + ".AppImage", "v0.4.1"), report) && ok;
 		ok = rootStepTest(std::string(dir) + "/rootstep", report) && ok;
+		report += "the AppImage's download file\n";
+		ok = downloadFileTest(std::string(dir) + "/download", report) && ok;
 		removeTree(dir);
 		g_free(dir);
 	}

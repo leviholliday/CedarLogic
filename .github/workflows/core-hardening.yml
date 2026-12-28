@@ -116,6 +116,10 @@ jobs:
           cmake --build build/headless
       - name: Checks
         run: ctest --test-dir build/headless --output-on-failure
+      # Not the engine, but quick and needs nothing: the release scripts'
+      # CL_WAIVE_JOBS never lets a release past a CI job that ran and failed.
+      - name: Release scripts (CL_WAIVE_JOBS)
+        run: bash scripts/tests/waive-jobs-check.sh
 
   thread-sanitizer:
     name: Engine threads under TSan (Check My Circuit's check, the sync engine)
