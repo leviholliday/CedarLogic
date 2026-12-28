@@ -566,6 +566,20 @@ int CircuitWindow::paletteWidth() const {
 	return std::max(kPanelMin, std::min(prefs().sidePanelWidth, most));
 }
 
+int CircuitWindow::sidePanelNarrowest() const {
+	int most = 0;
+	if (paletteBox) {
+		GList* kids = gtk_container_get_children(GTK_CONTAINER(paletteBox));
+		for (GList* k = kids; k; k = k->next) {
+			int m = 0;
+			if (gtk_widget_get_visible(GTK_WIDGET(k->data))) gtk_widget_get_preferred_width(GTK_WIDGET(k->data), &m, nullptr);
+			most = std::max(most, m);
+		}
+		g_list_free(kids);
+	}
+	return std::max(kPanelMin, most);
+}
+
 void CircuitWindow::applyPaletteWidth() {
 	if (paletteBox) gtk_widget_set_size_request(paletteBox, paletteWidth(), -1);
 }
@@ -621,7 +635,8 @@ gboolean CircuitWindow::gripPressCb(GtkWidget*, GdkEventButton* e, gpointer self
 	// As wide as leaves the canvas area (both sides of a split, the
 	// oscilloscope's) kCanvasRoom, whatever else is open beside it.
 	const int areaW = w->scopePaned ? gtk_widget_get_allocated_width(w->scopePaned) : 0;
-	w->gripMaxW = std::max(kPanelMin, std::min(kPanelMax, w->gripStartW + areaW - kCanvasRoom));
+	w->gripMinW = w->sidePanelNarrowest();
+	w->gripMaxW = std::max(w->gripMinW, std::min(kPanelMax, w->gripStartW + areaW - kCanvasRoom));
 	return TRUE;
 }
 
@@ -632,7 +647,7 @@ gboolean CircuitWindow::gripMotionCb(GtkWidget*, GdkEventMotion* e, gpointer sel
 	if (!w->gripMoved && std::abs(dx) < 1) return TRUE;
 	w->gripMoved = true;
 	const int width = (int)std::lround(w->gripStartW + (prefs().panelRight ? -dx : dx));
-	const int now = std::max(kPanelMin, std::min(width, w->gripMaxW));
+	const int now = std::max(w->gripMinW, std::min(width, w->gripMaxW));
 	if (now != prefs().sidePanelWidth) {
 		prefs().sidePanelWidth = now;
 		w->applyPaletteWidth();

@@ -259,7 +259,7 @@ jobs:
           for want in "to a screen reader: Settings' category list is Categories" "Alt+Up on a category in Settings moves it up" "Alt+Down moves it back" \
                       "Move Up to the top: greyed, the keyboard moves on" \
                       "its edge is over the line at its right" "its edge dragged 80 points right" "the settings file keeps the width" \
-                      "a bigger gate size keeps the dragged width" "on the right, dragged 40 points left" "never narrower than 160" \
+                      "a bigger gate size keeps the dragged width" "on the right, dragged 40 points left" "never narrower than 160 or its contents" \
                       "in split view, dragged 60 points" "in focus mode, no edge to drag" "double-clicking its edge: the gate size's width again"; do
             grep -F "PASS " side-panel-check.log | grep -F -- "$want" > /dev/null || { echo "::error::check missing or failed: $want"; exit 1; }
           done

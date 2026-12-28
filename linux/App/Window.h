@@ -385,6 +385,8 @@ public:
 	// The panel's width now (its box's), and the width the gate size gives it.
 	int sidePanelShownWidth() const { return paletteBox ? gtk_widget_get_allocated_width(paletteBox) : 0; }
 	static int gateSizePanelWidth();
+	// The narrowest the edge drags it: kPanelMin, or what its contents need (its category button).
+	int sidePanelNarrowest() const;
 	// The dragged width's limits (the Windows app's): 160 to 800 points, and
 	// at least kCanvasRoom left for the canvas area. The edge's band is
 	// kGripWidth wide, centred on the line.
@@ -451,7 +453,7 @@ private:
 	guint gripIdle = 0;
 	bool gripDragging = false, gripMoved = false;
 	double gripStartX = 0;
-	int gripStartW = 0, gripMaxW = 0;
+	int gripStartW = 0, gripMinW = 0, gripMaxW = 0;
 	void applyPaletteWidth();
 	void placeGrip();
 	void queuePlaceGrip();
