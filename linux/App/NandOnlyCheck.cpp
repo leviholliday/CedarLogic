@@ -334,6 +334,16 @@ gboolean tick(gpointer) {
 		w->runAction("win.palette-parts-nand");
 		welcome::endTourNow();
 		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND, "NAND only picked during it: kept");
+		// Started again after NAND only was picked during it: all parts again,
+		// NAND only back at the end.
+		w->runAction("win.palette-parts-nor");
+		welcome::startTour(w);
+		w->runAction("win.palette-parts-nand");
+		welcome::startTour(w);
+		check(welcome::tourActive() && prefs().paletteParts == CL_PALETTE_PARTS_ALL && offered("AA_AND2"),
+		      "started again with NAND only picked during it: all parts again");
+		welcome::endTourNow();
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND && prefs().paletteTourParts == 0, "and NAND only back after");
 		w->runAction("win.palette-parts-all");
 		welcome::startTour(w);
 		check(prefs().paletteTourParts == 0 && welcome::tourStepText(0).find("for the tour") == std::string::npos,

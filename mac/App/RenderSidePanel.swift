@@ -169,6 +169,15 @@ enum RenderSidePanel {
         prefs.paletteParts = 1
         tour.stop()
         check(prefs.paletteParts == 1, "Guided Tour: NAND only picked during it is kept")
+        // Started again (Help) after NAND only was picked during it: all parts
+        // again, and NAND only back at the end.
+        prefs.paletteParts = 2
+        tour.showAllParts()
+        prefs.paletteParts = 1
+        tour.showAllParts()
+        check(prefs.paletteParts == 0, "Guided Tour started again: all parts again")
+        tour.stop()
+        check(prefs.paletteParts == 1 && store.object(forKey: "cl.paletteParts.tour") == nil, "Guided Tour started again: NAND only back after")
         prefs.paletteParts = 0
         tour.showAllParts()
         check(store.object(forKey: "cl.paletteParts.tour") == nil, "Guided Tour with all parts: nothing changed")
