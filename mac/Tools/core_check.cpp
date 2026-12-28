@@ -1354,6 +1354,48 @@ static void touchingPinsCases() {
 	}
 }
 
+// libFuzzer on the loader (Core hardening, PR #82's CI): a run whose file
+// recorded a crossing with itself (damaged text). Merging trimmed the run's
+// ends to its crossings before dropping the bad one, so it kept a tail out to
+// where the bad crossing had been, past its last real junction. That tail
+// leads nowhere; the next load trimmed it, and Save, Reopen, Save gave a
+// different file. Now the run is trimmed to the crossings it keeps.
+static void deadCrossingCases() {
+	printf("a run is trimmed to the crossings it keeps, not to one it drops\n");
+	const std::string text =
+		"<circuit>\n<CurrentPage>0</CurrentPage>\n<page 0>\n"
+		"<gate>\n<ID>48</ID>\n<type>AE_DFF_LOW</type>\n<position>-33.5,-3.5</position>\n"
+		"<input>\n<ID>IN_0</ID>27 </input>\n<gparam>angle 0.0</gparam></gate>\n"
+		"<gate>\n<ID>49</ID>\n<type>AE_DFF_LOW</type>\n<position>-33.5,5.5</position>\n"
+		"<input>\n<ID>IN_0</ID>27 </input>\n<gparam>angle 0.0</gparam></gate>\n"
+		"<wire>\n<ID>27</ID>\n<shape>\n"
+		"<vsegment>\n<ID>0</ID>\n<points>-39.5,-20.5,-39.5,14.5</points>\n"
+		"<intersection>-39.5 0</intersection>\n<intersection>-1.5 4</intersection>\n<intersection>7.5 5</intersection></vsegment>\n"
+		"<hsegment>\n<ID>4</ID>\n<points>-39.5,-1.5,-36.5,-1.5</points>\n"
+		"<connection>\n<GID>48</GID>\n<name>IN_0</name></connection>\n<intersection>-39.5 0</intersection></hsegment>\n"
+		"<hsegment>\n<ID>5</ID>\n<points>-39.5,7.5,-36.5,7.5</points>\n"
+		"<connection>\n<GID>49</GID>\n<name>IN_0</name></connection>\n<intersection>-39.5 0</intersection></hsegment>"
+		"</shape></wire></page 0></circuit>\n";
+	CLDocument* doc = openText(text);
+	guiWire* w = doc ? doc->circuit.getWire(27) : nullptr;
+	CHECK(w != nullptr && w->numConnections() == 2 && consistent(doc, "on opening"), "a run crossing itself opens");
+	if (w == nullptr) { if (doc) cl_document_close(doc); return; }
+	bool trimmed = false;
+	for (auto& s : w->getSegmentMap())
+		if (s.second.isVertical())
+			trimmed = std::fabs(s.second.begin.y - -1.5f) < 0.001f && std::fabs(s.second.end.y - 7.5f) < 0.001f;
+	CHECK(trimmed, "... its run ends at its two junctions (-1.5 to 7.5), not at -20.5");
+	CHECK(saveIsStable(doc), "... and saves stably");
+	cl_document_close(doc);
+
+	// The fuzzer's file, cut down: opens consistent and saves stably.
+	if (!fixtures.empty()) {
+		CLDocument* fz = openText(readFile(fixtures + "/../../../tests/fixtures/fuzz-dead-crossing.cdl"));
+		CHECK(fz != nullptr && consistent(fz, "on opening") && saveIsStable(fz), "fuzz-dead-crossing.cdl opens consistent and saves stably");
+		if (fz) cl_document_close(fz);
+	}
+}
+
 // ---- Formulas a student types ---------------------------------------------------
 
 // Next tier of the 2026-11 review: the formula reader (Build from Formula, the
@@ -1540,6 +1582,7 @@ int main(int argc, char** argv) {
 	multiWireCases();
 	unknownGateCases();
 	touchingPinsCases();
+	deadCrossingCases();
 	formulaCases();
 	apiGuardCases();
 

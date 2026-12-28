@@ -1222,22 +1222,12 @@ void guiWire::mergeSegments() {
 	headSegment = (segWalk->first);
 	while (segWalk != newSegMap.end()) {
 		wireSegment* nSeg = &(segWalk->second);
-		// trim endpoints first
-		GLPoint2f hsPoint; float hsMin = FLT_MAX, hsMax = -FLT_MAX;
-		for (unsigned int i = 0; i < nSeg->connections.size(); i++) {
-			gateOf(nSeg->connections[i])->getHotspotCoords(nSeg->connections[i].connection, hsPoint.x, hsPoint.y);
-			if (nSeg->isHorizontal()) { hsMin = min(hsMin, hsPoint.x); hsMax = max(hsMax, hsPoint.x); }
-			else { hsMin = min(hsMin, hsPoint.y); hsMax = max(hsMax, hsPoint.y); }
-		}
-		if (nSeg->intersects.size() > 0) { hsMin = min(hsMin, nSeg->intersects.begin()->first); hsMax = max(hsMax, nSeg->intersects.rbegin()->first); }
-		// A segment with no pin and no junction has nothing to trim to; trimming
-		// anyway threw it to +/-FLT_MAX, where it still carried the signal but
-		// never drew. Leave its ends where they are.
-		if (hsMin <= hsMax) {
-			if (nSeg->isVertical()) { nSeg->begin.y = hsMin; nSeg->end.y = hsMax; }
-			else { nSeg->begin.x = hsMin; nSeg->end.x = hsMax; }
-		}
-		// now set the intersects
+		// Set the intersects first, then trim to the ones that are left. Trimmed
+		// first, a crossing about to be dropped here (with itself, with a run
+		// the same way, with a run that isn't there: damaged text) still held
+		// an end out past the last real junction. The tail saved that way leads
+		// nowhere, and the next load trimmed it: the file changed on Save and
+		// Reopen (libFuzzer on the loader, PR #82's CI).
 		map < GLfloat, vector< long > >::iterator isectWalk = (segWalk->second).intersects.begin();
 		while (isectWalk != (segWalk->second).intersects.end()) {
 			set < long > isectSegIDs;
@@ -1269,8 +1259,26 @@ void guiWire::mergeSegments() {
 					std::find(newIsectVector.begin(), newIsectVector.end(), mapped->second) == newIsectVector.end())
 					newIsectVector.push_back(mapped->second);
 			}
+			// A crossing with nothing left at it goes: it isn't a junction to trim to.
+			if (newIsectVector.empty()) { isectWalk = (segWalk->second).intersects.erase(isectWalk); continue; }
 			(isectWalk->second) = newIsectVector;
 			isectWalk++;
+		}
+
+		// Now trim the endpoints, to the pins and the crossings kept.
+		GLPoint2f hsPoint; float hsMin = FLT_MAX, hsMax = -FLT_MAX;
+		for (unsigned int i = 0; i < nSeg->connections.size(); i++) {
+			gateOf(nSeg->connections[i])->getHotspotCoords(nSeg->connections[i].connection, hsPoint.x, hsPoint.y);
+			if (nSeg->isHorizontal()) { hsMin = min(hsMin, hsPoint.x); hsMax = max(hsMax, hsPoint.x); }
+			else { hsMin = min(hsMin, hsPoint.y); hsMax = max(hsMax, hsPoint.y); }
+		}
+		if (nSeg->intersects.size() > 0) { hsMin = min(hsMin, nSeg->intersects.begin()->first); hsMax = max(hsMax, nSeg->intersects.rbegin()->first); }
+		// A segment with no pin and no junction has nothing to trim to; trimming
+		// anyway threw it to +/-FLT_MAX, where it still carried the signal but
+		// never drew. Leave its ends where they are.
+		if (hsMin <= hsMax) {
+			if (nSeg->isVertical()) { nSeg->begin.y = hsMin; nSeg->end.y = hsMax; }
+			else { nSeg->begin.x = hsMin; nSeg->end.x = hsMax; }
 		}
 
 		(segWalk->second).calcBBox();
