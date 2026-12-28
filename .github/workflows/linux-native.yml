@@ -725,8 +725,9 @@ jobs:
             cat resize-1.log
             before=$(sed -n "s/^side panel edge at [0-9]* [0-9]*; \([0-9]*\) wide.*/\1/p" resize-1.log)
             after=$(sed -n "s/^side panel \([0-9]*\) wide at the end (setting \([0-9]*\)).*/\1 \2/p" resize-1.log)
+            # (xvfb-run sends the app's stderr to its stdout.)
             XDG_CONFIG_HOME=$RESIZE xvfb-run -a -s "-screen 0 1600x1000x24" \
-              timeout 60 "$APPIMAGE" $opt --hold 6 --screenshot renders/side-panel/resize-reopened-$side.png res/samples/practice.cdl 2> resize-2.log || true
+              timeout 60 "$APPIMAGE" $opt --hold 6 --screenshot renders/side-panel/resize-reopened-$side.png res/samples/practice.cdl > resize-2.log 2>&1 || true
             cat resize-2.log
             reopened=$(sed -n "s/^side panel \([0-9]*\) wide at the end (setting \([0-9]*\)).*/\1 \2/p" resize-2.log)
             echo "side panel ($side): $before wide, dragged to [$after], reopened [$reopened]"
