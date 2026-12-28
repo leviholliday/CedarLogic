@@ -109,7 +109,7 @@ int cl_page_link_mark(const CLDocument* doc, int page) try {
 		if (std::find(seen.begin(), seen.end(), q->linkGroup) == seen.end()) seen.push_back(q->linkGroup);
 	}
 	return (int)(std::find(seen.begin(), seen.end(), p->linkGroup) - seen.begin());
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 bool cl_pages_all_linked(const CLDocument* doc) try {
 	return doc && !doc->pages.empty() && groupSize(doc, doc->pages[0]->linkGroup) == (int)doc->pages.size();

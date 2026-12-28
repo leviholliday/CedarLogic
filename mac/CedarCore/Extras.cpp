@@ -545,7 +545,7 @@ long cl_simview_light_at(CLDocument* doc, int pageIndex, double x, double y, int
 		return (long)g->getID();
 	}
 	return -1;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 int cl_simview_light_name(CLDocument* doc, int pageIndex, long gate, char* buf, int len) try {
 	GUICanvas* page = doc ? doc->page(pageIndex) : nullptr;
@@ -768,7 +768,7 @@ bool cl_edit_undo_is_close_page(const CLDocument* doc) try {
 	return doc && const_cast<CLDocument*>(doc)->circuit.GetCommandProcessor()->GetUndoName() == "Close Page";
 } CL_API_CATCH
 
-int cl_document_page_to_show(const CLDocument* doc) try { return doc ? doc->pageToShow : -1; } CL_API_CATCH
+int cl_document_page_to_show(const CLDocument* doc) try { return doc ? doc->pageToShow : -1; } CL_API_CATCH_RETURN(-1)
 
 void cl_document_move_page(CLDocument* doc, int from, int to) try {
 	if (doc == nullptr) return;
@@ -791,7 +791,7 @@ int cl_document_page_index(const CLDocument* doc, unsigned long long id) try {
 	for (size_t i = 0; i < doc->pages.size(); i++)
 		if (doc->pages[i] && doc->pages[i]->uid == id) return (int)i;
 	return -1;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 // ---- Memory (RamPopupDialog) -------------------------------------------------------
 
@@ -819,12 +819,12 @@ unsigned long cl_ram_value(CLDocument* doc, long gate, unsigned long address) tr
 long cl_ram_last_read(CLDocument* doc, long gate) try {
 	guiGateRAM* g = ramGate(doc, gate);
 	return g ? g->getLastRead() : -1;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 long cl_ram_last_written(CLDocument* doc, long gate) try {
 	guiGateRAM* g = ramGate(doc, gate);
 	return g ? g->getLastWritten() : -1;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 void cl_ram_set(CLDocument* doc, long gate, unsigned long address, unsigned long value) try {
 	if (ramGate(doc, gate) == nullptr) return;

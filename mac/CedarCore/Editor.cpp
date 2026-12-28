@@ -1080,7 +1080,7 @@ long cl_edit_single_gate(const CLDocument* doc, int pageIndex) try {
 		found = (long)g.first;
 	}
 	return found;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 static const LibraryGate* libraryGateOf(const CLDocument* doc, long gate) {
 	guiGate* g = doc ? doc->circuit.getGate((unsigned long)gate) : nullptr;
@@ -1276,7 +1276,7 @@ int cl_edit_connect_while_moving(CLDocument* doc, int pageIndex, double unitsPer
 	}
 	if (made > 0) page->collisionUpdate();
 	return made;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 int cl_edit_take_back_connects(CLDocument* doc) try {
 	return doc ? discardPendingConnects(doc, doc->gesture) : 0;
@@ -1719,4 +1719,4 @@ int cl_edit_build(CLDocument* doc, int pageIndex, const CLBuildGate* gates, int 
 		if (guiGate* g = id ? doc->circuit.getGate(id) : nullptr) { g->select(); made++; }
 	page->collisionUpdate();
 	return made;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
