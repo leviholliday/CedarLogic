@@ -157,7 +157,7 @@ const std::vector<Page>& pages() {
 		           { "Ctrl+0", "Zoom to fit" },
 		           { "Ctrl+1", "Actual size" },
 		           { "Arrows", "Move around (when nothing's selected)" },
-		           { "Ctrl+.", "Show or hide the side panel" } }),
+		           { "Ctrl+.", "Focus mode: the toolbar and side panel slide away" } }),
 		    p("The minimap under the side panel shows the whole page; its box is what you can see. Click or drag in it to go there.") },
 		  false },
 		{ "tabs", "Tabs", "tab-new-symbolic", "Pages of one circuit.",
@@ -180,8 +180,13 @@ const std::vector<Page>& pages() {
 		    p("Click a switch to flip it; keypads and pulse generators take clicks too."),
 		    p("**Simulation View (Ctrl+R)** is a dark, live presentation of the circuit: signals flow along the wires that are on, and the "
 		      "bar at the bottom shows every switch and light. Space pauses, Escape leaves."),
-		    p("**Projector Mode** (the Simulation menu, or the projector button on that bar) draws Simulation View for the back of the "
+		    p("**Predict** (Simulation ▸ Predict, Then Reveal) covers every light in Simulation View. Click a light (or Tab to it and "
+		      "type 0 or 1; a display takes a hex digit) to guess what it will show, then **Reveal** (Enter) marks each right or wrong "
+		      "and says the score."),
+		    p("**Projector Mode** (the View menu, or the projector button on that bar) draws Simulation View for the back of the "
 		      "room: thick wires, big labels and lights. Escape still leaves Simulation View, and the button turns it off."),
+		    p("To see what a wire carries, turn on **Show a wire's value when you rest on it** (Settings ▸ Canvas): rest the "
+		      "pointer on a wire and it shows 0, 1, Z (floating) or ! (a conflict)."),
 		    p("**Lock** (in the toolbar) stops edits, so a circuit can be shown and played with but not changed. Switches still work.") },
 		  false },
 		{ "analysis", "Truth Tables and the Oscilloscope", "view-grid-symbolic", "See what a circuit does.",
@@ -219,8 +224,14 @@ const std::vector<Page>& pages() {
 		    p("**Files**: opening a .cdl file (from the Files app, or **Ctrl+I**) brings in a copy to work on; the file itself isn't "
 		      "touched, and opening it again finds the copy. To get a file out, **Export as CedarLogic File** saves a copy wherever you "
 		      "like."),
+		    p("**Share Link…** (File menu) copies a link to the circuit: whoever opens it gets the whole circuit, in CedarLogic "
+		      "Online or, from its Open in the App button, here, as a new circuit in Your Circuits. Nothing is uploaded, because the "
+		      "link holds the circuit; one too big for a link says so, and Export sends it as a file instead."),
 		    p("**Versions**: **Ctrl+S** keeps a version. Version History (click the circuit's name) shows them with a picture of each; "
 		      "restoring one keeps the current one too."),
+		    p("**Lab reports**: **File ▸ Export Lab Report…** makes one PDF to hand in, with your name and the date: a picture of "
+		      "each page, the truth table, a Karnaugh map and the simplest formulas for each light (2 to 4 switches), and the "
+		      "oscilloscope's timing diagram. Tick what goes in, in colour or black and white."),
 		    keys({ { "Ctrl+N", "New circuit" },
 		           { "Ctrl+I", "Open a .cdl file from anywhere" },
 		           { "Ctrl+E", "Export an image, with your name under it" },
@@ -228,8 +239,9 @@ const std::vector<Page>& pages() {
 		  false },
 		{ "templates", "Templates and My Parts", "document-new-symbolic", "Start ahead, and reuse what you've built.",
 		  { p("**File ▸ New from Template…** starts a circuit from a **Lab Page** (a title block with your name), a **4-Bit "
-		      "Counter**, a **7-Segment Decoder Starter**, or one of your own. **File ▸ Save as Template…** keeps the circuit "
-		      "you're in as one of yours."),
+		      "Counter**, a **7-Segment Decoder Starter**, the flip-flops and latches, the register, counter and combinational "
+		      "examples, one of four **Classic Mistakes** circuits with a problem to find, or one of your own. **File ▸ Save as "
+		      "Template…** keeps the circuit you're in as one of yours."),
 		    p("**My Parts**: select some gates, choose **Edit ▸ Save as Part…**, and name it. It's at the bottom of the side "
 		      "panel's list (**My Parts**) to drag or click in, and in **Add a Gate (A)** under its name. It drops in as a copy of those "
 		      "gates and wires, so any CedarLogic can open the circuit.") },
@@ -237,6 +249,8 @@ const std::vector<Page>& pages() {
 		{ "settings", "Settings", "preferences-system-symbolic", "Make it yours (Ctrl+,), from File \u25B8 Settings.",
 		  { p("Your name (for exports and the Lab Page), the theme and accent colour, the grid, wires and their colours, the side panel, what the wheel "
 		      "and touchpad do, right-click, duplicating, Tidy Up, and whether Ctrl+Q asks first."),
+		    p("**Actions**: the Actions panel. **Sync**: Your Circuits on your other devices. **Privacy**: crash reports and usage "
+		      "stats, both off unless you turn them on."),
 		    p("**Ctrl+Shift+D** switches between light and dark any time.") },
 		  false },
 		{ "feedback", "Sending Feedback", "mail-message-new-symbolic", "It goes straight to the developer.",

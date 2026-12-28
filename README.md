@@ -2,7 +2,7 @@
 
 # CedarLogic
 
-CedarLogic is a free, open-source digital logic simulator made for classroom teaching. Drag in gates, wire them up and watch the signals move. It has all the basic gates, buses, J-K and D flip-flops, muxes, decoders, RAM and a [Z80 microprocessor](https://en.wikipedia.org/wiki/Zilog_Z80). Press T for the truth table, the Karnaugh maps and the simplest formula, check your circuit against an assignment, and export a lab report.
+CedarLogic is a free, open-source digital logic simulator made for classroom teaching. Drag in gates, wire them up and watch the signals move. It has all the basic gates, buses, J-K and D flip-flops, muxes, decoders, RAM and a [Z80 microprocessor](https://en.wikipedia.org/wiki/Zilog_Z80). Colour gates, labels and wires your way, or show only NAND or NOR gates to build the rest yourself. Press T for the truth table, the Karnaugh maps and the simplest formula, check your circuit against an assignment, and export a lab report.
 
 It is one app on three computers: native apps for **Mac**, **Windows** and **Linux** (the Raspberry Pi too), all on the same simulation engine, and [CedarLogic Online](https://cedarlogic.netlify.app/online-logic-gate-simulator/) in the browser. At [Cedarville University](https://www.cedarville.edu/) students in Computer Architecture 1 have used it to build and simulate a full [Mano machine](https://en.wikipedia.org/wiki/Mano_machine).
 

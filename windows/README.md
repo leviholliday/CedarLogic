@@ -132,7 +132,7 @@ it compiles without a Windows machine:
   mailto link; updates from the test
   build (`Updater`); recovery copies of unsaved work (`Recovery`); the Start
   menu and .cdl files for a copy run from the zip (`Integration`); Settings
-  in the Mac's pages -- General, Appearance, Canvas, Toolbar, Actions, Shortcuts, Sync (`Settings`, on `Form`); every command's keys,
+  in the Mac's pages -- General, Appearance, Canvas, Toolbar, Actions, Shortcuts, Sync, Privacy (`Settings`, on `Form`); your own wire colours (Settings > Appearance) and gate and label colours saved in the circuit (Circuit > Colour); every command's keys,
   changeable in Settings > Shortcuts (`Shortcuts`; Ctrl+Alt ones too, such as
   split view's, which a text box leaves to AltGr), and the searchable list
   of them (`ShortcutsSheet`); Help > Search Commands… (Ctrl+Shift+P,

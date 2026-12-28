@@ -129,6 +129,21 @@ enum HelpBook {
                     ]),
                     .p("Double-click a gate for its settings (a clock's speed, a label's text). Double-click a RAM or ROM to edit its contents."),
                  ]),
+        HelpPage(id: "drawing", title: "Drawing and Notes", icon: "pencil.and.scribble",
+                 line: "Mark up a circuit, and keep notes with it.",
+                 blocks: [
+                    .p("**Draw on the Circuit ({draw})** (the View menu, or the pencil in the toolbar) turns the pointer into a pen. Draw around a part, circle a wire, write a word: the drawing stays where you put it, saved with the circuit, and editing never moves it. Pressure from a tablet pen or the trackpad changes the line."),
+                    .keys([
+                        HelpPage.Key(keys: "P", what: "Pen"),
+                        HelpPage.Key(keys: "H", what: "Highlighter: under the parts, so they stay readable"),
+                        HelpPage.Key(keys: "E", what: "Eraser: takes away whole marks (a tablet pen's eraser end does too)"),
+                        HelpPage.Key(keys: "1 2 3", what: "Thin, medium or thick line"),
+                        HelpPage.Key(keys: "Space + drag", what: "Move around without drawing"),
+                        HelpPage.Key(keys: "Escape", what: "Done drawing"),
+                    ]),
+                    .p("The bar over the bottom of the canvas has the colours, the widths, **Clear** (this page's drawing, and Undo brings it back) and **Hide Drawing** ({showDrawing}). Each mark is one step for Undo."),
+                    .p("**Show Notes ({notes})** opens a pane at the right for your own notes about the circuit. They're saved with it, and Undo there undoes typing, not the circuit. Share Link never includes your notes; it includes the drawing when it's shown."),
+                 ]),
         HelpPage(id: "moving", title: "Moving Around", icon: "arrow.up.and.down.and.arrow.left.and.right",
                  line: "Zoom, pan and the minimap.",
                  blocks: [
@@ -156,12 +171,13 @@ enum HelpBook {
                         HelpPage.Key(keys: "{splitView}", what: "Split view on or off"),
                     ]),
                     .p("Double-click a tab to rename it; drag it along the strip to reorder. Drag a tab **down over the canvas** to split the view, dropping it on the half you want. With a split open, drag tabs between the two sides; a side that runs out of tabs closes."),
+                    .p("TO and FROM links of the same name connect across pages that share links. Right-click a tab and choose **Connect to** to pick which pages connect; tabs that connect share a coloured dot. **Connect All Pages** and **Disconnect All Pages** are in the File menu."),
                  ]),
         HelpPage(id: "sim", title: "Running the Simulation", icon: "play.circle",
                  line: "It runs while you build.",
                  blocks: [
                     .p("The circuit runs all the time. The toolbar pauses and resumes it, **{step}** steps once, and the speed slider sets how long each step takes."),
-                    .p("**Step Clock ({stepClock})** works a clock by hand, one tick at a time. Double-click a clock and turn on **Only on Step Clock**: it holds still at 0. Each Step Clock then takes it to 1 and back to 0, letting the circuit settle after each, so a flip-flop changes once per press. It works running or paused; the clock button beside Step does the same. The flip-flop templates start this way, unless you pick **Running** on the Clock line in New from Template."),
+                    .p("**Step Clock ({stepClock})** works a clock by hand, one tick at a time. Double-click a clock and turn on **Only on Step Clock**: it holds still at 0. Each Step Clock then takes it to 1 and back to 0, letting the circuit settle after each, so a flip-flop changes once per press. It works running or paused; clicking the clock, or the clock button beside Step, does the same. The flip-flop templates start this way, unless you pick **Running** on the Clock line in New from Template."),
                     .p("Click a switch to flip it; keypads and pulse generators take clicks too."),
                     .p("**Simulation View ({simView})** is a dark, live presentation of the circuit: signals flow along the wires that are on, and the bar at the bottom shows every switch and light. Space pauses, Escape leaves."),
                     .p("**Predict** (in Simulation View's bar) covers every light with a ?. Click a light (or Tab to it and press 0 or 1; a display takes a hex digit) to guess what it will show, then **Reveal** (Return): right guesses ring green, wrong ones red. Your guesses stay while you flip switches or step, so you can guess what a light will show after the next step and then check. Once revealed, flipping a switch or stepping covers them again for the next round. A light that shows no clear value gets a dashed ring and isn't scored."),
@@ -201,6 +217,7 @@ enum HelpBook {
                  blocks: [
                     .p("Every circuit lives in **Your Circuits ({openLibrary})** and saves itself a couple of seconds after each change. A new circuit joins it once there's something on it. Open, rename or delete from there, or rename the one you're in by clicking its name at the top of the window."),
                     .p("**Files**: opening a .cdl file (from the Finder, or {importFile}) brings in a copy to work on; the file itself isn't touched, and opening it again finds the copy. To get a file out, **File > Export as CedarLogic File…** saves a copy wherever you like."),
+                    .p("**Share Link…** (File menu) copies a link to the circuit: whoever opens it gets the whole circuit, in CedarLogic Online or, from its Open in the App button, here, as a new circuit in Your Circuits. Nothing is uploaded, because the link holds the circuit; one too big for a link says so, and Export sends it as a file instead."),
                     .p("**Versions**: a version is kept each time you press **{save}**, when you come back after a break, and every half hour while you work, whenever the circuit itself changed (flipping switches doesn't count). File > Version History shows them with a picture of each; restoring keeps the current one too."),
                     .keys([
                         HelpPage.Key(keys: "{newCircuit}", what: "New circuit"),
@@ -215,14 +232,14 @@ enum HelpBook {
         HelpPage(id: "templates", title: "Templates and My Parts", icon: "square.on.square",
                  line: "Start ahead, and reuse what you've built.",
                  blocks: [
-                    .p("**File > New from Template…** starts a circuit from a **Lab Page** (a title block with your name), a **4-Bit Counter**, a **7-Segment Decoder Starter**, any of the flip-flops and latches, one of four **Classic Mistakes** circuits with a problem to find, or one of your own. **File > Save as Template…** keeps the circuit you're in as one of yours, every tab of it. Settings > General can make every new circuit start from one."),
+                    .p("**File > New from Template…** starts a circuit from a **Lab Page** (a title block with your name), a **4-Bit Counter**, a **7-Segment Decoder Starter**, the flip-flops and latches, the register, counter and combinational examples, one of four **Classic Mistakes** circuits with a problem to find, or one of your own. **File > Save as Template…** keeps the circuit you're in as one of yours, every tab of it. Settings > General can make every new circuit start from one."),
                     .p("**My Parts**: select some gates and choose **Edit > Save as Part…**, and name it. It's at the bottom of the side panel's list (**My Parts**) to drag or click in, and in **Add a Gate ({addGate})** under its name. It drops in as a copy of those gates and wires, so any CedarLogic can open the circuit."),
                     .tip("Right-click a part (in the side panel or in Add a Gate) to rename or delete it. Your templates rename and delete from New from Template."),
                  ]),
         HelpPage(id: "settings", title: "Settings", icon: "gearshape",
                  line: "Make it yours (⌘,).",
                  blocks: [
-                    .p("**General**: your name for exports, how circuits open, what new circuits start from, quitting, the status bar and updates. **Appearance**: theme, the app's colour (CedarLogic green, or another), tabs, the grid, wires and their colours, and the palette. **Canvas**: what scrolling does, right-click, duplicating and Tidy Up. **Toolbar**: its style and which tools it shows. **Shortcuts**: change any shortcut. **Privacy**: anonymous crash reports and usage stats, both off unless you turn them on, what's sent, and deleting it."),
+                    .p("**General**: your name for exports, how circuits open, what new circuits start from, quitting, the status bar and updates. **Appearance**: theme, the app's colour (CedarLogic green, or another), tabs, the grid, wires and their colours, and the palette. **Canvas**: what scrolling does, right-click, duplicating and Tidy Up. **Toolbar**: its style and which tools it shows. **Actions**: the Actions panel. **Shortcuts**: change any shortcut. **Sync**: Your Circuits on your other devices. **Privacy**: anonymous crash reports and usage stats, both off unless you turn them on, what's sent, and deleting it."),
                     .p("**{darkMode}** switches between light and dark any time."),
                  ]),
     ]
