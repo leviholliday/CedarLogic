@@ -899,9 +899,10 @@ void Session::checkEdited(int a, const std::string& before) {
 	editsLost++;
 	if (firstLost < 0) firstLost = a;
 	if (editsLost <= 3)
-		sayf("note  a change left the window unedited at action %d (%s): the engine's edited flag %d, the last undo step \u201C%s\u201D, "
-		     "the file %s; what changed: %s; the file against the circuit: %s\n",
-		     a, gActionName.load(), cl_document_is_edited(doc()), cl_edit_undo_name(doc()), w->filePath().empty() ? "(none)" : "in Your Circuits",
+		sayf("note  a change left the window unedited at action %d (%s): the engine's edited flag %d, the last undo step \u201C%s\u201D "
+		     "(%d steps, redo %d), Tidy Up's preview %s, busy %d, the file %s; what changed: %s; the file against the circuit: %s\n",
+		     a, gActionName.load(), cl_document_is_edited(doc()), cl_edit_undo_name(doc()), cl_edit_undo_count(doc()),
+		     cl_edit_can_redo(doc()), w->tidyActive() ? "on show" : "not up", w->busyEditing(), w->filePath().empty() ? "(none)" : "in Your Circuits",
 		     firstDifference(before, now).c_str(), disk.empty() ? "(no file)" : firstDifference(disk, now).c_str());
 }
 
@@ -1416,11 +1417,11 @@ void Session::action(int a) {
 		pump(0.03);
 		if (!w->tidyActive()) break;
 		const int r = rng.below(5);
-		if (r == 0) canvasKey(VK_RETURN);
-		else if (r == 1) canvasKey(VK_ESCAPE);
-		else if (r == 2) { canvasKey(VK_TAB); pump(0.02); w->run(CMD_TIDY_KEEP); }
-		else if (r == 3) w->run(CMD_TIDY_REVERT);
-		// else: left on show for the next action
+		if (r == 0) { named("Tidy Up and its preview, kept (Enter)"); canvasKey(VK_RETURN); }
+		else if (r == 1) { named("Tidy Up and its preview, put back (Esc)"); canvasKey(VK_ESCAPE); }
+		else if (r == 2) { named("Tidy Up and its preview, the other way (Tab), kept"); canvasKey(VK_TAB); pump(0.02); w->run(CMD_TIDY_KEEP); }
+		else if (r == 3) { named("Tidy Up and its preview, put back"); w->run(CMD_TIDY_REVERT); }
+		else named("Tidy Up and its preview, left on show");
 		break;
 	}
 	case 85: named("lock the circuit"); w->run(CMD_LOCK); break;
@@ -1627,6 +1628,14 @@ void Session::run(int actions) {
 			sayf("note  the first exception into the app's guard came in action %d (%s)\n", a, gActionName.load());
 		if (health::d2dFailures > d2dBefore && d2dBefore == 0)
 			sayf("note  the first Direct2D failure came in action %d (%s)\n", a, gActionName.load());
+		{  // TEMP trace (diagnostic; remove)
+			static int traceAt = [] { wchar_t e[32]; return GetEnvironmentVariableW(L"CL_SESSION_TRACE", e, 32) > 0 ? _wtoi(e) : -1; }();
+			if (traceAt >= 0 && a >= traceAt - 12 && a <= traceAt + 1)
+				sayf("trace %d (%s): changed %d, dirty %d, engine %d, tidy %d, steps %d \u201C%s\u201D, busy %d, floating %d, page %d/%d, sim %d\n", a,
+				     gActionName.load(), shape(textNow()) != before, w->isDirty(), cl_document_is_edited(doc()), w->tidyActive(),
+				     cl_edit_undo_count(doc()), cl_edit_undo_name(doc()), w->busyEditing(), w->isFloating(), w->currentPage(),
+				     cl_document_page_count(doc()), w->simView());
+		}
 		checkEdited(a, before);
 		checkTitle(a);
 		checkHistory(a);
