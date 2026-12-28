@@ -574,6 +574,8 @@ private:
 
 	// What was seen along the way.
 	int editsChecked = 0, editsLost = 0, firstLost = -1, editsReordered = 0;
+	static const int kRecent = 8;
+	std::string recent[kRecent];   // the last few actions, for a lost edit's note
 	int titleWrong = 0, firstTitleWrong = -1;
 	int pauses = 0, pausesUnsaved = 0, pausesStale = 0, firstStale = -1;
 	int saves = 0, savesDiffer = 0, reopenDiffer = 0, reopenReordered = 0;
@@ -904,6 +906,11 @@ void Session::checkEdited(int a, const std::string& before) {
 		     a, gActionName.load(), cl_document_is_edited(doc()), cl_edit_undo_name(doc()), cl_edit_undo_count(doc()),
 		     cl_edit_can_redo(doc()), w->tidyActive() ? "on show" : "not up", w->busyEditing(), w->filePath().empty() ? "(none)" : "in Your Circuits",
 		     firstDifference(before, now).c_str(), disk.empty() ? "(no file)" : firstDifference(disk, now).c_str());
+	if (editsLost <= 3) {
+		std::string trail;
+		for (int k = std::max(0, a - kRecent + 1); k < a; k++) trail += "\n      " + recent[k % kRecent];
+		sayf("      the actions before it:%s\n", trail.c_str());
+	}
 }
 
 void Session::checkTitle(int a) {
@@ -1628,14 +1635,8 @@ void Session::run(int actions) {
 			sayf("note  the first exception into the app's guard came in action %d (%s)\n", a, gActionName.load());
 		if (health::d2dFailures > d2dBefore && d2dBefore == 0)
 			sayf("note  the first Direct2D failure came in action %d (%s)\n", a, gActionName.load());
-		{  // TEMP trace (diagnostic; remove)
-			static int traceAt = [] { wchar_t e[32]; return GetEnvironmentVariableW(L"CL_SESSION_TRACE", e, 32) > 0 ? _wtoi(e) : -1; }();
-			if (traceAt >= 0 && a >= traceAt - 12 && a <= traceAt + 1)
-				sayf("trace %d (%s): changed %d, dirty %d, engine %d, tidy %d, steps %d \u201C%s\u201D, busy %d, floating %d, page %d/%d, sim %d\n", a,
-				     gActionName.load(), shape(textNow()) != before, w->isDirty(), cl_document_is_edited(doc()), w->tidyActive(),
-				     cl_edit_undo_count(doc()), cl_edit_undo_name(doc()), w->busyEditing(), w->isFloating(), w->currentPage(),
-				     cl_document_page_count(doc()), w->simView());
-		}
+		recent[a % kRecent] = strf("%d %s (%s%s, %d steps)", a, gActionName.load(), w->isDirty() ? "edited" : "not edited",
+		                           w->tidyActive() ? ", Tidy Up's preview up" : "", cl_edit_undo_count(doc()));
 		checkEdited(a, before);
 		checkTitle(a);
 		checkHistory(a);
