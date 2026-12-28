@@ -21,7 +21,7 @@
 #endif
 
 #ifndef CL_VERSION
-#define CL_VERSION "4.1.1"
+#define CL_VERSION "4.2.0"
 #endif
 #ifndef CL_BUILD_NUMBER
 #define CL_BUILD_NUMBER 0

@@ -19,7 +19,7 @@
 #define CL_CALLBACK(...) G_CALLBACK((__VA_ARGS__))
 #define CL_APP_ID "edu.cedarville.CedarLogic"
 #ifndef CL_VERSION
-#define CL_VERSION "4.1.1"
+#define CL_VERSION "4.2.0"
 #endif
 
 // ---- Settings ------------------------------------------------------------------
@@ -296,7 +296,7 @@ void openExternally(GtkWindow* parent, const std::string& uri);
 // Help > Learn Logic Online…: the website's lessons (the Mac's AppActions.learnOnlineURL).
 constexpr const char* kLearnOnlineUrl = "https://cedarlogic.netlify.app/learn/";
 // Help > Release Notes: this version's notes on the website's What's New page
-// (cedarlogic.netlify.app/whats-new/#v4.1.1; the page itself for a version that
+// (cedarlogic.netlify.app/whats-new/#v4.2; the page itself for a version that
 // isn't one): the shared clnotes::versionNotesLink (mac/CedarCore/ReleaseNotes.h).
 std::string releaseNotesUrl();
 

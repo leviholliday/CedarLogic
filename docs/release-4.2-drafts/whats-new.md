@@ -18,7 +18,7 @@ to release day and `until` about six weeks later, then check it:
   "platforms": ["linux", "windows"],
   "eyebrow": "CedarLogic 4.2",
   "title": "What's new in this update",
-  "text": "Pick your own wire colours, give gates and labels colours, and try NAND only or NOR only in View > Side Panel. The side panel can be sorted or moved to the right, and Help > Search Commands (Ctrl+Shift+P) finds any menu command.",
+  "text": "Pick your own wire colours, give gates and labels colours, and try NAND only or NOR only in View > Side Panel, with new exercises in File > New from Template. The side panel can be sorted, moved to the right or (on Linux) dragged wider, and Help > Search Commands (Ctrl+Shift+P) finds any menu command.",
   "note": "The full notes are on the website.",
   "button": "Read the Notes",
   "later": 3,

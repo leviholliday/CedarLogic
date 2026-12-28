@@ -31,7 +31,7 @@
 
 #define CL_APP_NAME "CedarLogic"
 #ifndef CL_VERSION
-#define CL_VERSION "4.1.1"
+#define CL_VERSION "4.2.0"
 #endif
 
 // ---- Settings ------------------------------------------------------------------
@@ -342,7 +342,7 @@ void openExternally(HWND parent, const std::string& target);
 // Help > Learn Logic Online…: the website's lessons (the Mac's AppActions.learnOnlineURL).
 const char* const kLearnOnlineUrl = "https://cedarlogic.netlify.app/learn/";
 // Help > Release Notes: this version's notes on the website's What's New page
-// (cedarlogic.netlify.app/whats-new/#v4.1.1; the page itself for a version that
+// (cedarlogic.netlify.app/whats-new/#v4.2; the page itself for a version that
 // isn't one): the shared clnotes::versionNotesLink (mac/CedarCore/ReleaseNotes.h).
 std::string releaseNotesUrl();
 // Handle a key the whole app answers to (Ctrl+S, Ctrl+Tab...). True when it
