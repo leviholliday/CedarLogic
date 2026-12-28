@@ -26,6 +26,8 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 - Pictures from Copy Image and Export as Image keep their lines thick enough to see at 2x and above. (Mac, Windows, Linux)
 - A wire between two pins on the same spot stays on both when it's redrawn, by Straighten or on opening a damaged file. (Mac, Windows, Linux)
 - Show All Parts, on the side panel's NAND Only or NOR Only note, works from the keyboard: Tab to it from the panel's search box, then Enter or Space. (Windows)
+- Opening an older version after a newer one no longer wipes the newer one's settings: settings a version doesn't know are kept when it saves. (Windows, Linux)
+- If something goes wrong inside a Classroom or Sync action, the window says so instead of waiting for ever. (Mac)
 - Usage stats (when they're on) count a command run from the Keyboard Shortcuts list, as they count it from the menu or Search Commands. Only the command is recorded. (Windows)
 
 ## [4.1.1] - 2026-12-01

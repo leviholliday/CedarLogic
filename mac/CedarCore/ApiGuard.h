@@ -14,6 +14,21 @@
 // (cl_api_errors_caught). mac/Tools/api-guard.py checks that every function has
 // it, and adds it with --fix; ctest runs the check.
 //
+// Two kinds of call need more than that, and api-guard.py checks they have it:
+//
+//   - One whose "nothing" or failure is another value (-1 for "none" or "not
+//     done", a field's fallback) returns that instead, not a 0 that would mean
+//     something (the first step, a gate, success):
+//       int cl_edit_build(...) try { ... } CL_API_CATCH_RETURN(-1)
+//   - One that hands on a done callback (Classroom, Sync). Stopped before it
+//     was handed on, nothing would ever call it, and a window waiting for it
+//     would wait for ever; so the catch calls it, as failed (on the calling
+//     thread, the UI's, as those calls are made):
+//       void cl_sync_link(..., CLSyncDone done, void* ctx) try { ... }
+//       CL_API_CATCH_DONE(if (done) done(ctx, false, cl::kApiFailedMessage))
+//     Each of those calls hands its callback on as its last step, so a call
+//     that stopped never has it called twice.
+//
 // Header-only, so the small tools that compile one CedarCore file on its own
 // (message_check, notes_check) need nothing more.
 
@@ -47,9 +62,23 @@ struct ApiFailed {
 	operator const char*() const noexcept { return ""; }
 };
 
+// What a done callback is told when its call stopped.
+inline const char* const kApiFailedMessage = "Something went wrong. Try again.";
+
+// For a call that reports why in an error buffer: says so there, and is -1.
+inline int apiFailedWithError(char* error, int errorLen) noexcept {
+	if (error && errorLen > 0) {
+		std::snprintf(error, (size_t)errorLen, "%s", kApiFailedMessage);
+	}
+	return -1;
+}
+
 }  // namespace cl
 
 #define CL_API_CATCH catch (...) { cl::apiException(__func__); return cl::ApiFailed(); }
 #define CL_API_CATCH_VOID catch (...) { cl::apiException(__func__); }
+#define CL_API_CATCH_RETURN(value) catch (...) { cl::apiException(__func__); return value; }
+// (A callback that throws back is ignored: nothing may leave the call.)
+#define CL_API_CATCH_DONE(...) catch (...) { cl::apiException(__func__); try { __VA_ARGS__; } catch (...) { } }
 
 #endif

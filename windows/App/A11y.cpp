@@ -9,6 +9,8 @@
 #include "Palette.h"
 #include "Window.h"
 
+#include <commctrl.h>
+
 #include <algorithm>
 #include <cctype>
 
@@ -35,11 +37,35 @@ IAccPropServices* services() {
 	return s;
 }
 
+// What's put on a window stays with the annotation service, kept by its
+// handle, after the window is gone: a dialog opened again and again would
+// add more each time, and a new window given the same handle would be read
+// with the old one's name. So it's all cleared as the window goes (its last
+// message, WM_NCDESTROY).
+int g_cleared = 0;
+const UINT_PTR kClearId = 0xA11C;
+LRESULT CALLBACK clearOnDestroy(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR) {
+	if (msg == WM_NCDESTROY) {
+		if (IAccPropServices* s = services()) {
+			const MSAAPROPID all[] = { kName, kValue, kDescription, kRole, kState };
+			s->ClearHwndProps(h, OBJID_CLIENT, CHILDID_SELF, all, (int)(sizeof all / sizeof all[0]));
+			g_cleared++;
+		}
+		RemoveWindowSubclass(h, clearOnDestroy, id);
+	}
+	return DefSubclassProc(h, msg, wp, lp);
+}
+// (Once per window: the same subclass again just replaces itself.)
+void clearWhenDestroyed(HWND hwnd) { SetWindowSubclass(hwnd, clearOnDestroy, kClearId, 0); }
+
 void setString(HWND hwnd, const GUID& prop, const std::string& text) {
 	IAccPropServices* s = services();
 	if (s == nullptr || hwnd == nullptr) return;
-	if (text.empty()) s->ClearHwndProps(hwnd, OBJID_CLIENT, CHILDID_SELF, &prop, 1);
-	else s->SetHwndPropStr(hwnd, OBJID_CLIENT, CHILDID_SELF, prop, W(text).c_str());
+	if (text.empty()) {
+		s->ClearHwndProps(hwnd, OBJID_CLIENT, CHILDID_SELF, &prop, 1);
+	} else if (SUCCEEDED(s->SetHwndPropStr(hwnd, OBJID_CLIENT, CHILDID_SELF, prop, W(text).c_str()))) {
+		clearWhenDestroyed(hwnd);
+	}
 }
 
 // UI Automation's notification (Windows 10 1709 and later), looked up as
@@ -63,7 +89,7 @@ void setNumber(HWND hwnd, const GUID& prop, DWORD n) {
 	VariantInit(&v);
 	v.vt = VT_I4;
 	v.lVal = (LONG)n;
-	s->SetHwndProp(hwnd, OBJID_CLIENT, CHILDID_SELF, prop, v);
+	if (SUCCEEDED(s->SetHwndProp(hwnd, OBJID_CLIENT, CHILDID_SELF, prop, v))) clearWhenDestroyed(hwnd);
 }
 }  // namespace
 
@@ -95,6 +121,8 @@ void announce(HWND hwnd, const std::string& text) {
 }
 
 const std::string& lastAnnouncement() { return g_last; }
+
+int clearedOnDestroy() { return g_cleared; }
 
 Read read(HWND hwnd) {
 	Read r;
@@ -438,11 +466,21 @@ void CALLBACK tick(HWND, UINT, UINT_PTR id, DWORD) {
 	if (!w) { KillTimer(nullptr, id); check(false, "a window"); g_finish(1); return; }
 	const HWND edit = searchEdit();
 	switch (g_step++) {
-	case 0:
+	case 0: {
 		contrastChecks();
 		noteChecks(w);
+		// A window that's annotated has it cleared as it goes, once.
+		const int before = clearedOnDestroy();
+		HWND gone = CreateWindowExW(0, L"STATIC", L"", WS_CHILD, 0, 0, 10, 10, w->window(), nullptr, GetModuleHandleW(nullptr), nullptr);
+		setName(gone, "Going");
+		setRole(gone, ROLE_SYSTEM_LINK);
+		const bool named = read(gone).name == "Going";
+		DestroyWindow(gone);
+		check(gone && named && clearedOnDestroy() == before + 1,
+		      strf("a window's labels are cleared as it's destroyed (cleared %d, wanted 1)", clearedOnDestroy() - before));
 		PostMessageW(w->window(), WM_COMMAND, CMD_SEARCH_COMMANDS, 0);
 		break;
+	}
 	case 1:
 		check(edit && read(edit).name == "Search commands" && GetFocus() == edit && startsWith(lastAnnouncement(), "Type part of a command"),
 		      "Search Commands: its box is named, has the keyboard, and says what to type (" + lastAnnouncement() + ")");

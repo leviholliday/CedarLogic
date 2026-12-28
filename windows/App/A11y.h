@@ -34,6 +34,9 @@ void changed(HWND hwnd);
 void announce(HWND hwnd, const std::string& text);
 // The last line given to announce() (said or not), for the checks.
 const std::string& lastAnnouncement();
+// How many annotated windows have had theirs cleared as they were destroyed
+// (each set* call above arranges it), for the checks.
+int clearedOnDestroy();
 
 // What a screen reader gets for `hwnd`, read back through MSAA as it would
 // (for the checks): its name, value, description and role.

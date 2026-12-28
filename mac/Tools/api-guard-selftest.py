@@ -57,5 +57,19 @@ check(code == 1, "finding no functions at all fails", out)
 code, out, fixed = run("void cl_two(int a);", BARE, "--fix")
 check("void cl_two(int a) try {" in fixed and "CL_API_CATCH_VOID" in fixed and '#include "ApiGuard.h"' in fixed, "--fix adds the guard", fixed)
 
+MINUS = "int cl_three(int a) try { if (a) return -1; return 0; } CL_API_CATCH\n"
+code, out, _ = run("int cl_three(int a);", MINUS)
+check(code == 1 and "cl_three: returns -1" in out, "a -1 result with plain CL_API_CATCH fails", out)
+code, out, _ = run("int cl_three(int a);", MINUS.replace("CL_API_CATCH\n", "CL_API_CATCH_RETURN(-1)\n"))
+check(code == 0, "... and with CL_API_CATCH_RETURN(-1) passes", out)
+DONE = "void cl_four(CLSyncDone done, void* ctx) try { (void)done; (void)ctx; } CL_API_CATCH_VOID\n"
+code, out, _ = run("void cl_four(CLSyncDone done, void* ctx);", DONE)
+check(code == 1 and "cl_four: takes a done callback" in out, "a done callback with CL_API_CATCH_VOID fails", out)
+code, out, _ = run("void cl_four(CLSyncDone done, void* ctx);", DONE.replace("CL_API_CATCH_VOID", "CL_API_CATCH_DONE(if (done) done(ctx))"))
+check(code == 0, "... and with CL_API_CATCH_DONE passes", out)
+LIVE = "#define FIELD(name, fallback) \\\n\tint cl_field_##name(void) try { return fallback; } CL_API_CATCH\nFIELD(x, -1)\n"
+code, out, _ = run("int cl_field_x(void);", LIVE)
+check(code == 1 and "made with -1" in out, "a macro's -1 fallback with plain CL_API_CATCH fails", out)
+
 print("api guard selftest: %d FAILED" % failed if failed else "api guard selftest: all passed")
 sys.exit(1 if failed else 0)

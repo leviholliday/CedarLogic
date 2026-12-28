@@ -8,8 +8,10 @@
 #include "CedarSync.h"
 #include "SyncInternal.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include "ApiGuard.h"
 
 namespace {
@@ -351,7 +353,7 @@ void cl_sync_turn_on(CLSyncEngine* e, CLSyncDone done, void* ctx) try {
 	e->engine->turnOn([done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(if (done) done(ctx, false, cl::kApiFailedMessage))
 
 void cl_sync_preview(CLSyncEngine* e, const char* code, CLSyncPreviewDone done, void* ctx) try {
 	if (!e) return;
@@ -360,14 +362,14 @@ void cl_sync_preview(CLSyncEngine* e, const char* code, CLSyncPreviewDone done, 
 		for (const std::string& d : pv.devices) devices += (devices.empty() ? "" : "\n") + d;
 		if (done) done(ctx, ok, message.c_str(), pv.circuits, devices.c_str());
 	});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(if (done) done(ctx, false, cl::kApiFailedMessage, 0, ""))
 
 void cl_sync_link(CLSyncEngine* e, const char* code, CLSyncDone done, void* ctx) try {
 	if (!e) return;
 	e->engine->link(orEmpty(code), [done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(if (done) done(ctx, false, cl::kApiFailedMessage))
 
 void cl_sync_turn_off(CLSyncEngine* e, bool removeSyncedCircuits) try {
 	if (e) e->engine->turnOff(removeSyncedCircuits);
@@ -378,14 +380,14 @@ void cl_sync_delete_synced_copy(CLSyncEngine* e, CLSyncDone done, void* ctx) try
 	e->engine->deleteSyncedCopy([done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(if (done) done(ctx, false, cl::kApiFailedMessage))
 
 void cl_sync_start_over(CLSyncEngine* e, CLSyncDone done, void* ctx) try {
 	if (!e) return;
 	e->engine->startOver([done, ctx](bool ok, std::string message) {
 		if (done) done(ctx, ok, message.c_str());
 	});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(if (done) done(ctx, false, cl::kApiFailedMessage))
 
 void cl_sync_answer(void* token, bool yes) try {
 	auto* fn = static_cast<std::function<void(bool)>*>(token);
@@ -447,10 +449,30 @@ void cl_sync_quitting(CLSyncEngine* e, CLSyncQuitDone done, void* ctx) try {
 		if (done) done(ctx);
 		return;
 	}
-	e->engine->quitting([done, ctx] {
-		if (done) done(ctx);
-	});
-} CL_API_CATCH_VOID
+	// Once, whichever comes first: the engine's call, or (should this stop
+	// partway, with the engine perhaps holding it) the one here.
+	auto fired = std::make_shared<std::atomic<bool>>(false);
+	try {
+		e->engine->quitting([done, ctx, fired] {
+			if (!fired->exchange(true) && done) done(ctx);
+		});
+	} catch (...) {
+		cl::apiException(__func__);
+		if (!fired->exchange(true) && done) done(ctx);
+	}
+} CL_API_CATCH_DONE(if (done) done(ctx))   // before the engine had it
+
+// A pairing that stopped on an error as it started (ApiGuard.h): the engine
+// lets go of it, so `done` can't come twice, and it's told so.
+static void pairStopped(CLSyncEngine* e, CLSyncPairDone done, void* ctx) {
+	if (e) {
+		try {
+			e->engine->pairCancel();
+		} catch (...) {
+		}
+	}
+	if (done) done(ctx, CL_SYNC_PAIR_FAILED, cl::kApiFailedMessage, "");
+}
 
 void cl_sync_pair_start(CLSyncEngine* e, CLSyncPairShow show, CLSyncPairDone done, void* ctx) try {
 	if (!e) return;
@@ -464,7 +486,7 @@ void cl_sync_pair_start(CLSyncEngine* e, CLSyncPairShow show, CLSyncPairDone don
 		[done, ctx](int result, const std::string& text, const std::string& from) {
 			if (done) done(ctx, result, text.c_str(), from.c_str());
 		});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(pairStopped(e, done, ctx))
 
 void cl_sync_pair_cancel(CLSyncEngine* e) try {
 	if (e) e->engine->pairCancel();
