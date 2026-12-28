@@ -2,7 +2,10 @@
 // (UsageStats.swift), asked once: on the welcome's "A small favour" page for
 // a new install, or as a sheet over the circuit window for everyone else
 // (after What's New, before Show Me Around). Settings > Privacy changes it
-// later, shows what's sent and deletes it. A lab's policy keys
+// later, shows what's sent and deletes it. From 4.2, someone who doesn't
+// send usage stats is asked once more after each normal update (StatsAsk,
+// the rules and words in CedarStatsAsk.h), in a sheet of its own that waits
+// for Show Me Around too. A lab's policy keys
 // (DisableCrashReporting, DisableUsageStats) switch either off for everyone
 // and grey it out. docs/PRIVACY.md has the same words as "See exactly what's sent".
 
@@ -33,6 +36,8 @@ enum PrivacyConsent {
         if usageOffered && UsageStats.shared.on != usage { UsageStats.shared.set(usage) }
         d.set(true, forKey: askedKey)
         d.set(choice.rawValue, forKey: choiceKey)
+        // Answered at this version: not asked again about usage stats until the next.
+        StatsAsk.markDone()
     }
     /// Yes, No thanks, or the two switches as they're set.
     static func answer(_ choice: PrivacyChoice, crash: Bool = false, usage: Bool = false) {
@@ -60,8 +65,10 @@ enum PrivacyConsent {
     /// circuit window has the keys, with no launch screen, welcome, What's
     /// New or other sheet over it, and asks there. Never in test and picture
     /// runs (the launch focus check does, as a real launch would).
+    /// The same watch asks about usage stats again after a normal update
+    /// (StatsAsk), once Show Me Around isn't starting either.
     static func askWhenReady() {
-        guard !asked, anythingToAsk, !ShowMeAround.quiet, timer == nil, sheet == nil else { return }
+        guard (!asked && anythingToAsk) || StatsAsk.due, !ShowMeAround.quiet, timer == nil, sheet == nil else { return }
         readySince = nil
         let t = Timer(timeInterval: 0.3, repeats: true) { _ in MainActor.assumeIsolated { PrivacyConsent.tick() } }
         RunLoop.main.add(t, forMode: .common)
@@ -71,12 +78,15 @@ enum PrivacyConsent {
     private static func stopWatching() { timer?.invalidate(); timer = nil }
 
     private static func tick() {
-        guard !asked, anythingToAsk else { stopWatching(); return }
-        guard owed, let w = readyWindow() else { readySince = nil; return }
+        let first = !asked && anythingToAsk
+        guard first || StatsAsk.due else { stopWatching(); return }
+        // The first question holds Show Me Around back; asking again waits for it.
+        let ready = first ? (owed ? readyWindow() : nil) : (ShowMeAround.shared.watching ? nil : readyWindow())
+        guard let w = ready else { readySince = nil; return }
         if readySince == nil { readySince = Date(); return }
         guard Date().timeIntervalSince(readySince!) > 0.6 else { return }
         stopWatching()
-        present(on: w)
+        if first { present(on: w) } else { present(on: w, statsAsk: true) }
     }
 
     static func readyWindow() -> NSWindow? {
@@ -97,11 +107,22 @@ enum PrivacyConsent {
     /// slid in, each resize asked for another constraints pass, and AppKit
     /// threw ("more Update Constraints in Window passes than there are
     /// views") and the app crashed, on first launch and after an update.
-    static func present(on w: NSWindow, unseen: Bool = false) {
+    ///
+    /// `statsAsk`: asking again about usage stats (StatsAskSheet), not the first question.
+    static func present(on w: NSWindow, unseen: Bool = false, statsAsk: Bool = false) {
         guard sheet == nil else { return }
-        let size = sheetSize()
-        let host = NSHostingView(rootView: PrivacyAskSheet(height: size.height))
-        host.sizingOptions = []
+        StatsAsk.shownThisLaunch = true
+        let size = statsAsk ? StatsAskSheet.size() : sheetSize()
+        let host: NSView
+        if statsAsk {
+            let h = NSHostingView(rootView: StatsAskSheet(height: size.height))
+            h.sizingOptions = []
+            host = h
+        } else {
+            let h = NSHostingView(rootView: PrivacyAskSheet(height: size.height))
+            h.sizingOptions = []
+            host = h
+        }
         host.frame = NSRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
         let s = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
@@ -110,7 +131,8 @@ enum PrivacyConsent {
         s.setContentSize(size)
         s.contentMinSize = size
         s.contentMaxSize = size
-        s.identifier = NSUserInterfaceItemIdentifier("cl.privacyAsk")
+        s.identifier = NSUserInterfaceItemIdentifier(statsAsk ? StatsAsk.sheetId : "cl.privacyAsk")
+        s.title = statsAsk ? CL_STATS_ASK_TITLE : PrivacyCopy.title
         s.appearance = NSAppearance(named: .darkAqua)
         if unseen { s.alphaValue = 0; s.ignoresMouseEvents = true }
         sheet = s
@@ -134,6 +156,12 @@ enum PrivacyConsent {
         answer(choice, crash: crash, usage: usage)
         closeSheet()
         ShowMeAround.shared.startWhenReady()
+    }
+
+    /// Asking again's buttons (CL_STATS_ASK_ANSWER_...).
+    static func statsAskAnswered(_ a: Int32) {
+        StatsAsk.answer(a)
+        closeSheet()
     }
 
     /// The sheet away (answered, or a self-test done with it).
@@ -180,7 +208,6 @@ struct PrivacyAskView: View {
     @State private var crash = CrashReports.allowed ?? false
     @State private var usage = UsageStats.shared.on
     @State private var showSent = false
-    @State private var glow = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 14 : 18) {
@@ -200,40 +227,9 @@ struct PrivacyAskView: View {
             Text(PrivacyCopy.later).font(.system(size: 11.5)).foregroundStyle(BrandText.faint)
         }
         .sheet(isPresented: $showSent) { WhatsSentView { showSent = false } }
-        .onAppear {
-            // Once, as the page comes up: the card's edge lights and settles.
-            withAnimation(.easeOut(duration: 0.5).delay(0.25)) { glow = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation(.easeInOut(duration: 0.9)) { glow = false } }
-        }
     }
 
-    private var note: some View {
-        HStack(alignment: .top, spacing: 16) {
-            // The intro's lamp, lit.
-            ZStack {
-                Circle().fill(Color(.sRGB, red: 1, green: 196 / 255, blue: 64 / 255).opacity(0.18)).frame(width: 34, height: 34)
-                Circle().fill(Color(.sRGB, red: 1, green: 196 / 255, blue: 64 / 255)).frame(width: 18, height: 18)
-                    .overlay(Circle().strokeBorder(Color(.sRGB, red: 230 / 255, green: 160 / 255, blue: 20 / 255), lineWidth: 2))
-                    .shadow(color: Color(.sRGB, red: 1, green: 196 / 255, blue: 64 / 255).opacity(0.8), radius: 8)
-            }
-            .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("\u{201C}" + PrivacyCopy.note + "\u{201D}")
-                    .font(.system(size: compact ? 13.5 : 14.5)).lineSpacing(2.5).foregroundStyle(BrandText.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("\u{2014} " + PrivacyCopy.signature).font(.system(size: 12).italic()).foregroundStyle(BrandText.secondary)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Brand.neon.opacity(glow ? 0.1 : 0.05)))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2).fill(Brand.neon.opacity(0.8)).frame(width: 3).padding(.vertical, 14)
-        }
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(Brand.neon.opacity(glow ? 0.7 : 0.22), lineWidth: glow ? 1.4 : 1))
-        .shadow(color: Brand.neon.opacity(glow ? 0.3 : 0), radius: 14)
-    }
+    private var note: some View { PrivacyNoteCard(text: PrivacyCopy.note, signature: PrivacyCopy.signature, compact: compact) }
 
     private var buttons: some View {
         HStack(spacing: 14) {
@@ -271,6 +267,48 @@ struct PrivacyAskView: View {
             }
             .opacity(off != nil ? 0.6 : 1)
             .onTapGesture { if off == nil { isOn.wrappedValue.toggle() } }
+        }
+    }
+}
+
+/// The note in its quote card, the intro's lamp lit beside it (the first
+/// question's, and asking again's).
+struct PrivacyNoteCard: View {
+    let text: String
+    let signature: String
+    var compact = false
+    @State private var glow = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            // The intro's lamp, lit.
+            ZStack {
+                Circle().fill(Color(.sRGB, red: 1, green: 196 / 255, blue: 64 / 255).opacity(0.18)).frame(width: 34, height: 34)
+                Circle().fill(Color(.sRGB, red: 1, green: 196 / 255, blue: 64 / 255)).frame(width: 18, height: 18)
+                    .overlay(Circle().strokeBorder(Color(.sRGB, red: 230 / 255, green: 160 / 255, blue: 20 / 255), lineWidth: 2))
+                    .shadow(color: Color(.sRGB, red: 1, green: 196 / 255, blue: 64 / 255).opacity(0.8), radius: 8)
+            }
+            .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\u{201C}" + text + "\u{201D}")
+                    .font(.system(size: compact ? 13.5 : 14.5)).lineSpacing(2.5).foregroundStyle(BrandText.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\u{2014} " + signature).font(.system(size: 12).italic()).foregroundStyle(BrandText.secondary)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Brand.neon.opacity(glow ? 0.1 : 0.05)))
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2).fill(Brand.neon.opacity(0.8)).frame(width: 3).padding(.vertical, 14)
+        }
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(Brand.neon.opacity(glow ? 0.7 : 0.22), lineWidth: glow ? 1.4 : 1))
+        .shadow(color: Brand.neon.opacity(glow ? 0.3 : 0), radius: 14)
+        .onAppear {
+            // Once, as it comes up: the card's edge lights and settles.
+            withAnimation(.easeOut(duration: 0.5).delay(0.25)) { glow = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation(.easeInOut(duration: 0.9)) { glow = false } }
         }
     }
 }
@@ -316,6 +354,97 @@ struct PrivacyAskSheet: View {
         .environment(\.colorScheme, .dark)
         .tint(Brand.neon)
         .onExitCommand { PrivacyConsent.sheetAnswered(.no, crash: CrashReports.allowed ?? false, usage: false) }
+    }
+}
+
+// MARK: - Asking again about usage stats
+
+/// After each normal update (from 4.2), someone who doesn't send usage
+/// stats is asked once more: the rules and the words are CedarStatsAsk.h's,
+/// shared with the Windows and Linux apps. Never a Beta tester (a beta and
+/// a release can't be told apart by version: a beta is promoted as it is),
+/// never with stats on or turned off by policy, never on a launch that
+/// already asked the first question (any answer to it, or Settings >
+/// Privacy's switch, counts as asked at this version).
+@MainActor
+enum StatsAsk {
+    static let doneKey = "cl.statsAskDone"     // the version last asked at
+    static let laterKey = "cl.statsAskLater"   // the version Not now was chosen at
+    static let sheetId = "cl.statsAsk"
+    /// A privacy question (this or the first) has been up this launch.
+    static var shownThisLaunch = false
+
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
+    static var betaTester: Bool { UserDefaults.standard.string(forKey: "testingGroup") == TestingGroup.beta.rawValue }
+    static var done: String { UserDefaults.standard.string(forKey: doneKey) ?? "" }
+    static var later: String { UserDefaults.standard.string(forKey: laterKey) ?? "" }
+
+    static var due: Bool {
+        let stats = UsageStats.shared
+        return cl_stats_ask_due(PrivacyConsent.asked, stats.on, stats.policyOff, betaTester, version, done, shownThisLaunch)
+    }
+
+    static func markDone() { UserDefaults.standard.set(version, forKey: doneKey) }
+
+    /// Yes turns usage stats on (crash reports stay as they are); then what
+    /// the answer keeps: asked at this version, or once more next launch.
+    static func answer(_ a: Int32) {
+        if a == CL_STATS_ASK_ANSWER_YES, PrivacyConsent.usageOffered, !UsageStats.shared.on { UsageStats.shared.set(true) }
+        let keep = cl_stats_ask_after(a, version, later)
+        if keep == CL_STATS_ASK_KEEP_DONE { markDone() }
+        if keep == CL_STATS_ASK_KEEP_LATER { UserDefaults.standard.set(version, forKey: laterKey) }
+    }
+}
+
+/// Asking again, over the circuit window: the owner's note, Yes / Not now /
+/// No thanks (the same size, weight and colour), and what's sent. Escape is
+/// Not now; nothing is the default button, so a stray Return answers nothing.
+struct StatsAskSheet: View {
+    static let width: CGFloat = 640
+    /// Fixed by PrivacyConsent.present (nil: as tall as it wants, to measure it).
+    var height: CGFloat? = nil
+    @State private var showSent = false
+
+    /// 640 wide, as tall as it is, measured off screen.
+    @MainActor static func size() -> NSSize {
+        let m = NSHostingController(rootView: StatsAskSheet())
+        m.sizingOptions = []
+        let h = ceil(m.sizeThatFits(in: NSSize(width: width, height: 2000)).height)
+        return NSSize(width: width, height: min(max(h, 280), 900))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(CL_STATS_ASK_EYEBROW.uppercased()).font(.system(size: 11, weight: .bold)).kerning(1.6).foregroundStyle(Brand.neon)
+                    .accessibilityHidden(true)
+                Text(CL_STATS_ASK_TITLE).font(.system(size: 28, weight: .bold)).foregroundStyle(BrandText.primary)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            PrivacyNoteCard(text: CL_STATS_ASK_NOTE, signature: CL_STATS_ASK_SIGNATURE, compact: true)
+            HStack(spacing: 14) {
+                answer(CL_STATS_ASK_YES, CL_STATS_ASK_ANSWER_YES)
+                answer(CL_STATS_ASK_NOT_NOW, CL_STATS_ASK_ANSWER_NOT_NOW)
+                answer(CL_STATS_ASK_NO_THANKS, CL_STATS_ASK_ANSWER_NO_THANKS)
+            }
+            .buttonStyle(PrivacyChoiceStyle())
+            Button { showSent = true } label: { Label("See exactly what's sent", systemImage: "doc.text.magnifyingglass") }
+                .buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Brand.neon)
+            Text(CL_STATS_ASK_FOOT).font(.system(size: 11.5)).foregroundStyle(BrandText.faint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 36).padding(.vertical, 30)
+        .frame(width: Self.width, height: height, alignment: .top)
+        .background(BrandBackground())
+        .environment(\.colorScheme, .dark)
+        .tint(Brand.neon)
+        .sheet(isPresented: $showSent) { WhatsSentView { showSent = false } }
+        .onExitCommand { PrivacyConsent.statsAskAnswered(CL_STATS_ASK_ANSWER_NOT_NOW) }
+    }
+
+    private func answer(_ title: String, _ a: Int32) -> some View {
+        Button { PrivacyConsent.statsAskAnswered(a) } label: { Text(title).frame(maxWidth: .infinity) }
+            .accessibilityLabel(title)
     }
 }
 

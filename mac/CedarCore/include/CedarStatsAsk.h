@@ -33,19 +33,15 @@ extern "C" {
 #endif
 
 // The words (the owner's: "Hey, I would really appreciate it if you would share usage statistics.").
+// Each is one string literal on one line: Swift imports a macro only when it's a single literal.
 #define CL_STATS_ASK_EYEBROW "Help improve CedarLogic"
 #define CL_STATS_ASK_TITLE "Would you share usage stats?"
-#define CL_STATS_ASK_NOTE                                                                                              \
-	"Hey, I would really appreciate it if you would share usage statistics. They show me which parts of CedarLogic " \
-	"people actually use, so I know what to work on next. They're anonymous: how often it's opened and for how "     \
-	"long, and which features get used. Never your name, your circuits or your files. Thank you either way."
+#define CL_STATS_ASK_NOTE "Hey, I would really appreciate it if you would share usage statistics. They show me which parts of CedarLogic people actually use, so I know what to work on next. They're anonymous: how often it's opened and for how long, and which features get used. Never your name, your circuits or your files. Thank you either way."
 #define CL_STATS_ASK_SIGNATURE "Levi"
 #define CL_STATS_ASK_YES "Yes, share usage stats"
 #define CL_STATS_ASK_NOT_NOW "Not now"
 #define CL_STATS_ASK_NO_THANKS "No thanks"
-#define CL_STATS_ASK_FOOT                                                                                              \
-	"Not now asks again next time CedarLogic opens. No thanks waits for the next update. You can change this any " \
-	"time in Settings > Privacy."
+#define CL_STATS_ASK_FOOT "Not now asks again next time CedarLogic opens. No thanks waits for the next update. You can change this any time in Settings > Privacy."
 
 // The answers, for cl_stats_ask_after.
 #define CL_STATS_ASK_ANSWER_YES 0

@@ -119,6 +119,9 @@ enum LaunchSelfTest {
             d.set(state == "offline" || state == "privacy", forKey: "cl.crashReports")
             // Asked already, but in an update from before the one consent (and its own state).
             if !["updated", "privacy"].contains(state) { d.set(true, forKey: PrivacyConsent.askedKey) }
+            // ...at this version: asking again about usage stats (StatsAsk) is
+            // privacyChecks' own, never a launch's here.
+            d.set(StatsAsk.version, forKey: StatsAsk.doneKey)
         }
         if state == "privacy" {
             d.set(true, forKey: UsageEngine.onKey)
@@ -352,6 +355,97 @@ enum LaunchSelfTest {
             turn(0.5)   // the switch goes off in the background (it tells the server)
             check(!UsageStats.shared.on && UsageStats.shared.engine.id == nil, "...usage stats off, the id forgotten")
         }
+        statsAskChecks(state, check: check, turn: turn)
+    }
+
+    /// Asking again about usage stats after a normal update (StatsAsk,
+    /// CedarStatsAsk.h): who's asked, the sheet on a real window, and what
+    /// each answer keeps. Puts the settings back as they were.
+    static func statsAskChecks(_ state: String, check: (Bool, String) -> Void, turn: (Double) -> Void) {
+        let d = UserDefaults.standard
+        let keys = [StatsAsk.doneKey, StatsAsk.laterKey, "testingGroup", PrivacyConsent.askedKey, PrivacyConsent.choiceKey]
+        let saved = keys.map { d.object(forKey: $0) }
+        let savedShown = StatsAsk.shownThisLaunch
+        let statsWereOn = UsageStats.shared.on
+        defer {
+            for (k, v) in zip(keys, saved) { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } }
+            StatsAsk.shownThisLaunch = savedShown
+        }
+        let v = StatsAsk.version
+        check(cl_stats_ask_normal_version(v), "asking again: this copy's version (\(v)) is a normal one")
+        if state != "first" {
+            check(!StatsAsk.due, "...not due on a launch that's already been asked at \(v)")
+        }
+        if UsageStats.shared.on || UsageStats.shared.policyOff { return }
+        StatsAsk.shownThisLaunch = false
+        d.set(true, forKey: PrivacyConsent.askedKey)
+        d.set("4.0", forKey: StatsAsk.doneKey)
+        d.removeObject(forKey: StatsAsk.laterKey)
+        d.set("normal", forKey: "testingGroup")
+        check(StatsAsk.due, "...due after a normal update for someone who doesn't send usage stats")
+        d.set("beta", forKey: "testingGroup")
+        check(!StatsAsk.due, "...never for a Beta tester")
+        d.set("normal", forKey: "testingGroup")
+        d.set(false, forKey: PrivacyConsent.askedKey)
+        check(!StatsAsk.due, "...never before the first question's been answered (that one's asked instead)")
+        d.set(true, forKey: PrivacyConsent.askedKey)
+        StatsAsk.shownThisLaunch = true
+        check(!StatsAsk.due, "...never on a launch that's already shown a privacy question")
+        StatsAsk.shownThisLaunch = false
+        // The sheet on a real window, as the first question's.
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let win = NSWindow(contentRect: NSRect(x: screen.minX + 40, y: screen.minY + 40, width: 1000, height: 720),
+                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.alphaValue = 0
+        win.ignoresMouseEvents = true
+        win.orderFront(nil)
+        turn(0.3)
+        PrivacyConsent.present(on: win, unseen: true, statsAsk: true)
+        turn(1.5)
+        let sheet = win.attachedSheet
+        let size = sheet.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "none"
+        print("INFO \(state): asking again came in at \(size)")
+        check(sheet?.identifier?.rawValue == StatsAsk.sheetId && sheet?.isVisible == true && sheet?.title == CL_STATS_ASK_TITLE,
+              "asking again comes all the way in on a real window, titled for VoiceOver (\(size))")
+        let wanted = StatsAskSheet.size()
+        let inside = sheet?.contentView?.frame.size ?? .zero
+        check(abs(inside.width - 640) < 1 && abs(inside.height - wanted.height) < 1 && wanted.height < 900,
+              "...640 wide and as tall as it is (\(Int(wanted.height)))")
+        check(sheet.map { ($0.contentView as? NSHostingView<StatsAskSheet>)?.sizingOptions == [] } ?? false,
+              "...a size of its own, never resized by what's in it")
+        check(StatsAsk.shownThisLaunch && !StatsAsk.due, "...and once it's up, not due again this launch")
+        // Not now: once more at the next launch; a second Not now is No thanks.
+        PrivacyConsent.statsAskAnswered(CL_STATS_ASK_ANSWER_NOT_NOW)
+        turn(0.8)
+        check(win.attachedSheet == nil && !PrivacyConsent.showing, "Not now puts it away")
+        check(StatsAsk.later == v && StatsAsk.done == "4.0" && !UsageStats.shared.on, "...asks once more next launch (later \(v)), stats still off")
+        StatsAsk.shownThisLaunch = false
+        check(StatsAsk.due, "...due again at the next launch")
+        StatsAsk.answer(CL_STATS_ASK_ANSWER_NOT_NOW)
+        check(StatsAsk.done == v && !StatsAsk.due, "...a second Not now: not again until the next normal version")
+        // No thanks.
+        d.set("4.0", forKey: StatsAsk.doneKey)
+        d.removeObject(forKey: StatsAsk.laterKey)
+        StatsAsk.answer(CL_STATS_ASK_ANSWER_NO_THANKS)
+        check(StatsAsk.done == v && StatsAsk.later.isEmpty && !UsageStats.shared.on && !StatsAsk.due,
+              "No thanks: not again until the next normal version, stats still off")
+        // Yes (sends nowhere: a test run has no usage address).
+        d.set("4.0", forKey: StatsAsk.doneKey)
+        let crashBefore = CrashReports.allowed
+        StatsAsk.answer(CL_STATS_ASK_ANSWER_YES)
+        turn(0.5)
+        check(UsageStats.shared.on && StatsAsk.done == v && CrashReports.allowed == crashBefore,
+              "Yes: usage stats on, crash reports as they were, asked at \(v)")
+        if !statsWereOn { UsageStats.shared.set(false); turn(0.5) }
+        // The first question answered (or Settings' switch) counts as asked at this version.
+        if let crash = CrashReports.allowed {   // (a first launch's crash reports stay unchosen)
+            d.set("4.0", forKey: StatsAsk.doneKey)
+            PrivacyConsent.record(.custom, crash: crash, usage: false)
+            turn(0.3)
+            check(StatsAsk.done == v, "an answer to the first question counts as asked at \(v)")
+        }
+        win.close()
     }
 
     // MARK: actions
