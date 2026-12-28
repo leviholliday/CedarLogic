@@ -455,7 +455,7 @@ int cl_ink_clear(CLDocument* doc, int page) try {
 	return n;
 } CL_API_CATCH
 
-int cl_ink_history_page(const CLDocument* doc) try { return doc ? doc->inkHistoryPage : -1; } CL_API_CATCH
+int cl_ink_history_page(const CLDocument* doc) try { return doc ? doc->inkHistoryPage : -1; } CL_API_CATCH_RETURN(-1)
 
 void cl_ink_hover(CLDocument* doc, int page, double x, double y, int tool, const char* color, double width) try {
 	if (doc == nullptr) return;
@@ -478,7 +478,7 @@ int cl_ink_live_page(const CLDocument* doc) try {
 	if (doc->ink.active) return doc->ink.page;
 	if (doc->inkHover.on) return doc->inkHover.page;
 	return -1;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 void cl_ink_draw_live(CLDocument* doc, CLContext ctx, double backingScale,
                       double originX, double originY, double unitsPerPoint, bool dark, bool projector) try {

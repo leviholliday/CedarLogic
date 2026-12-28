@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 
 namespace sidepanelcheck {
 
@@ -420,6 +421,52 @@ int run(CircuitWindow* w, std::function<void(const std::string&)> out) {
 		dragGate(w, "on the left");
 	}
 
+	// ---- The settings file keeps a newer copy's keys (Prefs::saveTo).
+	{
+		const std::string f = settingsDir() + "\\keep-keys-check.ini";
+		auto read = [&] {
+			std::ifstream in(W(f).c_str(), std::ios::binary);
+			return "\n" + std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+		};
+		auto count = [](const std::string& text, const std::string& line) {
+			int n = 0;
+			for (size_t at = text.find(line); at != std::string::npos; at = text.find(line, at + 1)) n++;
+			return n;
+		};
+		{
+			std::ofstream o(W(f).c_str(), std::ios::binary);
+			o << "[CedarLogic]\r\nthemeMode=1\r\nfutureSetting=on, a=b\r\nshowGrid=false\r\npaletteWidth=300\r\nactionsMode=1\r\n"
+			     "introEveryLaunch=true\r\nrecent0=C:\\a.cdl\r\nrecent7=C:\\old.cdl\r\nsidePanelPartsTour=1\r\nwireColors=FF0000,,00AA44,,\r\n";
+		}
+		Prefs p;
+		p.loadFrom(f);
+		p.saveTo(f);
+		std::string t = read();
+		check(count(t, "\nfutureSetting=on, a=b\n") == 1, "a key this copy doesn't know is kept by a save, as it was");
+		check(count(t, "\nshowGrid=") == 1 && t.find("\nshowGrid=false\n") != std::string::npos && count(t, "\nthemeMode=") == 1,
+		      "  a key it knows is written once, with its value");
+		check(t.find("\npaletteWidth=") == std::string::npos && t.find("\nactionsMode=") == std::string::npos &&
+		          t.find("\nintroEveryLaunch=") == std::string::npos && t.find("\nwireColors=") == std::string::npos,
+		      "  retired keys (paletteWidth, actionsMode, introEveryLaunch, wireColors) go");
+		check(t.find("\nrecent0=C:\\a.cdl\n") != std::string::npos && t.find("\nrecent7=") == std::string::npos &&
+		          t.find("\nsidePanelPartsTour=") == std::string::npos,
+		      "  keys it writes only sometimes (recent7, sidePanelPartsTour) go when it leaves them out");
+		check(p.wireColorsLight == "FF0000,,00AA44,," && p.wireColorsDark.empty() && t.find("\nwireColorsMoved=1\n") != std::string::npos,
+		      "  one set of wire colours moved to light (the theme on), and marked moved (" + p.wireColorsLight + " / " + p.wireColorsDark + ")");
+		Prefs again;
+		again.loadFrom(f);
+		again.saveTo(f);
+		check(count(read(), "\nfutureSetting=") == 1, "  saved again: still there, once");
+		{
+			std::ofstream o(W(f).c_str(), std::ios::binary);
+			o << "themeMode=1\nwireColorsMoved=1\nwireColors=FF0000,,00AA44,,\n";
+		}
+		Prefs reset;
+		reset.loadFrom(f);
+		check(reset.wireColorsLight.empty() && reset.wireColorsDark.empty(), "  once moved, the old set isn't moved again (reset to defaults stays)");
+		DeleteFileW(W(f).c_str());
+	}
+
 	gOut(gFailed ? strf("side panel check: %d of %d failed\n", gFailed, gPassed + gFailed)
 	             : strf("side panel check: all passed (%d)\n", gPassed));
 	return gFailed ? 1 : 0;
@@ -661,6 +708,19 @@ int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out) {
 		welcome::stopTour();
 		pump(0.1);
 		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND, "  NAND only picked during it: kept");
+		// Started again after NAND only was picked during it: all parts
+		// again, NAND only back at the end.
+		w->run(CMD_PARTS_NOR);
+		welcome::startTour(w);
+		pump(0.1);
+		w->run(CMD_PARTS_NAND);
+		welcome::startTour(w);
+		pump(0.1);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && sidepanel::offered("AA_AND2"),
+		      "  started again with NAND only picked during it: all parts again");
+		welcome::stopTour();
+		pump(0.1);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND && settingsLine("sidePanelPartsTour").empty(), "  and NAND only back after");
 		w->run(CMD_PARTS_ALL);
 		welcome::startTour(w);
 		pump(0.1);

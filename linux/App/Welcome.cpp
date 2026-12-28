@@ -1274,7 +1274,9 @@ int cardHeight(Tour* t) {
 // NAND only or NOR only off while the tour runs (its third step adds an
 // AND gate), and back when it ends, unless another choice was made meanwhile.
 void showAllPartsForTour() {
-	if (prefs().paletteTourParts != 0 || prefs().paletteParts == CL_PALETTE_PARTS_ALL) return;
+	if (prefs().paletteParts == CL_PALETTE_PARTS_ALL) return;
+	// Also when the tour is started again after NAND (or NOR) only was
+	// picked during it: off again, and that latest choice is what comes back.
 	prefs().paletteTourParts = prefs().paletteParts;
 	sidepanel::setParts(CL_PALETTE_PARTS_ALL);   // saves both
 }

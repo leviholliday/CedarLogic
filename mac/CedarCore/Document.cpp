@@ -236,7 +236,7 @@ int cl_document_export_legacy(CLDocument* doc, const char* path, int format, cha
 	setError(error, errorLen, why);
 	// The v1.x writer still writes the file when all it has is a warning.
 	return warning ? 1 : -1;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(cl::apiFailedWithError(error, errorLen))
 
 int cl_document_add_page(CLDocument* doc) try {
 	if (doc == nullptr) return -1;
@@ -245,7 +245,7 @@ int cl_document_add_page(CLDocument* doc) try {
 	doc->pages.back()->linkGroup = group;
 	doc->edited = true;
 	return (int)doc->pages.size() - 1;
-} CL_API_CATCH
+} CL_API_CATCH_RETURN(-1)
 
 void cl_document_rename_page(CLDocument* doc, int page, const char* name) try {
 	GUICanvas* p = doc ? doc->page(page) : nullptr;

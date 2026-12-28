@@ -7,8 +7,8 @@
 // Category greyed, the items ticked, the right-click menu, Settings >
 // Appearance's Parts, the note over the panel and its Show All Parts
 // clicked; the setting saved and read back; NOR only offering NOR, not
-// NAND. Settings of its own in a temporary folder (main.cpp). Exits with the
-// result.
+// NAND; and the settings file keeping a newer copy's keys. Settings of its
+// own in a temporary folder (main.cpp). Exits with the result.
 
 #include "Palette.h"
 #include "Canvas.h"
@@ -334,6 +334,16 @@ gboolean tick(gpointer) {
 		w->runAction("win.palette-parts-nand");
 		welcome::endTourNow();
 		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND, "NAND only picked during it: kept");
+		// Started again after NAND only was picked during it: all parts again,
+		// NAND only back at the end.
+		w->runAction("win.palette-parts-nor");
+		welcome::startTour(w);
+		w->runAction("win.palette-parts-nand");
+		welcome::startTour(w);
+		check(welcome::tourActive() && prefs().paletteParts == CL_PALETTE_PARTS_ALL && offered("AA_AND2"),
+		      "started again with NAND only picked during it: all parts again");
+		welcome::endTourNow();
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND && prefs().paletteTourParts == 0, "and NAND only back after");
 		w->runAction("win.palette-parts-all");
 		welcome::startTour(w);
 		check(prefs().paletteTourParts == 0 && welcome::tourStepText(0).find("for the tour") == std::string::npos,
@@ -341,6 +351,54 @@ gboolean tick(gpointer) {
 		welcome::endTourNow();
 		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL, "and all parts after it");
 		reread(CL_PALETTE_PARTS_ALL);
+		break;
+	}
+	case 4: {
+		// The settings file keeps a newer copy's keys (Prefs::saveTo), and
+		// moves one set of wire colours once (wireColorsMoved).
+		gchar* fp = g_build_filename(g_get_user_config_dir(), "CedarLogic", "native.ini", nullptr);
+		const std::string f = fp;
+		g_free(fp);
+		auto read = [&] {
+			gchar* t = nullptr;
+			std::string text = "\n";
+			if (g_file_get_contents(f.c_str(), &t, nullptr, nullptr)) text += t;
+			g_free(t);
+			return text;
+		};
+		auto count = [](const std::string& text, const std::string& line) {
+			int n = 0;
+			for (size_t at = text.find(line); at != std::string::npos; at = text.find(line, at + 1)) n++;
+			return n;
+		};
+		const std::string before = read().substr(1);
+		g_file_set_contents(f.c_str(),
+		                    "[CedarLogic]\nthemeMode=1\nfutureSetting=on, a=b\nshowGrid=false\npaletteWidth=300\nactionsMode=1\n"
+		                    "introEveryLaunch=true\nfeedbackInstallId=old\nwireColors=FF0000,,00AA44,,\n[Future]\nthing=1\n",
+		                    -1, nullptr);
+		Prefs p;
+		p.load();
+		p.saveTo(f);
+		std::string t = read();
+		check(count(t, "\nfutureSetting=on, a=b\n") == 1 && count(t, "\n[Future]\nthing=1\n") == 1,
+		      "a key (and a group) this copy doesn't know is kept by a save, as it was");
+		check(count(t, "\nshowGrid=") == 1 && t.find("\nshowGrid=false\n") != std::string::npos && count(t, "\nthemeMode=1\n") == 1,
+		      "  a key it knows is written once, with its value");
+		check(t.find("\npaletteWidth=") == std::string::npos && t.find("\nactionsMode=") == std::string::npos &&
+		          t.find("\nintroEveryLaunch=") == std::string::npos && t.find("\nwireColors=") == std::string::npos,
+		      "  retired keys (paletteWidth, actionsMode, introEveryLaunch, wireColors) go");
+		check(p.wireColorsLight == "FF0000,,00AA44,," && p.wireColorsDark.empty() && t.find("\nwireColorsMoved=true\n") != std::string::npos,
+		      "  one set of wire colours moved to light (the theme on), and marked moved (" + p.wireColorsLight + " / " + p.wireColorsDark + ")");
+		p.feedbackInstallId.clear();
+		p.saveTo(f);
+		t = read();
+		check(count(t, "\nfutureSetting=") == 1 && t.find("\nfeedbackInstallId=") == std::string::npos,
+		      "  saved again: still there once, and a key it writes only sometimes goes when it leaves it out");
+		g_file_set_contents(f.c_str(), "[CedarLogic]\nthemeMode=1\nwireColorsMoved=true\nwireColors=FF0000,,00AA44,,\n", -1, nullptr);
+		Prefs reset;
+		reset.load();
+		check(reset.wireColorsLight.empty() && reset.wireColorsDark.empty(), "  once moved, the old set isn't moved again (reset to defaults stays)");
+		g_file_set_contents(f.c_str(), before.c_str(), -1, nullptr);
 		break;
 	}
 	default:

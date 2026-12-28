@@ -607,7 +607,9 @@ final class TourModel: ObservableObject {
 
     func showAllParts() {
         let prefs = Prefs.shared
-        guard partsBefore == nil, prefs.paletteParts != 0 else { return }
+        // Also when the tour starts again after NAND (or NOR) only was picked
+        // during it: off again, and that latest choice is what comes back.
+        guard prefs.paletteParts != 0 else { return }
         partsBefore = prefs.paletteParts
         Prefs.store.set(prefs.paletteParts, forKey: "cl.paletteParts.tour")
         prefs.paletteParts = 0

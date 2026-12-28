@@ -146,6 +146,7 @@ the numbers section.
 | 49 | In a big circuit, some lights stay wrong after a switch flips (one switch driving 12,000 gates lit 10,000), until the part driving them changes again | `Circuit::step` handles at most 10,000 events a time step (added in February against a freeze in a circuit fighting itself) and threw the rest of that step's events away (`logic_circuit.cpp`) | The rest stay queued: their time has come, so the next step takes them first. Only if the queue passes 200,000 events (a circuit making more events every step than a step can handle) are the overdue ones dropped, as before, so memory stays bounded and no step takes longer than it did. Circuits under 10,000 events a step run exactly as before. logic/ tests: 12,000 gates on one switch, both ways; 11,000 self-oscillating gates settle once stopped |
 | 52 | The Mac app quits while typing or pasting a formula (Build from Formula, Check my circuit's formula key) with a long run of `(`, `NOT`/`~`, or `'`: as 47, in the Mac app's own reader | The Mac app reads formulas with its own Swift parser (`mac/App/BooleanAlgebra.swift`), not `Formula.cpp`, and it had the same unlimited recursion: one call per `(` and per NOT, and a tree a level deeper per `'`, which `eval`, `renumber`, the circuit builder and the tree's release walk by recursion | The same limit and message as the core: brackets and NOTs held to 64 inside each other, the tree to 64 levels. The number is now `CL_FORMULA_MAX_NESTING` in `CedarCore.h`, which `formula::kMaxNesting` and the Swift reader both use. Formulas within the limit read exactly as before. `mac/Tools/formula-check.sh` cases, as core_check's for 47 (200,000 `(`, `'`, `~`, `NOT`; one past the limit; brackets with primes; the deepest allowed read on a 512 KB stack) |
 | 53 | As 48, for Sync and Classroom: an exception inside the sync or classroom engine (a bad server answer, `bad_alloc`) would unwind into the app | `CedarSync.h` and `CedarClassroom.h` are C APIs of their own, built apart from the engine (Sync on all three apps, Classroom on the Mac), and weren't covered by 48 | Their 192 functions (45 in `SyncCApi.cpp`, `cl_sync_core_gate_default`, 146 in `ClassroomCApi.cpp`, 76 of those made by its `*_FIELD` macros) end in `CL_API_CATCH` the same way. `api-guard.py` checks the four headers, counts a function a macro makes as guarded when the macro's body has the try and the catch (`--fix` leaves macros to be edited by hand), and now fails if a header declares a function it can't find defined, so a new way of writing one can't slip past. Checked: `sync-selftest.sh`, `classroom-selftest.sh`, the Mac app, Windows and Linux native workflows |
+| 54 | After a caught exception (48, 53), `cl_edit_build` said 0 ("made nothing") rather than -1, `cl_document_export_legacy` said 0 ("written"), Check my circuit's `cl_check_first_wrong` said step 0 was wrong; a Classroom or Sync call (Turn On, Link, a hand-in, Quit's push) never called its done, so a window waiting on it waited for ever | `CL_API_CATCH` returns 0 for every type; a call whose none or failure is -1 (or a `*_FIELD` macro's fallback) needs that, and nothing called a done callback the call hadn't handed on yet | `ApiGuard.h`'s `CL_API_CATCH_RETURN(value)` (16 functions return -1, `cl_document_export_legacy` -1 with the reason in `error`, the Classroom `*_FIELD` macros their fallback) and `CL_API_CATCH_DONE(...)`, which calls the done as failed ("Something went wrong. Try again."); each of those calls hands its done on as its last step, so it's never called twice (`cl_sync_quitting` keeps a once-flag; `cl_sync_pair_start` cancels the pairing first). `api-guard.py` now fails a guarded function whose body returns -1 without `CL_API_CATCH_RETURN`, one with a `CL...Done` parameter without `CL_API_CATCH_DONE`, and one with no catch after its body. core_check cases for both |
 
 Flaky checks (from CI history, 300 runs to 2026-12-27; Skia (macOS) being
 cancelled is GitHub's runners running short, not ours, and left alone):
@@ -189,8 +190,16 @@ ctest --test-dir build/headless --output-on-failure
 
 - **`core_check`**: a regression case for every bug above. Fast (seconds).
 - **`api_guard_check`**: every `cl_*` function (CedarCore.h, CedarMessage.h,
-  CedarSync.h, CedarClassroom.h) stops C++ exceptions at its edge
-  (`mac/Tools/api-guard.py`; `--fix` adds the guard to a new one).
+  CedarSync.h, CedarClassroom.h) stops C++ exceptions at its edge, with the
+  right catch for a -1 result or a done callback (`mac/Tools/api-guard.py`;
+  `--fix` adds the guard to a new one).
+  `api_guard_selftest` checks that the script still catches a missing one,
+  and a wrong catch for a -1 result or a done callback.
+- **`palette_order_check`**, **`examples_check`**: the side panel's sorts,
+  category order, NAND Only and NOR Only; every example and NAND/NOR exercise
+  template, worked in the engine.
+- **`command_match_check`**: Windows' and Linux's Search Commands matching;
+  `command_match_copies` fails if their two copies of `CommandMatch.h` differ.
 - **`thread_check`**: Check My Circuit's clock-by-clock check, the engine's one
   off-main-thread path, as the apps run it: many jobs at once on worker threads
   while the main thread keeps their circuits running, opens, edits, saves and

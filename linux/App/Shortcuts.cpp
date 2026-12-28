@@ -2,6 +2,7 @@
 
 #include "Shortcuts.h"
 
+#include <algorithm>
 #include <map>
 #include <sstream>
 
@@ -57,7 +58,14 @@ bool same(const std::string& a, const std::string& b) {
 std::vector<std::string> keyList(const Action& a) {
 	auto it = overrides().find(a.id);
 	if (it != overrides().end()) return split(it->second);
-	return split(a.keys);
+	// A default that one of your own shortcuts already gives to another
+	// command is theirs: a key added in an update (Ctrl+Shift+P, Search
+	// Commands) you had set up for something else stays with that.
+	std::vector<std::string> out = split(a.keys);
+	for (const auto& kv : overrides())
+		for (const std::string& taken : split(kv.second))
+			out.erase(std::remove_if(out.begin(), out.end(), [&](const std::string& k) { return same(k, taken); }), out.end());
+	return out;
 }
 
 std::string accelName(guint keyval, guint state) {

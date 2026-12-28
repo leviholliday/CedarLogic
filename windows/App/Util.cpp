@@ -21,6 +21,8 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <iterator>
+#include <set>
 #include <sstream>
 #include <tuple>
 
@@ -403,19 +405,68 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	case 3: break;   // as last time
 	default: dark = systemPrefersDark(); break;
 	}
-	// One set of wire colours for both themes, before each had its own.
-	const std::string oneSet = r.has("wireColorsLight") || r.has("wireColorsDark") ? "" : r.s("wireColors", "");
+	// One set of wire colours for both themes, before each had its own: moved
+	// once (wireColorsMoved, as the Mac's cl.wireColorsMoved), never again.
+	const bool moved = r.b("wireColorsMoved", false) || r.has("wireColorsLight") || r.has("wireColorsDark");
+	const std::string oneSet = moved ? "" : r.s("wireColors", "");
 	if (!oneSet.empty()) {
 		wireColorsLight = cl_signal_colors_migrated(oneSet.c_str(), false, dark);
 		wireColorsDark = cl_signal_colors_migrated(oneSet.c_str(), true, dark);
 	}
 }
 
-void Prefs::save() const {
-	const std::string text = this->text();
+void Prefs::save() const { saveTo(prefsPath()); }
+
+namespace {
+
+// Keys this copy once wrote or read and has since replaced: a save drops
+// them, rather than keeping them as a newer copy's.
+const char* const kRetiredKeys[] = {
+	"paletteWidth",          // sidePanelWidth
+	"showStatus",            // statusBar
+	"actionsMode",           // actionsOn (0.4)
+	"actionsHint",
+	"introEveryLaunch",      // introAtLaunch
+	"introEveryLaunchSet",
+	"wireColors",            // wireColorsLight and wireColorsDark (wireColorsMoved)
+};
+
+// Keys this copy writes only sometimes: when it leaves one out, it's
+// cleared, not someone else's to keep.
+bool sometimesOurs(const std::string& key) {
+	if (key == "sidePanelCategories" || key == "sidePanelPartsTour" || key == "actionsShown") return true;
+	return key.size() > 6 && key.compare(0, 6, "recent") == 0 && key.find_first_not_of("0123456789", 6) == std::string::npos;
+}
+
+// The text a save writes: this copy's settings (ours), then every key the
+// file had (old) that this copy doesn't know, as it was.
+std::string withUnknownKeys(const std::string& ours, const std::map<std::string, std::string>& old) {
+	std::set<std::string> written;
+	{
+		std::istringstream in(ours);
+		std::string line;
+		while (std::getline(in, line)) {
+			const size_t eq = line.find('=');
+			if (!line.empty() && line[0] != '[' && line[0] != '#' && eq != std::string::npos) written.insert(line.substr(0, eq));
+		}
+	}
+	std::string out = ours;
+	for (const auto& kv : old) {
+		const std::string& key = kv.first;
+		if (key.empty() || written.count(key) || sometimesOurs(key)) continue;
+		if (std::any_of(std::begin(kRetiredKeys), std::end(kRetiredKeys), [&](const char* r) { return key == r; })) continue;
+		out += key + "=" + kv.second + "\n";
+	}
+	return out;
+}
+
+}  // namespace
+
+void Prefs::saveTo(const std::string& where) const {
+	const std::string text = withUnknownKeys(this->text(), readIni(where));
 	// A temporary beside it, then moved over: a crash mid-write can't leave
 	// the settings half written.
-	const std::wstring path = W(prefsPath()), tmp = path + L".tmp";
+	const std::wstring path = W(where), tmp = path + L".tmp";
 	HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (h == INVALID_HANDLE_VALUE) return;
 	DWORD wrote = 0;
@@ -442,6 +493,7 @@ std::string Prefs::text() const {
 	o << "lowWire=" << lowWire << "\n";
 	o << "wireColorsLight=" << wireColorsLight << "\n";
 	o << "wireColorsDark=" << wireColorsDark << "\n";
+	o << "wireColorsMoved=1\n";
 	o << "mouseWheel=" << mouseWheel << "\n";
 	o << "touchpadScroll=" << touchpadScroll << "\n";
 	o << "reverseWheel=" << b(reverseWheel) << "\n";

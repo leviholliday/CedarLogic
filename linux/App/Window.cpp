@@ -1493,6 +1493,14 @@ gboolean CircuitWindow::autosaveCb(gpointer self) {
 // something on it (so an empty new window leaves nothing behind). A version
 // is kept when one's due, or now when `explicitSave` (Ctrl+S).
 bool CircuitWindow::saveQuietly(bool explicitSave) {
+	// Tidy Up's preview on show is kept first, as any other key keeps it: an
+	// undo step, so what's saved is a circuit Undo knows how it got. (Saved
+	// as a preview, a clean circuit's preview was lost on Close, and Esc after
+	// a save put it back with the window saying saved.)
+	if (cl_edit_tidy_active(doc)) {
+		cl_edit_tidy_end(doc, true);
+		edited();
+	}
 	library::Item it;
 	const bool inLibrary = library::itemFor(path, it);
 	if (!inLibrary && !cl_document_has_content(doc) && !explicitSave) return true;   // nothing to keep
@@ -1633,7 +1641,7 @@ void CircuitWindow::writeRecovery() {
 	recovery::write(recoveryBase, text, path, displayName());
 }
 
-bool CircuitWindow::isDirty() const { return forceDirty || cl_document_is_edited(doc); }
+bool CircuitWindow::isDirty() const { return forceDirty || cl_document_is_edited(doc) || cl_edit_tidy_active(doc); }
 
 bool CircuitWindow::isPristine() const {
 	if (!path.empty() || isDirty() || cl_document_page_count(doc) != 1) return false;

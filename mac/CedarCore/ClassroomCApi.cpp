@@ -294,6 +294,10 @@ Done plainOf(CLClassroomDone done, void* ctx) {
 	};
 }
 bool in(int i, size_t n) { return i >= 0 && (size_t)i < n; }
+// A call that stopped on an error, before handing on its done (ApiGuard.h): told so, so nothing waits.
+void stopped(CLClassroomDone done, void* ctx) {
+	if (done) done(ctx, false, cl::kApiFailedMessage, "");
+}
 
 }  // namespace
 
@@ -342,7 +346,7 @@ int cl_classroom_class_count(CLClassroom* c) try {
 	return (int)c->classes.size();
 } CL_API_CATCH
 #define CLASS_FIELD(name, type, expr, fallback) \
-	type cl_classroom_class_##name(CLClassroom* c, int i) try { return c && in(i, c->classes.size()) ? expr : fallback; } CL_API_CATCH
+	type cl_classroom_class_##name(CLClassroom* c, int i) try { return c && in(i, c->classes.size()) ? expr : fallback; } CL_API_CATCH_RETURN(fallback)
 CLASS_FIELD(id, const char*, c->classes[(size_t)i].classId.c_str(), "")
 CLASS_FIELD(name, const char*, c->classes[(size_t)i].name.c_str(), "")
 CLASS_FIELD(teaching, bool, c->classes[(size_t)i].teaching, false)
@@ -368,28 +372,28 @@ const char* cl_classroom_status_text(CLClassroom* c, const char* classId) try {
 
 void cl_classroom_create_class(CLClassroom* c, const char* name, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->createClass(orEmpty(name), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_preview_teacher_key(CLClassroom* c, const char* text, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->previewTeacherKey(orEmpty(text), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_add_teacher_key(CLClassroom* c, const char* text, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->addTeacherKey(orEmpty(text), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_rename_class(CLClassroom* c, const char* classId, const char* name, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->renameClass(orEmpty(classId), orEmpty(name), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_set_join_open(CLClassroom* c, const char* classId, bool open, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->setJoinOpen(orEmpty(classId), open, plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_new_join_code(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->newJoinCode(orEmpty(classId), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_forget_class(CLClassroom* c, const char* classId) try {
 	if (c && c->engine) c->engine->forgetClass(orEmpty(classId));
 } CL_API_CATCH_VOID
 void cl_classroom_delete_class(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->deleteClass(orEmpty(classId), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 
 int cl_classroom_assignment_count(CLClassroom* c, const char* classId) try {
 	if (!c || !c->engine) return 0;
@@ -397,7 +401,7 @@ int cl_classroom_assignment_count(CLClassroom* c, const char* classId) try {
 	return (int)c->assignments.size();
 } CL_API_CATCH
 #define ASG_FIELD(name, type, expr, fallback) \
-	type cl_classroom_assignment_##name(CLClassroom* c, int i) try { return c && in(i, c->assignments.size()) ? expr : fallback; } CL_API_CATCH
+	type cl_classroom_assignment_##name(CLClassroom* c, int i) try { return c && in(i, c->assignments.size()) ? expr : fallback; } CL_API_CATCH_RETURN(fallback)
 ASG_FIELD(id, const char*, c->assignments[(size_t)i].id.c_str(), "")
 ASG_FIELD(title, const char*, c->assignments[(size_t)i].title.c_str(), "")
 ASG_FIELD(instructions, const char*, c->assignments[(size_t)i].instructions.c_str(), "")
@@ -431,10 +435,10 @@ void cl_classroom_post_assignment(CLClassroom* c, const char* classId, const cha
 	a.keyText = orEmpty(keyText);
 	a.keyNames = orEmpty(keyNames);
 	c->engine->postAssignment(orEmpty(classId), a, studentsCanCheck, plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_delete_assignment(CLClassroom* c, const char* classId, const char* aid, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->deleteAssignment(orEmpty(classId), orEmpty(aid), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 
 int cl_classroom_student_count(CLClassroom* c, const char* classId) try {
 	if (!c || !c->engine) return 0;
@@ -442,7 +446,7 @@ int cl_classroom_student_count(CLClassroom* c, const char* classId) try {
 	return (int)c->students.size();
 } CL_API_CATCH
 #define STU_FIELD(name, type, expr, fallback) \
-	type cl_classroom_student_##name(CLClassroom* c, int i) try { return c && in(i, c->students.size()) ? expr : fallback; } CL_API_CATCH
+	type cl_classroom_student_##name(CLClassroom* c, int i) try { return c && in(i, c->students.size()) ? expr : fallback; } CL_API_CATCH_RETURN(fallback)
 STU_FIELD(id, const char*, c->students[(size_t)i].studentId.c_str(), "")
 STU_FIELD(name, const char*, c->students[(size_t)i].name.c_str(), "")
 STU_FIELD(joined_at, int64_t, c->students[(size_t)i].joinedAt, 0)
@@ -452,7 +456,7 @@ STU_FIELD(unreadable, bool, c->students[(size_t)i].unreadable, false)
 
 void cl_classroom_refresh_students(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->refreshStudents(orEmpty(classId), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_remove_students(CLClassroom* c, const char* classId, const char* sids, bool deleteHandIns, CLClassroomDone done, void* ctx) try {
 	if (!c || !c->engine) return;
 	std::vector<std::string> ids;
@@ -465,10 +469,10 @@ void cl_classroom_remove_students(CLClassroom* c, const char* classId, const cha
 		at = end + 1;
 	}
 	c->engine->removeStudents(orEmpty(classId), ids, deleteHandIns, plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_remove_student(CLClassroom* c, const char* classId, const char* sid, bool deleteHandIns, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->removeStudents(orEmpty(classId), { orEmpty(sid) }, deleteHandIns, plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 
 int cl_classroom_item_count(CLClassroom* c, const char* classId) try {
 	if (!c || !c->engine) return 0;
@@ -476,7 +480,7 @@ int cl_classroom_item_count(CLClassroom* c, const char* classId) try {
 	return (int)c->items.size();
 } CL_API_CATCH
 #define ITEM_FIELD(name, type, expr, fallback) \
-	type cl_classroom_item_##name(CLClassroom* c, int i) try { return c && in(i, c->items.size()) ? expr : fallback; } CL_API_CATCH
+	type cl_classroom_item_##name(CLClassroom* c, int i) try { return c && in(i, c->items.size()) ? expr : fallback; } CL_API_CATCH_RETURN(fallback)
 ITEM_FIELD(id, const char*, c->items[(size_t)i].id.c_str(), "")
 ITEM_FIELD(type, const char*, c->items[(size_t)i].type.c_str(), "example")
 ITEM_FIELD(title, const char*, c->items[(size_t)i].title.c_str(), "")
@@ -495,7 +499,7 @@ ITEM_FIELD(problem, const char*, c->items[(size_t)i].problem.c_str(), "")
 void cl_classroom_post_item(CLClassroom* c, const char* classId, const char* iidOrNull, const char* type, const char* title, const char* topic,
                             const char* note, const char* cdl, bool hidden, CLClassroomDone done, void* ctx) try {
 	cl_classroom_post_item2(c, classId, iidOrNull, type, title, topic, note, cdl, hidden, CL_RELEASE_KEEP, done, ctx);
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_post_item2(CLClassroom* c, const char* classId, const char* iidOrNull, const char* type, const char* title, const char* topic,
                              const char* note, const char* cdl, bool hidden, int64_t releaseAt, CLClassroomDone done, void* ctx) try {
 	if (!c || !c->engine) return;
@@ -507,22 +511,22 @@ void cl_classroom_post_item2(CLClassroom* c, const char* classId, const char* ii
 	it.note = orEmpty(note);
 	it.cdl = orEmpty(cdl);
 	c->engine->postItem(orEmpty(classId), it, hidden, doneOf(done, ctx), releaseAt < 0 ? kReleaseKeep : releaseAt);
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_schedule_item(CLClassroom* c, const char* classId, const char* iid, int64_t releaseAt, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->setItemHidden(orEmpty(classId), orEmpty(iid), true, plainOf(done, ctx), releaseAt < 0 ? kReleaseCancel : releaseAt);
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_set_item_hidden(CLClassroom* c, const char* classId, const char* iid, bool hidden, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->setItemHidden(orEmpty(classId), orEmpty(iid), hidden, plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_delete_item(CLClassroom* c, const char* classId, const char* iid, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->deleteItem(orEmpty(classId), orEmpty(iid), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_item_opened(CLClassroom* c, const char* classId, const char* iid) try {
 	if (c && c->engine) c->engine->itemOpened(orEmpty(classId), orEmpty(iid));
 } CL_API_CATCH_VOID
 void cl_classroom_load_history(CLClassroom* c, const char* classId, const char* aid, const char* sid, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->loadHistory(orEmpty(classId), orEmpty(aid), orEmpty(sid), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 int cl_classroom_history_count(CLClassroom* c, const char* classId, const char* aid, const char* sid) try {
 	if (!c || !c->engine) return 0;
 	c->submissions = c->engine->history(orEmpty(classId), orEmpty(aid), orEmpty(sid));
@@ -535,7 +539,7 @@ int cl_classroom_submission_count(CLClassroom* c, const char* classId, const cha
 	return (int)c->submissions.size();
 } CL_API_CATCH
 #define SUB_FIELD(name, type, expr, fallback) \
-	type cl_classroom_submission_##name(CLClassroom* c, int i) try { return c && in(i, c->submissions.size()) ? expr : fallback; } CL_API_CATCH
+	type cl_classroom_submission_##name(CLClassroom* c, int i) try { return c && in(i, c->submissions.size()) ? expr : fallback; } CL_API_CATCH_RETURN(fallback)
 SUB_FIELD(student_id, const char*, c->submissions[(size_t)i].studentId.c_str(), "")
 SUB_FIELD(name, const char*, c->submissions[(size_t)i].name.c_str(), "")
 SUB_FIELD(cdl, const char*, c->submissions[(size_t)i].cdl.c_str(), "")
@@ -550,11 +554,11 @@ SUB_FIELD(left, bool, c->submissions[(size_t)i].left, false)
 
 void cl_classroom_refresh_submissions(CLClassroom* c, const char* classId, const char* aid, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->refreshSubmissions(orEmpty(classId), orEmpty(aid), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 
 void cl_classroom_go_live(CLClassroom* c, const char* classId, const char* cdl, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->goLive(orEmpty(classId), orEmpty(cdl), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_push(CLClassroom* c, const char* classId, const char* cdl, const char* promptOrNull, const char* const* lights, int lightCount,
                        bool reveal, CLClassroomDone done, void* ctx) try {
 	if (!c || !c->engine) return;
@@ -562,20 +566,20 @@ void cl_classroom_push(CLClassroom* c, const char* classId, const char* cdl, con
 	std::vector<std::string> names;
 	for (int i = 0; lights && i < lightCount; i++) names.push_back(orEmpty(lights[i]));
 	c->engine->push(orEmpty(classId), orEmpty(cdl), promptOrNull ? &prompt : nullptr, &names, reveal, plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_end_live(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->endLive(orEmpty(classId), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_take_over_live(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->takeOverLive(orEmpty(classId), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 
 #define LIVE_FIELD(name, type, expr, fallback)                                   \
 	type cl_classroom_live_##name(CLClassroom* c, const char* classId) try {      \
 		if (!c || !c->engine) return fallback;                                    \
 		c->live = c->engine->live(orEmpty(classId));                             \
 		return expr;                                                              \
-	} CL_API_CATCH
+	} CL_API_CATCH_RETURN(fallback)
 LIVE_FIELD(on, bool, c->live.on, false)
 LIVE_FIELD(ended, bool, c->live.ended, false)
 LIVE_FIELD(reveal, bool, c->live.reveal, false)
@@ -630,16 +634,16 @@ void cl_classroom_preview_join_code(CLClassroom* c, const char* text, CLClassroo
 		const std::string result = ok ? name + "\n" + (open ? "1" : "0") : std::string();
 		if (done) done(ctx, ok, message.c_str(), result.c_str());
 	});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_join(CLClassroom* c, const char* text, const char* name, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->join(orEmpty(text), orEmpty(name), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_rename(CLClassroom* c, const char* classId, const char* name, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->rename(orEmpty(classId), orEmpty(name), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_hand_in(CLClassroom* c, const char* classId, const char* aid, const char* cdl, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->handIn(orEmpty(classId), orEmpty(aid), orEmpty(cdl), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_follow(CLClassroom* c, const char* classId, bool following) try {
 	if (c && c->engine) c->engine->follow(orEmpty(classId), following);
 } CL_API_CATCH_VOID
@@ -649,38 +653,38 @@ void cl_classroom_send_answer(CLClassroom* c, const char* classId, const char* c
 	std::map<std::string, int> guesses;
 	for (int i = 0; lights && values && i < n; i++) guesses[orEmpty(lights[i])] = values[i] ? 1 : 0;
 	c->engine->sendAnswer(orEmpty(classId), guesses, plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_make_move_code(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->makeMoveCode(orEmpty(classId), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_preview_move_code(CLClassroom* c, const char* text, CLClassroomDone done, void* ctx) try {
 	if (!c || !c->engine) return;
 	c->engine->previewMoveCode(orEmpty(text), [done, ctx](bool ok, std::string message, std::string className, std::string student) {
 		const std::string result = ok ? className + "\n" + student : std::string();
 		if (done) done(ctx, ok, message.c_str(), result.c_str());
 	});
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_import_move_code(CLClassroom* c, const char* text, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->importMoveCode(orEmpty(text), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_make_class_pass(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->makeClassPass(orEmpty(classId), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_preview_class_pass(CLClassroom* c, const char* text, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->previewClassPass(orEmpty(text), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_use_class_pass(CLClassroom* c, const char* text, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->useClassPass(orEmpty(text), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_list_passes(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->listPasses(orEmpty(classId), doneOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_cancel_pass(CLClassroom* c, const char* classId, const char* pid, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->cancelPass(orEmpty(classId), orEmpty(pid), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_leave_class(CLClassroom* c, const char* classId, CLClassroomDone done, void* ctx) try {
 	if (c && c->engine) c->engine->leaveClass(orEmpty(classId), plainOf(done, ctx));
-} CL_API_CATCH_VOID
+} CL_API_CATCH_DONE(stopped(done, ctx))
 void cl_classroom_forget_membership(CLClassroom* c, const char* classId) try {
 	if (c && c->engine) c->engine->forgetMembership(orEmpty(classId));
 } CL_API_CATCH_VOID

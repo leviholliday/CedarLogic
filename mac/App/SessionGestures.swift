@@ -440,6 +440,93 @@ extension SessionCheck {
         pause()
     }
 
+    /// Tidy Up's preview and saving (PR #81's Windows and Linux fix, on the
+    /// Mac). The preview moves parts but isn't an undo step until it's kept.
+    /// Autosave once wrote the previewed spots of an edited circuit with no
+    /// undo step (Escape then put the parts back, the file saying
+    /// otherwise), and a clean circuit's preview wasn't an edit, so closing
+    /// the window dropped it. Now a preview on show is an unsaved change,
+    /// autosave waits while it's up, any save keeps it first, and Escape on
+    /// a clean circuit's preview leaves it clean. Starts and ends saved.
+    static func tidySaveChecks(_ canvas: CanvasController, _ core: CoreDocument, _ file: NSDocument,
+                               check: (Bool, String) -> Void, turn: (Double) -> Void) {
+        guard let view = canvas.view, let url = file.fileURL else { check(false, "tidy and saving: no canvas or file"); return }
+        let hands = CanvasHands(view: view)
+        let shape = { SessionCheck.shape(core.shareText(flags: 0)) }
+        let disk = { (try? String(contentsOf: url, encoding: .utf8)).map(SessionCheck.shape) ?? "" }
+        func steps() -> String { "\(core.mirroredUndo) and \(core.undoCount) steps" }
+        func saved() -> Bool {
+            if file.isDocumentEdited { turn(0.05) }   // the edited dot follows the undo group closing
+            return !file.isDocumentEdited && disk() == shape()
+        }
+        // Parts out of line, so Tidy Up has something to move; then saved.
+        canvas.addGate("AA_AND2", at: CGPoint(x: 7.3, y: -13.1))
+        canvas.addGate("AA_INVERTER", at: CGPoint(x: -17.7, y: 9.4))
+        canvas.addGate("GA_LED", at: CGPoint(x: 21.6, y: -4.2))
+        canvas.selectNone()
+        turn(2.6)
+        check(saved(), "tidy and saving: starts saved")
+
+        // A clean circuit: the preview is an unsaved change; Escape, clean again.
+        var before = shape(), undo = core.undoCount
+        hands.key(1, "S", flags: .shift)
+        turn(0.05)
+        let previewed = canvas.tidyActive && shape() != before
+        check(previewed, "tidy and saving: Tidy Up's preview moves parts (\(canvas.tidyActive ? "up" : "not up"))")
+        check(file.isDocumentEdited, "tidy and saving: a clean circuit with the preview up is edited, so closing saves it")
+        hands.key(CanvasHands.escape)
+        turn(0.05)
+        check(!canvas.tidyActive && shape() == before && !file.isDocumentEdited && core.undoCount == undo,
+              "tidy and saving: Escape on a clean circuit's preview leaves it clean (\(file.isDocumentEdited ? "edited" : "clean"), \(steps()))")
+
+        // A clean circuit's preview, then a save as closing makes one: autosave
+        // waits while it's up; the save keeps it first, as an undo step.
+        hands.key(1, "S", flags: .shift)
+        turn(2.6)
+        let tidied = shape()
+        check(canvas.tidyActive && disk() == before,
+              "tidy and saving: autosave waits while the preview is up (\(canvas.tidyActive ? "still up" : "gone"), the file \(disk() == before ? "as before" : "changed"))")
+        var done = false
+        file.autosave(withImplicitCancellability: false) { _ in done = true }
+        for _ in 0..<100 where !done { turn(0.05) }
+        check(done && !canvas.tidyActive && disk() == tidied && shape() == tidied && core.undoCount == undo + 1 && core.mirroredUndo == core.undoCount,
+              "tidy and saving: closing with the preview up saves it, kept as an undo step (\(canvas.tidyActive ? "still up" : "kept"), the file \(disk() == tidied ? "is the tidy" : "isn't the tidy"), \(steps()), \(undo) before)")
+        turn(2.6)
+        check(saved(), "tidy and saving: and the window is saved after")
+        canvas.undo()
+        turn(2.6)
+        check(shape() == before && saved(), "tidy and saving: Undo takes it back, and that's saved")
+
+        // An edited circuit: the preview isn't written by autosave; Escape
+        // leaves the earlier edit, unsaved, and that's saved after.
+        canvas.addGate("AA_TOGGLE", at: CGPoint(x: -23.1, y: -11.7))
+        canvas.selectNone()
+        before = shape()
+        hands.key(1, "S", flags: .shift)
+        turn(2.6)
+        let edPreview = canvas.tidyActive, edTidied = shape()
+        check(edPreview && edTidied != before && file.isDocumentEdited && disk() != edTidied,
+              "tidy and saving: on an edited circuit autosave doesn't write the preview (\(edPreview ? "up" : "not up"), the file \(disk() == edTidied ? "has the preview" : "hasn't"))")
+        hands.key(CanvasHands.escape)
+        turn(0.05)
+        check(!canvas.tidyActive && shape() == before && file.isDocumentEdited,
+              "tidy and saving: Escape puts the parts back; the edit before is still unsaved")
+        turn(2.6)
+        check(saved(), "tidy and saving: then autosave saves it, and the file is the circuit")
+
+        // Save (Cmd-S) with the preview up keeps it first.
+        undo = core.undoCount
+        hands.key(1, "S", flags: .shift)
+        turn(0.05)
+        let saveTidied = shape(), savePreview = canvas.tidyActive
+        canvas.perform(.save)
+        turn(0.05)
+        check(savePreview && !canvas.tidyActive && shape() == saveTidied && core.undoCount == undo + 1 && core.mirroredUndo == core.undoCount,
+              "tidy and saving: Save with the preview up keeps it first, as an undo step (\(steps()), \(undo) before)")
+        turn(2.6)
+        check(saved(), "tidy and saving: and it's saved")
+    }
+
     /// The window's own: what it shows, and that it lets go of it.
     static func windowChecks(_ canvas: CanvasController, _ core: CoreDocument, check: (Bool, String) -> Void, turn: (Double) -> Void) {
         let prefs = Prefs.shared

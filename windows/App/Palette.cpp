@@ -459,6 +459,10 @@ void GatePalette::layout() {
 			ShowWindow(note->widget(), SW_SHOWNA);
 			noteSpace = nh + scaled(6, dpi);
 		} else {
+			// Hiding a window doesn't move the keyboard off it: with the note
+			// focused (Tab to Show All Parts, then All Parts from a menu or a
+			// shortcut), keys would go to a hidden window that eats them.
+			if (GetFocus() == note->widget()) focusSearch();
 			ShowWindow(note->widget(), SW_HIDE);
 		}
 	}

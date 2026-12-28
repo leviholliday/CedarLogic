@@ -78,7 +78,7 @@ target_compile_options(CedarCoreHeadless PRIVATE -Wno-deprecated-declarations -W
 find_package(Threads REQUIRED)
 target_link_libraries(CedarCoreHeadless PUBLIC Threads::Threads)
 
-foreach(tool core_check fuzz_edit fuzz_load signal_colors_check part_colors_check)
+foreach(tool core_check fuzz_edit fuzz_load signal_colors_check part_colors_check palette_order_check examples_check)
 	add_executable(${tool} ${ROOT}/mac/Tools/${tool}.cpp)
 	target_link_libraries(${tool} PRIVATE CedarCoreHeadless)
 endforeach()
@@ -125,13 +125,25 @@ file(GLOB FIXTURES ${ROOT}/format/tests/fixtures/*.cdl)
 add_test(NAME core_check COMMAND core_check ${GATEDEFS} ${ROOT}/format/tests/fixtures)
 add_test(NAME signal_colors_check COMMAND signal_colors_check ${GATEDEFS} ${ROOT}/res/samples/practice.cdl ${ROOT}/format/tests/fixtures/lab6.cdl)
 add_test(NAME part_colors_check COMMAND part_colors_check ${GATEDEFS} ${ROOT}/res/samples/practice.cdl ${FIXTURES})
+# The side panel's sorts, category order, NAND Only and NOR Only; and every
+# example and NAND/NOR exercise template, worked in the engine.
+add_test(NAME palette_order_check COMMAND palette_order_check ${GATEDEFS})
+add_test(NAME examples_check COMMAND examples_check ${GATEDEFS} ${ROOT}/res/templates)
 add_test(NAME message_check COMMAND message_check ${ROOT}/docs/message.json)
 add_test(NAME notes_check COMMAND notes_check)
 add_test(NAME stats_ask_check COMMAND stats_ask_check)
+# Search Commands' matching (Windows and Linux), and that their two copies of it
+# are still the same.
+add_executable(command_match_check ${ROOT}/mac/Tools/command_match_check.cpp)
+target_include_directories(command_match_check PRIVATE ${ROOT}/linux/App)
+add_test(NAME command_match_check COMMAND command_match_check)
+add_test(NAME command_match_copies COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol ${ROOT}/linux/App/CommandMatch.h ${ROOT}/windows/App/CommandMatch.h)
 # Every cl_* function stops C++ exceptions at its edge (mac/CedarCore/ApiGuard.h).
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
 	add_test(NAME api_guard_check COMMAND ${Python3_EXECUTABLE} ${ROOT}/mac/Tools/api-guard.py ${ROOT})
+	# And that the check itself still notices a function without the guard.
+	add_test(NAME api_guard_selftest COMMAND ${Python3_EXECUTABLE} ${ROOT}/mac/Tools/api-guard-selftest.py)
 endif()
 add_test(NAME thread_check COMMAND thread_check ${GATEDEFS} ${ROOT}/tests/check-sequential/cases.json 1 4)
 # Short fuzz runs, so a regression the long runs found once stays found. The
