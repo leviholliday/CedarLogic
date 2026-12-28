@@ -21,6 +21,7 @@ import re
 import sys
 
 HEADERS = ["mac/CedarCore/include/CedarCore.h", "mac/CedarCore/include/CedarMessage.h",
+           "mac/CedarCore/include/CedarStatsAsk.h",
            # Sync and Classroom: C APIs of their own, built apart from the engine
            # (sync-selftest.sh, classroom-selftest.sh) but called by the apps too.
            "mac/CedarCore/include/CedarSync.h", "mac/CedarCore/include/CedarClassroom.h"]

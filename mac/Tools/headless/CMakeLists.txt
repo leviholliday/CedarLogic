@@ -96,6 +96,10 @@ target_include_directories(message_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/m
 add_executable(notes_check ${ROOT}/mac/Tools/notes_check.cpp ${ROOT}/mac/CedarCore/ReleaseNotes.cpp ${ROOT}/mac/CedarCore/SyncJson.cpp)
 target_include_directories(notes_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
 
+# Asking once more about usage stats after a normal update (CedarStatsAsk.h): when, and what each answer keeps.
+add_executable(stats_ask_check ${ROOT}/mac/Tools/stats_ask_check.cpp ${ROOT}/mac/CedarCore/StatsAsk.cpp)
+target_include_directories(stats_ask_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
+
 if(CL_LIBFUZZER)
 	add_executable(fuzz_load_libfuzzer ${ROOT}/mac/Tools/fuzz_load.cpp)
 	target_compile_definitions(fuzz_load_libfuzzer PRIVATE CL_LIBFUZZER)
@@ -123,6 +127,7 @@ add_test(NAME signal_colors_check COMMAND signal_colors_check ${GATEDEFS} ${ROOT
 add_test(NAME part_colors_check COMMAND part_colors_check ${GATEDEFS} ${ROOT}/res/samples/practice.cdl ${FIXTURES})
 add_test(NAME message_check COMMAND message_check ${ROOT}/docs/message.json)
 add_test(NAME notes_check COMMAND notes_check)
+add_test(NAME stats_ask_check COMMAND stats_ask_check)
 # Every cl_* function stops C++ exceptions at its edge (mac/CedarCore/ApiGuard.h).
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
