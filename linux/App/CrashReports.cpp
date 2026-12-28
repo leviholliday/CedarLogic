@@ -124,10 +124,22 @@ std::string replaceName(const std::string& text, const std::string& name, const 
 	return out + text.substr(from);
 }
 
-// This user's and this computer's names, longest first (names), and the
-// home folder as written (paths).
+// This user's and this computer's names and home folder, looked up once:
+// start() asks before Sentry starts, so before_send, which runs while the app
+// is crashing (on sentry-native's handler thread with the crashed thread
+// stopped, perhaps holding a lock; in the signal handler if that thread can't
+// run), asks the system nothing (g_get_real_name's getpwuid and NSS,
+// /etc/hostname, uname, /etc/machine-info). (on_crash, which runs instead of
+// before_send for a crash, can't do less: sentry-native puts the user and
+// breadcrumbs in after it.)
+const std::vector<std::string>& machine() {
+	static const std::vector<std::string> n = usage::machineNeedles();
+	return n;
+}
+
+// The names, longest first (names), and the home folder as written (paths).
 void needles(std::vector<std::string>& names, std::vector<std::string>& paths) {
-	for (const std::string& s : usage::machineNeedles()) {
+	for (const std::string& s : machine()) {
 		if (s.find('/') != std::string::npos) {
 			if (s.size() > 2) paths.push_back(s);
 		} else {
@@ -142,7 +154,7 @@ void needles(std::vector<std::string>& names, std::vector<std::string>& paths) {
 
 // What's left, checked once more: names this computer has that are still in the text.
 bool leaksLeft(const std::string& text) {
-	return !usage::leaks(replaceAllOf(text, "<user>", ""), usage::machineNeedles()).empty();
+	return !usage::leaks(replaceAllOf(text, "<user>", ""), machine()).empty();
 }
 
 #ifdef CL_SENTRY
@@ -243,6 +255,7 @@ void start(bool testRun) {
 	g_testRun = testRun;
 	if (g_started || testRun || !available() || allowed() != 1) return;
 #ifdef CL_SENTRY
+	machine();   // looked up now, not while crashing
 	sentry_options_t* o = sentry_options_new();
 	sentry_options_set_dsn(o, dsn().c_str());
 	sentry_options_set_release(o, format("cedarlogic-native@%s+%lld", CL_VERSION, (long long)CL_BUILD_NUMBER).c_str());

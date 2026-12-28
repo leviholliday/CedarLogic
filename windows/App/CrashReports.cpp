@@ -106,13 +106,26 @@ std::string replaceName(const std::string& text, const std::string& name, const 
 	return out + text.substr(from);
 }
 
-// This user's and this PC's names (not the paths: those go by userSegments).
-std::vector<std::string> names() {
-	std::vector<std::string> n;
-	for (const std::string& s : usage::machineNeedles())
-		if (s.find_first_of("\\/:") == std::string::npos) n.push_back(s);
-	std::sort(n.begin(), n.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
-	n.erase(std::unique(n.begin(), n.end()), n.end());
+// This user's and this PC's names and profile folder, looked up once:
+// start() asks before Sentry starts, so before_send, which runs while the
+// app is crashing (on sentry-native's handler thread, with the crashed thread
+// stopped, perhaps holding a lock), asks Windows nothing (the profile folder,
+// GetUserName, GetComputerNameEx).
+const std::vector<std::string>& needles() {
+	static const std::vector<std::string> n = usage::machineNeedles();
+	return n;
+}
+
+// The names alone (not the paths: those go by userSegments), longest first.
+const std::vector<std::string>& names() {
+	static const std::vector<std::string> n = [] {
+		std::vector<std::string> v;
+		for (const std::string& s : needles())
+			if (s.find_first_of("\\/:") == std::string::npos) v.push_back(s);
+		std::sort(v.begin(), v.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+		v.erase(std::unique(v.begin(), v.end()), v.end());
+		return v;
+	}();
 	return n;
 }
 
@@ -128,8 +141,7 @@ sentry_value_t beforeSend(sentry_value_t event, sentry_hint_t*, void*) {
 	if (raw == nullptr) return sentry_value_new_null();
 	const std::string text = scrubbed(raw);
 	sentry_free(raw);
-	std::vector<std::string> needles = usage::machineNeedles();
-	if (!usage::leaks(text, needles).empty()) return sentry_value_new_null();
+	if (!usage::leaks(text, needles()).empty()) return sentry_value_new_null();
 	sentry_value_t clean = sentry_value_from_json(text.c_str(), text.size());
 	return clean;
 }
@@ -162,6 +174,7 @@ void start(bool testRun) {
 	g_testRun = testRun;
 	if (g_started || testRun || !available() || allowed() != 1) return;
 #ifdef CL_SENTRY
+	names();   // looked up now, not while crashing (needles())
 	sentry_options_t* o = sentry_options_new();
 	sentry_options_set_dsn(o, dsn().c_str());
 	sentry_options_set_release(o, strf("cedarlogic-native@%s+%lld", CL_VERSION, (long long)CL_BUILD_NUMBER).c_str());
@@ -209,7 +222,7 @@ int selfTest(const std::function<void(const std::string&)>& out) {
 		(ok ? passed : failed)++;
 		out(std::string(ok ? "PASS " : "FAIL ") + what + "\n");
 	};
-	const std::vector<std::string> needles = usage::machineNeedles();
+	const std::vector<std::string> mine = usage::machineNeedles();
 	std::string profile = envVar(L"USERPROFILE");
 	if (profile.empty()) profile = "C:\\Users\\Someone";
 	std::string user = envVar(L"USERNAME"), pc = envVar(L"COMPUTERNAME");
@@ -229,11 +242,11 @@ int selfTest(const std::function<void(const std::string&)>& out) {
 		"\"message\":{\"formatted\":\"opened /Users/" + user + "/Documents and " + jsonPath(profile + "\\Documents") + " on " + pc + "\"},"
 		"\"contexts\":{\"os\":{\"name\":\"Windows\",\"version\":\"10.0.26100\"}}}";
 	const std::string clean = scrubbed(report);
-	const std::vector<std::string> found = usage::leaks(clean, needles);
+	const std::vector<std::string> found = usage::leaks(clean, mine);
 	std::string list;
 	for (const std::string& f : found) list += f + "; ";
 	check(found.empty(), "the cleaning takes out this PC's profile folder, user name and computer name (" + list + ")");
-	check(!usage::leaks(report, needles).empty(), "...which the made-up report did have");
+	check(!usage::leaks(report, mine).empty(), "...which the made-up report did have");
 	check(clean.find("C:\\\\Users\\\\<user>\\\\AppData\\\\Local\\\\Programs\\\\CedarLogic\\\\CedarLogic.exe") != std::string::npos,
 	      "a module's path keeps its shape: C:\\Users\\<user>\\AppData\\...\\CedarLogic.exe");
 	check(clean.find("C:\\\\WINDOWS\\\\System32\\\\USER32.dll") != std::string::npos && clean.find("wWinMain") != std::string::npos &&
@@ -268,7 +281,7 @@ int selfTest(const std::function<void(const std::string&)>& out) {
 		const std::string sent = j ? j : "";
 		if (j) sentry_free(j);
 		sentry_value_decref(out2);
-		check(!sent.empty() && usage::leaks(sent, needles).empty() && sent.find("server_name") == std::string::npos,
+		check(!sent.empty() && usage::leaks(sent, mine).empty() && sent.find("server_name") == std::string::npos,
 		      "Sentry's before_send: the event goes out clean, without server_name");
 		shutdown();
 		check(!started(), "...and stops");
