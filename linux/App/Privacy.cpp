@@ -1,4 +1,6 @@
-// One consent for crash reports and usage stats (see Privacy.h).
+// One consent for crash reports and usage stats, and asking once more about
+// usage stats after a normal update (see Privacy.h; the re-ask's rules and
+// words are the shared core's, CedarStatsAsk.h).
 
 #include "Privacy.h"
 #include "CrashReports.h"
@@ -7,6 +9,8 @@
 #include "UsageStats.h"
 #include "Welcome.h"
 #include "Window.h"
+
+#include "CedarStatsAsk.h"
 
 #include <algorithm>
 
@@ -88,6 +92,8 @@ void record(Choice c, bool crash, bool usage) {
 	if (usageOffered() && usageOn() != usage) usagestats::set(usage);
 	prefs().privacyAsked = true;
 	prefs().privacyChoice = choiceKey(c);
+	// Any answer to the first-run question counts as asked at this version (CedarStatsAsk.h).
+	prefs().statsAskDone = CL_VERSION;
 	prefs().save();
 }
 
@@ -101,6 +107,32 @@ void answer(Choice c, bool crash, bool usage) {
 
 bool owed() { return prefs().hasSeenWelcome && !asked() && anythingToAsk(); }
 
+// ---- Asking once more (CedarStatsAsk.h) --------------------------------------------
+
+namespace {
+bool g_askedThisLaunch = false;
+}
+
+void noteAskedThisLaunch() { g_askedThisLaunch = true; }
+bool askedThisLaunch() { return g_askedThisLaunch; }
+void forgetAskedThisLaunch() { g_askedThisLaunch = false; }
+
+bool statsAskDue() {
+	return cl_stats_ask_due(asked(), usageOn(), usagePolicyOff(), prefs().updateChannel == 1, CL_VERSION, prefs().statsAskDone.c_str(),
+	                        g_askedThisLaunch);
+}
+
+void answerStatsAsk(int answer) {
+	// Yes: usage stats on (when they're offered); crash reports stay as they are.
+	if (answer == CL_STATS_ASK_ANSWER_YES && usageOffered() && !usageOn()) usagestats::set(true);
+	switch (cl_stats_ask_after(answer, CL_VERSION, prefs().statsAskLater.c_str())) {
+	case CL_STATS_ASK_KEEP_DONE: prefs().statsAskDone = CL_VERSION; break;
+	case CL_STATS_ASK_KEEP_LATER: prefs().statsAskLater = CL_VERSION; break;
+	default: break;
+	}
+	prefs().save();
+}
+
 // ---- When to ask -----------------------------------------------------------------
 
 namespace {
@@ -110,18 +142,26 @@ double g_readySince = -1;
 
 double nowSeconds() { return g_get_monotonic_time() / 1e6; }
 
+// The first-run question is still to come (now, or once the welcome's been seen).
+bool firstRunWaits() { return !asked() && anythingToAsk(); }
+
 gboolean tick(gpointer) {
 	bool keep = true;
 	guarded("the privacy question", [&] {
-		if (asked() || !anythingToAsk() || sheetOpen()) { g_timer = 0; keep = false; return; }
-		CircuitWindow* w = owed() && !showme::active() ? showme::readyWindow() : nullptr;
+		if (sheetOpen() || (!firstRunWaits() && !statsAskDue())) { g_timer = 0; keep = false; return; }
+		// The first-run question goes before Show Me Around (holdsShowMeAround); the re-ask
+		// after it, and after everything else: it waits while the walk is on or still to start.
+		const bool reask = !firstRunWaits();
+		CircuitWindow* w = nullptr;
+		if (reask) w = !showme::active() && !showme::watching() ? showme::readyWindow() : nullptr;
+		else if (owed()) w = !showme::active() ? showme::readyWindow() : nullptr;
 		if (w == nullptr) { g_readySince = -1; return; }
 		const double now = nowSeconds();
 		if (g_readySince < 0) { g_readySince = now; return; }
 		if (now - g_readySince < 0.6) return;
 		g_timer = 0;
 		keep = false;
-		presentSheet(w);
+		presentSheet(w, reask);
 	});
 	return keep ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
 }
@@ -129,7 +169,8 @@ gboolean tick(gpointer) {
 }  // namespace
 
 void askWhenReady() {
-	if (asked() || !anythingToAsk() || quiet || g_timer || sheetOpen()) return;
+	if (quiet || g_timer || sheetOpen()) return;
+	if (!firstRunWaits() && !statsAskDue()) return;
 	g_readySince = -1;
 	g_timer = g_timeout_add(300, tick, nullptr);
 }
