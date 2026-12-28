@@ -114,6 +114,10 @@ Box* g_box = nullptr;
 class Box {
 public:
 	CircuitWindow* owner = nullptr;
+	// The owner's window, kept: the owner can be deleted before its window
+	// goes (CircuitWindow::destroy), and that window's going can deactivate
+	// the box, so WM_ACTIVATE mustn't ask the owner for it.
+	HWND ownerWindow = nullptr;
 	HWND hwnd = nullptr, edit = nullptr;
 	std::vector<Entry> all;
 	std::vector<int> shown;
@@ -138,7 +142,7 @@ public:
 			wc.lpszClassName = kClass;
 			RegisterClassExW(&wc);
 		}
-		const HWND o = owner->window();
+		const HWND o = ownerWindow = owner->window();
 		hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kClass, L"Search Commands", WS_POPUP | WS_BORDER | WS_CLIPCHILDREN, 0, 0, 10, 10, o, nullptr,
 		                       appInstance(), this);
 		if (hwnd == nullptr) return;
@@ -403,7 +407,7 @@ public:
 			// Another window (another app, or the circuit clicked): it goes, as a menu would.
 			if (LOWORD(wp) == WA_INACTIVE) {
 				done = true;
-				if ((HWND)lp != owner->window()) leftFor = true;
+				if ((HWND)lp != ownerWindow) leftFor = true;
 			}
 			return false;
 		case WM_SETFOCUS: SetFocus(edit); return true;

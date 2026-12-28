@@ -389,8 +389,12 @@ public:
 			default: return FALSE;
 			}
 		}), this);
-		g_signal_connect_swapped(area, "focus-in-event", G_CALLBACK(gtk_widget_queue_draw), area);
-		g_signal_connect_swapped(area, "focus-out-event", G_CALLBACK(gtk_widget_queue_draw), area);
+		// Focus events want a gboolean back (TRUE stops them): gtk_widget_queue_draw
+		// returns nothing, so connected straight it left whatever was in the
+		// register as the answer.
+		auto redrawFocus = +[](GtkWidget* w, GdkEvent*, gpointer) -> gboolean { gtk_widget_queue_draw(w); return FALSE; };
+		g_signal_connect(area, "focus-in-event", G_CALLBACK(redrawFocus), nullptr);
+		g_signal_connect(area, "focus-out-event", G_CALLBACK(redrawFocus), nullptr);
 		if (AtkObject* a = gtk_widget_get_accessible(area)) {
 			atk_object_set_role(a, ATK_ROLE_PUSH_BUTTON);
 			atk_object_set_name(a, kLink);

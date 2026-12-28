@@ -661,6 +661,19 @@ int runNandOnly(CircuitWindow* w, std::function<void(const std::string&)> out) {
 		welcome::stopTour();
 		pump(0.1);
 		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND, "  NAND only picked during it: kept");
+		// Started again after NAND only was picked during it: all parts
+		// again, NAND only back at the end.
+		w->run(CMD_PARTS_NOR);
+		welcome::startTour(w);
+		pump(0.1);
+		w->run(CMD_PARTS_NAND);
+		welcome::startTour(w);
+		pump(0.1);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_ALL && sidepanel::offered("AA_AND2"),
+		      "  started again with NAND only picked during it: all parts again");
+		welcome::stopTour();
+		pump(0.1);
+		check(prefs().paletteParts == CL_PALETTE_PARTS_NAND && settingsLine("sidePanelPartsTour").empty(), "  and NAND only back after");
 		w->run(CMD_PARTS_ALL);
 		welcome::startTour(w);
 		pump(0.1);
