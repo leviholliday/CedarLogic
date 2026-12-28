@@ -108,6 +108,8 @@ without the website: `python3 linux/Tools/sync_mock.py`, then
   saved with it; `Ink`, and the canvas's Draw mode and drawing bar) and the
   notes pane (`Notes`), Find and the Ctrl+Tab switcher (`FindBar`,
   `TabSwitcher`), the oscilloscope, docked under the canvas (`Scope`),
+  your own wire colours (Settings > Appearance) and gate and label colours
+  saved in the circuit (`PartColors`, Edit > Colour),
   Export as Image (`ExportImage`), Send Feedback (`Feedback`), Help
   (`Help`), Settings > Sync, the link preview and the sync line in Your
   Circuits (`SyncApp`, `SyncUI`, `SyncPlatform`), and the brand's launch screen, welcome, the lesson

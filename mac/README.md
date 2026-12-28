@@ -31,13 +31,16 @@ Two interfaces (Settings > General):
   only or NOR only for building every gate from one, with NAND and NOR
   exercises in New from Template; Settings > Appearance too), the status bar, Simulation
   View (marching signals and its control bar), quick add (A), the single
-  keys (C/V/X/D/T/K/?, Shift+1-9), paste and new gates that follow the pointer,
+  keys (C/V/X/D/T/K/?, Shift+1-0), paste and new gates that follow the pointer,
   connect-nearby (C while dragging), Lock, focus mode, the RAM editor, Export
   as Image with your name and whether it works, the welcome, the guided tour,
   and every setting from its Preferences. Its settings are read from the wx
   app's preferences the first time (`App/Prefs.swift`).
 - **Simple** -- the plain Mac window below (Native or Classic layout, look
   presets).
+
+Your own wire colours for light and dark (Settings > Appearance) and gate and
+label colours saved in the circuit (Edit > Colour).
 
 What it does: open, simulate, edit, wire, straighten and tidy circuits; save
 (with autosave and versions), pages, the Your Circuits library; the

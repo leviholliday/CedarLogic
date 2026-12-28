@@ -121,16 +121,32 @@ const std::vector<Page>& pages() {
 		           { "Ctrl+Z / Ctrl+Y", "Undo and redo" } }),
 		    p("Double-click a gate for its settings (a clock's speed, a label's text). Double-click a RAM or ROM to see and change what's "
 		      "in it."),
-		    p("**Lock in Place** (the Edit menu, Ctrl+L, or right-click a part) keeps a part where it is, with a small lock on it: it "
+		    p("**Lock in Place** (the Circuit menu, Ctrl+L, or right-click a part) keeps a part where it is, with a small lock on it: it "
 		      "can't be moved, rotated or deleted (closing its tab still removes it, and Undo brings it back), but wires to it still "
 		      "work, its settings still change and switches still flip. Teachers: lock the switches and lights, then share the "
-		      "circuit. **Unlock Part** takes the lock off one part, and **Unlock All Parts** in the Edit menu takes every lock off. "
+		      "circuit. **Unlock Part** takes the lock off one part, and **Unlock All Parts** in the Circuit menu takes every lock off. "
 		      "This is different from **Lock the Circuit** in the Simulate menu, which stops all editing."),
 		    p("**Colour** (right-click a part, the Circuit menu, or its settings) gives a gate or a label a colour of its own, saved "
 		      "in the circuit. **Apply to All** gives every part of that kind on the page the same colour. **Default** puts it back. "
 		      "A colour too close to the canvas to see is lightened or darkened a little. Export as Image and lab reports show part "
 		      "colours, except in Black & White; printing draws parts black. Older versions of CedarLogic open these circuits fine; "
 		      "they just draw them without the colours.") },
+		  false },
+		{ "drawing", "Drawing and Notes", 0xE70F, "Mark up a circuit, and keep notes with it.",
+		  { p("**Draw on the Circuit (Ctrl+Alt+P)** (the View menu, or **Draw** in the toolbar) turns the pointer into a pen. Draw "
+		      "around a part, circle a wire, write a word: the drawing stays where you put it, saved with the circuit, and editing never "
+		      "moves it. A pen tablet's pressure thins the line a little."),
+		    keys({ { "P", "Pen" },
+		           { "H", "Highlighter: under the parts, so they stay readable" },
+		           { "E", "Eraser: takes away whole marks (a tablet pen's eraser end does too)" },
+		           { "1 2 3", "Thin, medium or thick line" },
+		           { "Space + drag", "Move around without drawing" },
+		           { "Escape", "Done drawing" } }),
+		    p("The bar over the bottom of the canvas has the colours, the widths, **Clear** (this page's drawing, and Undo brings it "
+		      "back) and **Hide Drawing** (Ctrl+Shift+H). Each mark is one step for Undo."),
+		    p("**Show Notes (Ctrl+Alt+N)** opens a pane at the right for your own notes about the circuit. They're saved with it, and "
+		      "Ctrl+Z there undoes typing, not the circuit. Share Link never includes your notes; it includes the drawing when it's "
+		      "shown.") },
 		  false },
 		{ "moving", "Moving Around", 0xE7C2, "Zoom, pan and the minimap.",
 		  { keys({ { "Wheel", "Zoom or move, as set in Settings (touchpads separately)" },
@@ -155,7 +171,10 @@ const std::vector<Page>& pages() {
 		           { "Ctrl+Alt+W", "Close the split view" } }),
 		    p("Double-click a tab to rename it on the tab (Enter keeps the name, Escape puts it back), and the empty strip for a new "
 		      "tab. Drag a tab along the strip to put it in order, or down onto the canvas to split the view; drag it onto the other "
-		      "side to move it there. The split closes when a side runs out of tabs.") },
+		      "side to move it there. The split closes when a side runs out of tabs."),
+		    p("TO and FROM links of the same name connect across pages that share links. Right-click a tab and choose **Connect to** "
+		      "to pick which pages connect; tabs that connect share a coloured dot. **Connect All Pages** and **Disconnect All Pages** "
+		      "are in the Circuit menu.") },
 		  false },
 		{ "sim", "Running the Simulation", 0xE768, "It runs while you build.",
 		  { p("The circuit runs all the time. The toolbar pauses and resumes it (so does **Space** on the canvas), **Ctrl+Shift+R** steps "
@@ -167,6 +186,10 @@ const std::vector<Page>& pages() {
 		    p("Click a switch to flip it; keypads and pulse generators take clicks too."),
 		    p("**Simulation View (Ctrl+R)** is a dark, live presentation of the circuit: signals flow along the wires that are on, and the "
 		      "bar at the bottom shows every switch and light. Point at a wire and all of it lights up. Space pauses, Escape leaves."),
+		    p("**Predict** (Simulate ▸ Predict, Then Reveal) covers every light in Simulation View. Click a light (or Tab to it and "
+		      "type 0 or 1; a display takes a hex digit) to guess what it will show, then **Reveal** (Enter) marks each right or wrong "
+		      "and says the score."),
+		    p("**Projector Mode** (View menu) draws Simulation View for the back of the room: thick wires, big labels and lights."),
 		    p("To see what a wire carries, turn on **Show a wire's value when you rest on it** (Settings ▸ Canvas): rest the "
 		      "pointer on a wire and its value appears beside it, 1 in green and 0 in grey (or in your own wire colours), a bus's bits and what they make, or "
 		      "floating, a conflict or unknown."),
@@ -188,7 +211,7 @@ const std::vector<Page>& pages() {
 		      "button copies a **timing diagram** for a lab report, or saves it as a PNG (what's on screen, or the whole recording).") },
 		  false },
 		{ "formula", "Build from a Formula", 0xE943, "Type it, get the gates.",
-		  { p("**Edit ▸ Build from Formula…** turns a formula into switches, gates and a light for each output, labelled and "
+		  { p("**Circuit ▸ Build from Formula…** turns a formula into switches, gates and a light for each output, labelled and "
 		      "wired, on a new page or beside what's there. One undo takes it back."),
 		    p("Write NOT as **A'** or **~A**, AND as **AB**, **A·B** or **A*B**, OR as **A + B**, XOR as **A ⊕ B** or **A ^ B**. "
 		      "One output per line: **S = A ^ B ^ Cin** then **Cout = AB + Cin(A ^ B)**. Or list minterms: **F(A,B,C) = Σm(1,3,5) + d(7)**."),
@@ -222,9 +245,10 @@ const std::vector<Page>& pages() {
 		  false },
 		{ "templates", "Templates and My Parts", 0xE8A5, "Start ahead, and reuse what you've built.",
 		  { p("**File ▸ New from Template…** starts a circuit from a **Lab Page** (a title block with your name), a **4-Bit "
-		      "Counter**, a **7-Segment Decoder Starter**, or one of your own. **File ▸ Save as Template…** keeps the circuit "
-		      "you're in as one of yours."),
-		    p("**My Parts**: select some gates, choose **Edit ▸ Save as Part…**, and name it. It's at the bottom of the side "
+		      "Counter**, a **7-Segment Decoder Starter**, the flip-flops and latches, the register, counter and combinational "
+		      "examples, one of four **Classic Mistakes** circuits with a problem to find, or one of your own. **File ▸ Save as "
+		      "Template…** keeps the circuit you're in as one of yours."),
+		    p("**My Parts**: select some gates, choose **Circuit ▸ Save as Part…**, and name it. It's at the bottom of the side "
 		      "panel's list (**My Parts**) to drag or click in, and in **Add a Gate (A)** under its name. It drops in as a copy of those "
 		      "gates and wires, so any CedarLogic can open the circuit.") },
 		  false },
@@ -233,6 +257,8 @@ const std::vector<Page>& pages() {
 		      "template for every new circuit, whether Ctrl+Q asks first, the status bar, update checks and (for a copy run from the zip) the Start menu. **Appearance**: the theme and the "
 		      "app's colour, the grid, wires and their colours, and the side panel. **Canvas**: a wire's value where you rest the pointer, what the "
 		      "wheel and touchpad do, right-click, duplicating, and Tidy Up."),
+		    p("**Actions**: the Actions panel. **Sync**: Your Circuits on your other devices. **Privacy**: crash reports and usage "
+		      "stats, both off unless you turn them on."),
 		    p("**Toolbar**: Seamless (one surface with the canvas), Classic (tools in rounded groups) or Minimal (the essentials, "
 		      "the rest in the menus), and which tools it shows. **Shortcuts**: click one and press new keys; Restore Defaults puts "
 		      "them all back. **Ctrl+/** lists them all."),

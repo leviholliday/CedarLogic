@@ -85,6 +85,10 @@ No other repos, secrets or CI changes are needed.
 
 ## Release day: the go-list
 
+`scripts/release-day.sh` runs this list (`--dry-run` or `--go`,
+`--version V`). The steps are written for 0.4, now out; what's particular to
+a later release is in its own page (`docs/RELEASE-4.2.md`).
+
 One list, in order. Each step says what it runs and what to check before
 the next. Steps 1 to 7 make the release; 8 to 14 put it everywhere; 15 is
 checking it all; 16 comes days later. The website's own steps (14) are
@@ -254,15 +258,15 @@ there); drop "once listed" from this repo's README and the Releases README.
 
 ### What no script does yet
 
-- Steps 4 and 5: copying and renaming the Windows and Linux files into
-  `v0.4`, and the public notes for all three. Both by hand, as above.
+- Steps 4 and 5 are done by `scripts/release-assets.sh`; the public notes
+  themselves are still written by hand.
 - Step 1: CI still publishes only from the `windows/native` and
   `linux/native` branch names, not from `main`.
 - Step 3's `publish-update.sh` publishes only the Mac app now (`--native`
   is required for beta and normal; `--no-ci` is accepted and ignored). The
   old wx builds and their CI download were removed on 2026-12-27: their feed,
   `appcast.xml`, never had an item.
-- The Scoop bucket and the winget package don't exist yet (by design).
+- The winget package isn't listed yet (its pull request is still open).
 
 ### Rolling back
 
