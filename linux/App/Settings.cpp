@@ -18,6 +18,7 @@
 #include "Window.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -198,64 +199,114 @@ template <class T> GtkWidget* owned(T* d) {
 
 // ---- The app's colour: a row of swatches ----------------------------------------------
 
-class Swatches : public Drawn {
-	// Centre to centre, and the room at each end for the first and last
-	// names: the seven fit the value column even beside PiXflat's wide scroll
-	// bar (56 + 29 + 150 + 12 + 387 = 634 of 640).
-	static constexpr int kStep = 53, kEnd = 8;
-public:
-	Swatches() {
-		create();
-		gtk_widget_set_size_request(area, 7 * kStep + 2 * kEnd, 52);
-		gtk_widget_set_halign(area, GTK_ALIGN_START);
-		say();
+// Toggle buttons, the colour in use pressed (as a gate's Colour row is): a
+// screen reader says each colour's name and which is marked. Tab reaches
+// them, Left and Right move between them, Enter or Space chooses.
+struct AccentSwatches {
+	static constexpr int kCount = 7;
+	GtkWidget* buttons[kCount] = {};
+	bool marking = false;
+
+	// Left to right: the accent each is.
+	static int accentAt(int i) {
+		static const int order[] = { 6, 0, 1, 2, 3, 4, 5 };
+		return order[i];
 	}
-	// For a screen reader: what it is and the colour in use.
-	void say() {
+	static const char* nameOf(int accent) {
 		static const char* names[] = { "Blue", "Purple", "Pink", "Orange", "Green", "Graphite", "CedarLogic" };
-		if (AtkObject* a = gtk_widget_get_accessible(area)) {
-			atk_object_set_name(a, (std::string("App colour: ") + names[std::max(0, std::min(6, prefs().accent))]).c_str());
-		}
+		return names[accent];
 	}
 
-protected:
-	void paint(cairo_t* cr, float, float h) override {
-		static const int order[] = { 6, 0, 1, 2, 3, 4, 5 };
-		static const char* names[] = { "Blue", "Purple", "Pink", "Orange", "Green", "Graphite", "CedarLogic" };
-		const Chrome c = chrome();
-		for (int i = 0; i < 7; i++) {
-			const int a = order[i];
-			double r, g, b;
-			cl_accent_color(a, c.dark, &r, &g, &b);
-			const Color col = colorF((float)r, (float)g, (float)b);
-			const PointF mid = pointF(kEnd + kStep / 2.f + i * kStep, 16);
-			const bool on = prefs().accent == a;
-			const float hot = (float)fade.amount(i);
-			if (on) strokeCircle(cr, mid, 15, withAlpha(c.barInk(), 0.85f), 2);
-			fillCircle(cr, mid, 11 + hot, col);
-			if (on) fillCircle(cr, mid, 4, colorF(1, 1, 1, 0.95f));
-			drawText(cr, names[a], rectF(mid.x - 34, h - 16, mid.x + 34, h), 10.5f, withAlpha(c.barInk(), on ? 0.95f : 0.75f), TextAlign::Center, on);
-		}
+	void mark() {
+		marking = true;
+		for (int i = 0; i < kCount; i++) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(buttons[i]), prefs().accent == accentAt(i));
+		marking = false;
 	}
-	void mouseMove(float x, float) override { fade.setHot(std::min(6, std::max(0, (int)((x - kEnd) / kStep)))); animate(); }
-	void mouseLeave() override { fade.setHot(-1); animate(); }
-	void mouseDown(int button, float x, float, bool, GdkEventButton*) override {
-		static const int order[] = { 6, 0, 1, 2, 3, 4, 5 };
-		if (button != 1) return;
-		const int i = (int)((x - kEnd) / kStep);
-		if (i < 0 || i > 6) return;
-		prefs().accent = order[i];
+
+	void choose(int i) {
+		prefs().accent = accentAt(i);
 		prefs().save();
 		applyTheme();
 		apply();
-		say();
-		redraw();
+		mark();
+		for (GtkWidget* b : buttons) gtk_widget_queue_draw(b);
 	}
-	bool animating() override { return fade.active(); }
 
-private:
-	anim::HoverFade fade;
+	void paint(GtkWidget* area, cairo_t* cr, int i) const {
+		const Chrome c = chrome();
+		const float w = gtk_widget_get_allocated_width(area), h = gtk_widget_get_allocated_height(area);
+		GtkWidget* b = buttons[i];
+		const int a = accentAt(i);
+		double r, g, bl;
+		cl_accent_color(a, c.dark, &r, &g, &bl);
+		const PointF mid = pointF(w / 2, 16);
+		const bool on = prefs().accent == a;
+		const float hot = (gtk_widget_get_state_flags(b) & GTK_STATE_FLAG_PRELIGHT) ? 1 : 0;
+		if (on) strokeCircle(cr, mid, 15, withAlpha(c.barInk(), 0.85f), 2);
+		fillCircle(cr, mid, 11 + hot, colorF((float)r, (float)g, (float)bl));
+		if (on) fillCircle(cr, mid, 4, colorF(1, 1, 1, 0.95f));
+		drawText(cr, nameOf(a), rectF(0, h - 16, w, h), 10.5f, withAlpha(c.barInk(), on ? 0.95f : 0.75f), TextAlign::Center, on);
+		// The keyboard is on it (not after a click, as GTK has its own rings).
+		GtkWidget* top = gtk_widget_get_toplevel(b);
+		if (gtk_widget_is_focus(b) && GTK_IS_WINDOW(top) && gtk_window_get_focus_visible(GTK_WINDOW(top)))
+			strokeRound(cr, rectF(1, 1, w - 1, h - 1), 6, c.accent(), 2);
+	}
 };
+
+GtkWidget* accentSwatches() {
+	AccentSwatches* s = new AccentSwatches();
+	static GtkCssProvider* flat = nullptr;
+	if (!flat) {
+		flat = gtk_css_provider_new();
+		gtk_css_provider_load_from_data(flat,
+			"button.cl-accent, button.cl-accent:checked, button.cl-accent:hover, button.cl-accent:active, button.cl-accent:focus "
+			"{ padding: 0; margin: 0; min-width: 0; min-height: 0; border: none; background: none; box-shadow: none; outline-width: 0; }", -1, nullptr);
+	}
+	GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+	gtk_widget_set_halign(row, GTK_ALIGN_START);
+	if (AtkObject* a = gtk_widget_get_accessible(row)) atk_object_set_name(a, "App colour");
+	g_signal_connect(row, "destroy", CL_CALLBACK(+[](GtkWidget*, gpointer p) { delete static_cast<AccentSwatches*>(p); }), s);
+	for (int i = 0; i < AccentSwatches::kCount; i++) {
+		const char* name = AccentSwatches::nameOf(AccentSwatches::accentAt(i));
+		GtkWidget* b = gtk_toggle_button_new();
+		s->buttons[i] = b;
+		GtkStyleContext* sc = gtk_widget_get_style_context(b);
+		gtk_style_context_add_class(sc, "cl-accent");
+		gtk_style_context_add_provider(sc, GTK_STYLE_PROVIDER(flat), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+		gtk_button_set_relief(GTK_BUTTON(b), GTK_RELIEF_NONE);
+		if (AtkObject* a = gtk_widget_get_accessible(b)) atk_object_set_name(a, name);
+		GtkWidget* area = gtk_drawing_area_new();
+		// Wide enough for its name (seven fit the value column even beside
+		// PiXflat's wide scroll bar).
+		gtk_widget_set_size_request(area, std::max(50, (int)std::ceil(textWidth(name, 10.5f, true)) + 4), 52);
+		g_object_set_data(G_OBJECT(area), "index", GINT_TO_POINTER(i));
+		g_signal_connect(area, "draw", CL_CALLBACK(+[](GtkWidget* a, cairo_t* cr, gpointer p) -> gboolean {
+			static_cast<AccentSwatches*>(p)->paint(a, cr, GPOINTER_TO_INT(g_object_get_data(G_OBJECT(a), "index")));
+			return TRUE;
+		}), s);
+		gtk_container_add(GTK_CONTAINER(b), area);
+		g_object_set_data(G_OBJECT(b), "index", GINT_TO_POINTER(i));
+		g_signal_connect(b, "clicked", CL_CALLBACK(+[](GtkButton* btn, gpointer p) {
+			AccentSwatches* s = static_cast<AccentSwatches*>(p);
+			if (s->marking) return;
+			guarded("a setting", [&] { s->choose(GPOINTER_TO_INT(g_object_get_data(G_OBJECT(btn), "index"))); });
+		}), s);
+		g_signal_connect(b, "key-press-event", CL_CALLBACK(+[](GtkWidget* w, GdkEventKey* e, gpointer p) -> gboolean {
+			AccentSwatches* s = static_cast<AccentSwatches*>(p);
+			if (e->state & gtk_accelerator_get_default_mod_mask()) return FALSE;
+			const bool left = e->keyval == GDK_KEY_Left || e->keyval == GDK_KEY_KP_Left;
+			if (!left && e->keyval != GDK_KEY_Right && e->keyval != GDK_KEY_KP_Right) return FALSE;
+			const int i = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "index")) + (left ? -1 : 1);
+			if (i >= 0 && i < AccentSwatches::kCount) gtk_widget_grab_focus(s->buttons[i]);
+			GtkWidget* top = gtk_widget_get_toplevel(w);
+			if (GTK_IS_WINDOW(top)) gtk_window_set_focus_visible(GTK_WINDOW(top), TRUE);
+			return TRUE;
+		}), s);
+		gtk_box_pack_start(GTK_BOX(row), b, FALSE, FALSE, 0);
+	}
+	s->mark();
+	return row;
+}
 
 // ---- Wire colours: one of the desktop's colour buttons for each signal ---------------
 
@@ -735,7 +786,7 @@ GtkWidget* appearancePage() {
 		prefs().save();
 		applyTheme();
 	}), "Which theme the app opens in. The View menu and Ctrl+Shift+D switch it any time.");
-	r.add("App colour", owned(new Swatches()),
+	r.add("App colour", accentSwatches(),
 	      "Selections, highlights and buttons. CedarLogic is the icon's green. Wires have colours of their own, under Wire colours below.");
 	r.add("Tabs", combo({ "Modern", "Classic" }, p.classicTabs ? 1 : 0, [](int i) { prefs().classicTabs = i == 1; apply(); }),
 	      "Modern tabs drag to reorder or to split the view, and rename with a double-click. Classic are plain segments.");

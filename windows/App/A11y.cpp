@@ -1,6 +1,7 @@
 // Accessibility for what's drawn (see A11y.h).
 
 #include "A11y.h"
+#include "Actions.h"
 #include "Chrome.h"
 #include "CommandSearch.h"
 #include "Commands.h"
@@ -137,6 +138,7 @@ std::function<void(int)> g_finish;
 int g_step = 0, g_failures = 0, g_passes = 0;
 long g_gate = -1;
 HWND g_dialog = nullptr;
+bool g_actionsWere = false;
 
 void check(bool ok, const std::string& what) {
 	g_out(strf("%s a11y: %s\n", ok ? "PASS" : "FAIL", what.c_str()));
@@ -355,6 +357,50 @@ void settingsNameChecks(Form* f) {
 	}
 }
 
+// Settings > Actions' list: the chosen row and whether it's ticked as its
+// value, said as the keyboard chooses, ticks and moves.
+void actionsChecks(Form* f) {
+	int page = -1;
+	for (int i = 0; i < (int)f->pages.size(); i++)
+		if (f->pages[(size_t)i] == "Actions") page = i;
+	if (page >= 0) f->showPage(page);
+	const HWND list = named(f->dialog, "Actions on the panel");
+	const std::vector<std::string> ids = actions::listed();
+	if (!list || ids.size() < 3) { check(false, "Settings' Actions list"); return; }
+	const int n = (int)ids.size();
+	auto row = [n](const std::string& id, bool ticked, int at) {
+		const actions::Def* d = actions::find(id);
+		return strf("%s, %s, %d of %d", d ? d->title : "?", ticked ? "ticked" : "not ticked", at, n);
+	};
+	SetFocus(list);
+	key(list, VK_HOME);
+	const std::string first = row(ids[0], actions::shown(ids[0]), 1);
+	check(read(list).value == first && lastAnnouncement() == first,
+	      "Settings' Actions: a row's name and tick as the list's value (" + read(list).value + ")");
+	key(list, VK_DOWN);
+	const bool was = actions::shown(ids[1]);
+	check(read(list).value == row(ids[1], was, 2) && lastAnnouncement() == row(ids[1], was, 2),
+	      "  Down chooses the next action, said (" + lastAnnouncement() + ")");
+	key(list, VK_SPACE);
+	const bool flipped = actions::shown(ids[1]) == !was && read(list).value == row(ids[1], !was, 2) && lastAnnouncement() == row(ids[1], !was, 2);
+	const std::string said = lastAnnouncement();
+	key(list, VK_SPACE);
+	check(flipped && read(list).value == row(ids[1], was, 2), "  Space ticks or unticks it, said (" + said + ", then " + lastAnnouncement() + ")");
+	// (Ctrl held, as GetKeyState has it for this thread.)
+	BYTE keys[256] = {}, held[256] = {};
+	GetKeyboardState(keys);
+	memcpy(held, keys, sizeof held);
+	held[VK_CONTROL] |= 0x80;
+	SetKeyboardState(held);
+	key(list, VK_DOWN);
+	const std::string moved = strf("%s moved to 3 of %d", actions::find(ids[1])->title, n);
+	const bool down = actions::listed()[2] == ids[1] && read(list).value == row(ids[1], was, 3) && lastAnnouncement() == moved;
+	const std::string saidMove = lastAnnouncement();
+	key(list, VK_UP);
+	SetKeyboardState(keys);
+	check(down && actions::listed()[1] == ids[1], "  Ctrl+Down moves it, said (" + saidMove + ")");
+}
+
 void categoryChecks() {
 	Form* f = openPagedForm();
 	if (f == nullptr || f->dialog == nullptr) { check(false, "Settings open"); return; }
@@ -383,6 +429,7 @@ void categoryChecks() {
 	if (reset) click(f->dialog, reset);
 	check(sidepanel::isDefaultOrder(), "  Reset puts the order back");
 	settingsNameChecks(f);
+	actionsChecks(f);
 	PostMessageW(f->dialog, WM_COMMAND, IDCANCEL, 0);
 }
 
@@ -436,10 +483,14 @@ void CALLBACK tick(HWND, UINT, UINT_PTR id, DWORD) {
 		break;
 	case 8:
 		check(openDialog() == nullptr, "the gate's settings closed");
+		// (The Actions list is greyed with the panel off.)
+		g_actionsWere = prefs().actionsOn;
+		prefs().actionsOn = true;
 		PostMessageW(w->window(), WM_COMMAND, CMD_PREFERENCES, 0);
 		break;
 	case 9:
 		categoryChecks();
+		prefs().actionsOn = g_actionsWere;
 		break;
 	default:
 		KillTimer(nullptr, id);

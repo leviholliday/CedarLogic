@@ -48,6 +48,8 @@ struct ActionsList {
 	void moveBy(int row, int delta);
 	void choose(int row);
 	void after();               // anything changed: saved, every window, the footer
+	void describe(bool speak);  // the chosen row and its tick, to a screen reader
+	void sayMoved();            // ...and where it was moved to
 	void paint(ID2D1RenderTarget* rt, float w, float h);
 };
 

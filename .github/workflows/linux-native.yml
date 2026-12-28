@@ -942,6 +942,12 @@ jobs:
               grep -q "^PASS Settings > $page: all [0-9]* controls are named" "renders/settings/$tag.log" ||
                 { fails=$((fails + 1)); echo "::error::Settings check: $page's names not checked ($tag)"; }
             done
+            # App colour by the keyboard: checked (not skipped).
+            for want in "swatches are named toggle buttons" "has a ring" "Tab goes from one swatch to the next" \
+                        "Right and Left move between swatches" "Space chooses the swatch" "Enter chooses the swatch"; do
+              grep -F "PASS Settings > Appearance: App colour" "renders/settings/$tag.log" | grep -qF -- "$want" ||
+                { fails=$((fails + 1)); echo "::error::Settings check: App colour not checked: $want ($tag)"; }
+            done
             rm -rf "$home"
           }
           if [ "$(uname -m)" = x86_64 ]; then
