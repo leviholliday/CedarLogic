@@ -28,6 +28,7 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 - Show All Parts, on the side panel's NAND Only or NOR Only note, works from the keyboard: Tab to it from the panel's search box, then Enter or Space. (Windows)
 - Opening an older version after a newer one no longer wipes the newer one's settings: settings a version doesn't know are kept when it saves. (Windows, Linux)
 - If something goes wrong inside a Classroom or Sync action, the window says so instead of waiting for ever. (Mac)
+- Tidy Up's preview is no longer saved, or lost, behind your back. While it's showing, the window counts it as unsaved and autosave waits. Saving or closing keeps it first as an undo step, and Escape on a saved circuit's preview leaves it saved. Before, autosave could write the previewed spots, so Escape left the file disagreeing with the screen, and closing a saved circuit dropped the preview. (Mac, Windows, Linux)
 - Usage stats (when they're on) count a command run from the Keyboard Shortcuts list, as they count it from the menu or Search Commands. Only the command is recorded. (Windows)
 
 ## [4.1.1] - 2026-12-01

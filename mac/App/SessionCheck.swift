@@ -37,7 +37,10 @@ private final class SessionFile: NSDocument {
     override class var readableTypes: [String] { [UTType.cedarLogicCircuit.identifier] }
     override class var writableTypes: [String] { [UTType.cedarLogicCircuit.identifier] }
     override class func isNativeType(_ type: String) -> Bool { true }
-    override func data(ofType typeName: String) throws -> Data { Data(core.saveText().utf8) }
+    override func data(ofType typeName: String) throws -> Data {
+        core.keepTidyForSave()   // as CircuitDocument.snapshot
+        return Data(core.saveText().utf8)
+    }
     override func read(from data: Data, ofType typeName: String) throws {}
 }
 
@@ -282,6 +285,7 @@ enum SessionCheck {
                               check(file.isDocumentEdited || saved, "gestures: \(what) leaves the window edited")
                           }, pause: { pause(-1) })
             check(pausesChecked == 1 && pausesUnsaved == 0 && pausesStale == 0, "gestures: autosave saved them, and the file on disk is the circuit")
+            tidySaveChecks(canvas, core, file, check: check, turn: turn)
             pausesChecked = 0; pausesUnsaved = 0; pausesStale = 0; firstStale = -1; firstUnsaved = -1
             var gestures = 0, escapeChanged = 0, putBackChanged = 0, firstPutBack = -1
             var extras = 0, lockedChanged = 0, firstLocked = -1, firstEscape = -1, escapeWhat = ""

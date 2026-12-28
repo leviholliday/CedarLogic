@@ -438,6 +438,7 @@ final class SyncCenter: ObservableObject {
     /// Saves every open library circuit with unsaved changes; the engine
     /// waits (on its own thread) for the token.
     private func flushOpen(_ token: UnsafeMutableRawPointer?) {
+        Self.keepTidyPreviews()
         let docs = NSDocumentController.shared.documents.filter {
             Library.item(for: $0.fileURL) != nil && ($0.isDocumentEdited || $0.hasUnautosavedChanges)
         }
@@ -478,6 +479,16 @@ final class SyncCenter: ObservableObject {
             DispatchQueue.main.async {
                 for c in controllers { c.note(device.isEmpty ? "Updated from another device" : "Updated from \(device)") }
             }
+        }
+    }
+
+    /// Tidy Up's preview on show in any circuit window is kept first, as an
+    /// undo step, before the circuit is saved for Sync
+    /// (CoreDocument.keepTidyForSave).
+    private static func keepTidyPreviews() {
+        for d in NSDocumentController.shared.documents where Library.item(for: d.fileURL) != nil {
+            let views = d.windowControllers.compactMap { $0.window?.contentView }.flatMap(canvases)
+            views.first?.document?.keepTidyForSave()
         }
     }
 
@@ -795,6 +806,7 @@ final class SyncCenter: ObservableObject {
         guard let engine, started, cl_sync_enabled(engine) || qrShowing, !isQuitting else { return .terminateNow }
         isQuitting = true
         quitReplied = false
+        if cl_sync_enabled(engine) { Self.keepTidyPreviews() }
         let docs = cl_sync_enabled(engine) ? NSDocumentController.shared.documents.filter {
             Library.item(for: $0.fileURL) != nil && ($0.isDocumentEdited || $0.hasUnautosavedChanges)
         } : []

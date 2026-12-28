@@ -114,6 +114,7 @@ enum Templates {
 
     static func saveCurrent(from canvas: CanvasController) {
         guard let document = canvas.document else { return }
+        document.keepTidyForSave()   // a preview on show is kept first, as for any save
         let text = document.saveText()
         guard let name = MyParts.askName(title: "Save as Template",
                                          message: "Name your template. Start a circuit from it with File \u{25B8} New from Template\u{2026}",

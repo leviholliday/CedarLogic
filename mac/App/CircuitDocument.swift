@@ -222,6 +222,24 @@ final class CoreDocument: ObservableObject {
     func beginTidy(page: Int, mode: Int) -> Bool { cl_edit_tidy_begin(handle, Int32(page), Int32(mode)) }
     func endTidy(keep: Bool) { cl_edit_tidy_end(handle, keep) }
     var tidyActive: Bool { cl_edit_tidy_active(handle) }
+    /// The window showing a Tidy Up preview: keeps it as an undo step, as
+    /// Return does (CanvasController sets it when the preview goes up).
+    var keepTidyPreview: (() -> Void)?
+    /// Whether the window's document was told the preview on show is an
+    /// unsaved change (CanvasController.countTidyPreview), so a clean
+    /// circuit with a preview up is edited, and Escape makes it clean again.
+    var tidyCountedEdited = false
+    /// Before any save: Tidy Up's preview on show is kept first, as any
+    /// other key keeps it, so what's saved is an undo step and the file and
+    /// the window agree. (Saved as a preview, autosave wrote the previewed
+    /// spots with no undo step: Escape then put the parts back with the
+    /// file saying otherwise. And a clean circuit's preview wasn't an edit,
+    /// so closing the window dropped it.)
+    func keepTidyForSave() {
+        guard tidyActive else { return }
+        keepTidyPreview?()
+        if tidyActive { endTidy(keep: true) }   // no window to tell (the next edit mirrors the step)
+    }
     var tidyMode: Int { Int(cl_edit_tidy_mode(handle)) }
 
     // The inspector.
@@ -332,7 +350,8 @@ final class CircuitDocument: ReferenceFileDocument {
     }
 
     func snapshot(contentType: UTType) throws -> Data {
-        Data(core.saveText().utf8)
+        core.keepTidyForSave()   // any save: autosave, Save, Close, Sync
+        return Data(core.saveText().utf8)
     }
 
     func fileWrapper(snapshot: Data, configuration: WriteConfiguration) throws -> FileWrapper {
