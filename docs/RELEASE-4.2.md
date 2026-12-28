@@ -22,15 +22,17 @@ V=4.2
 
 ## 1. Mac betas, one change each
 
-Each waits for the owner to have tested the one before. 4.1.3 (build 1847, wire colours per
-theme) is out. Each later beta is built from the commit that added that change, plus one
-commit bumping only `mac/App/Info.plist`, on `rel/mac-<v>-beta1`:
+Each waits for the owner to have tested the one before. 4.1.3 is out (build 1849, the wire
+colour repair, branch `rel/mac-4.1.3-fix`). Each later beta is the one before plus only its
+own change and that change's later fixes (from #65, #66, #69), plus one commit bumping only
+`mac/App/Info.plist`. They're built, checked and ready: what each holds, the check results
+and the exact publish commands are in [`release-4.2-drafts/mac-betas.md`](release-4.2-drafts/mac-betas.md).
 
-| Beta | What's new in it | Base commit | Build number |
+| Beta | What's new in it | Branch | Build number |
 |---|---|---|---|
-| 4.1.4 | gate and label colours | `c3ce3e59` | 1863 |
-| 4.1.5 | side panel options | `4f210f18` | 1882 |
-| 4.1.6 | NAND only / NOR only | `b9167dcc` | 1891 |
+| 4.1.4 | gate and label colours | `rel/mac-4.1.4` | 1869 |
+| 4.1.5 | side panel options | `rel/mac-4.1.5` | 1874 |
+| 4.1.6 | NAND only / NOR only | `rel/mac-4.1.6` | 1879 |
 
 The loader fix and Help > Release Notes are only in `main` (from `c04bcb46`): they reach the
 Mac in the release build (step 3 below offers it to Beta testers first).
