@@ -303,6 +303,24 @@ int main(int argc, char** argv) {
 	exercises("nand-exercises", "BA_NAND2", nand);
 	exercises("nor-exercises", "BE_NOR2", nor);
 
+	// And nothing in them that NAND Only or NOR Only wouldn't offer: a
+	// student can build the solved page with the panel as it is.
+	for (const auto& [id, parts] : std::vector<std::pair<std::string, int>>{ { "nand-exercises", CL_PALETTE_PARTS_NAND },
+	     { "nand-exercises-solved", CL_PALETTE_PARTS_NAND }, { "nor-exercises", CL_PALETTE_PARTS_NOR }, { "nor-exercises-solved", CL_PALETTE_PARTS_NOR } }) {
+		std::ifstream in(dir + "/template-builtin-" + id + ".cdl", std::ios::binary);
+		std::string line, extra;
+		int seen = 0;
+		while (std::getline(in, line)) {
+			const size_t at = line.find("(gate \"");
+			if (at == std::string::npos) continue;
+			const std::string type = line.substr(at + 7, line.find('"', at + 7) - (at + 7));
+			seen++;
+			if (!cl_library_gate_offered(type.c_str(), parts)) extra += " " + type;
+		}
+		check(seen > 0 && extra.empty(), id + ": every one of its " + std::to_string(seen) + " parts is offered in " +
+		      (parts == CL_PALETTE_PARTS_NAND ? "NAND Only" : "NOR Only") + extra);
+	}
+
 	printf("%d of %d checks passed\n", checks - failures, checks);
 	return failures ? 1 : 0;
 }

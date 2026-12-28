@@ -191,6 +191,12 @@ ctest --test-dir build/headless --output-on-failure
 - **`api_guard_check`**: every `cl_*` function (CedarCore.h, CedarMessage.h,
   CedarSync.h, CedarClassroom.h) stops C++ exceptions at its edge
   (`mac/Tools/api-guard.py`; `--fix` adds the guard to a new one).
+  `api_guard_selftest` checks that the script still catches a missing one.
+- **`palette_order_check`**, **`examples_check`**: the side panel's sorts,
+  category order, NAND Only and NOR Only; every example and NAND/NOR exercise
+  template, worked in the engine.
+- **`command_match_check`**: Windows' and Linux's Search Commands matching;
+  `command_match_copies` fails if their two copies of `CommandMatch.h` differ.
 - **`thread_check`**: Check My Circuit's clock-by-clock check, the engine's one
   off-main-thread path, as the apps run it: many jobs at once on worker threads
   while the main thread keeps their circuits running, opens, edits, saves and
