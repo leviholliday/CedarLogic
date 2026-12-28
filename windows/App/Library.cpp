@@ -378,12 +378,23 @@ std::string restoreDeleted(const Deleted& d) {
 	const std::string dest = libRoot + "\\" + id;
 	if (!MoveFileExW(W(d.folder).c_str(), W(dest).c_str(), 0)) return std::string();
 	DeleteFileW(W(dest + "\\" + kStampFile).c_str());
-	// At the top of Your Circuits.
+	// At the top of Your Circuits: now, and later than every other circuit's last save.
+	// (Windows' clock and its file times move in 15 ms steps, so a circuit saved just
+	// before could otherwise have the same time, and the order between them is chance.)
+	auto ticks = [](const FILETIME& f) { return ((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime; };
+	FILETIME ft;
+	GetSystemTimePreciseAsFileTime(&ft);
+	uint64_t at = ticks(ft);
+	for (const Item& it : items()) {
+		WIN32_FILE_ATTRIBUTE_DATA a;
+		if (it.id != id && GetFileAttributesExW(W(it.circuit()).c_str(), GetFileExInfoStandard, &a))
+			at = std::max(at, ticks(a.ftLastWriteTime) + 10000);   // 1 ms on
+	}
+	ft.dwLowDateTime = (DWORD)at;
+	ft.dwHighDateTime = (DWORD)(at >> 32);
 	HANDLE h = CreateFileW(W(dest + "\\circuit.cdl").c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
 	                       nullptr);
 	if (h != INVALID_HANDLE_VALUE) {
-		FILETIME ft;
-		GetSystemTimeAsFileTime(&ft);
 		SetFileTime(h, nullptr, nullptr, &ft);
 		CloseHandle(h);
 	}
@@ -457,7 +468,24 @@ int trashSelfTest(std::function<void(const std::string&)> say) {
 	check(swept == 1 && !oldThere, strf("the sweep deleted the one from 31 days ago, only (%d)", swept));
 	check(sweepDeleted() == 0, "a second sweep deletes nothing");
 
-	// Restore: under its own id when that's free...
+	// Restore: under its own id when that's free... and at the top, even beside a circuit
+	// saved in the same step of Windows' clock (it moves in ~15 ms steps; here "Adder"'s save
+	// is made to look a few ms later than the clock says it is now).
+	{
+		FILETIME ft;
+		GetSystemTimePreciseAsFileTime(&ft);
+		ULARGE_INTEGER u;
+		u.LowPart = ft.dwLowDateTime;
+		u.HighPart = ft.dwHighDateTime;
+		u.QuadPart += 50000;   // 5 ms
+		ft.dwLowDateTime = u.LowPart;
+		ft.dwHighDateTime = u.HighPart;
+		HANDLE h = CreateFileW(W(adder.circuit()).c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+		if (h != INVALID_HANDLE_VALUE) {
+			SetFileTime(h, nullptr, nullptr, &ft);
+			CloseHandle(h);
+		}
+	}
 	bool found = false;
 	for (const Deleted& d : after) {
 		if (d.name != "Counter") continue;
