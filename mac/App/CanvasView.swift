@@ -695,13 +695,13 @@ final class CanvasController: ObservableObject {
         // close it (a file imported before opens its copy there instead),
         // and the question's answer then brought back a window with no circuit.
         let now = CACurrentMediaTime()
-        if !adopted, !adopting, now >= saveRetryAt, let w = view?.window, !WindowReplacer.isWaiting(w),
+        if !adopted, !adopting, now >= saveRetryAt, document?.tidyActive != true, let w = view?.window, !WindowReplacer.isWaiting(w),
            let d = NSDocumentController.shared.document(for: w) {
             adoptIntoLibrary(d)
         }
         guard let w = view?.window, let d = NSDocumentController.shared.document(for: w) else { return }
         // An autosave that failed is tried again every few seconds, edits or not.
-        if autosaveFailed, adopted, !autosaving, now >= saveRetryAt {
+        if autosaveFailed, adopted, !autosaving, now >= saveRetryAt, document?.tidyActive != true {
             if d.isDocumentEdited || d.hasUnautosavedChanges { autosaveNow(d) } else { saveWorked(d, library: false) }
         }
         guard let date = d.fileModificationDate else { return }
@@ -797,7 +797,10 @@ final class CanvasController: ObservableObject {
     private func scheduleAutosave() {
         autosaveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, let w = self.sheetHost.view?.window, let d = NSDocumentController.shared.document(for: w),
+            // Not while Tidy Up's preview is up (a save would keep it): it
+            // ends with an edit, which schedules this again.
+            guard let self, self.document?.tidyActive != true,
+                  let w = self.sheetHost.view?.window, let d = NSDocumentController.shared.document(for: w),
                   d.isDocumentEdited, let url = d.fileURL, self.adopted || Library.contains(url) else { return }
             self.autosaveNow(d)
         }
@@ -1066,6 +1069,7 @@ final class CanvasController: ObservableObject {
         case .openLibrary: openWindow?("library")
         case .importFile: NSDocumentController.shared.openDocument(nil)
         case .save:
+            document?.keepTidyForSave()   // kept first, so the save leaves the window saved
             sheetHost.explicitSaveAt = CACurrentMediaTime()
             NSApp.sendAction(#selector(NSDocument.save(_:)), to: nil, from: nil)
         case .exportImage: sheetHost.exportPage = page; sheetHost.showExportImage = true
@@ -1932,6 +1936,7 @@ final class CanvasController: ObservableObject {
     var defaultTidyMode: Int { UserDefaults.standard.integer(forKey: "tidyMode") }
     func tidy(mode: Int? = nil) {
         document?.beginTidy(page: page, mode: mode ?? defaultTidyMode)
+        document?.keepTidyPreview = { [weak self] in self?.endTidy(keep: true) }
         edited()
     }
     func endTidy(keep: Bool) { document?.endTidy(keep: keep); edited() }
@@ -1939,6 +1944,7 @@ final class CanvasController: ObservableObject {
         let other = 1 - tidyMode
         document?.endTidy(keep: false)
         document?.beginTidy(page: page, mode: other)
+        document?.keepTidyPreview = { [weak self] in self?.endTidy(keep: true) }
         edited()
     }
     private func syncTidy() {
@@ -1946,6 +1952,22 @@ final class CanvasController: ObservableObject {
         if active != tidyActive { tidyActive = active }
         let mode = document?.tidyMode ?? 0
         if mode != tidyMode { tidyMode = mode }
+        countTidyPreview()
+    }
+    /// A Tidy Up preview on show is an unsaved change: the window is edited
+    /// while it's up, so closing it saves (the save keeps the preview first:
+    /// CoreDocument.keepTidyForSave). When it goes, that change is taken off
+    /// again: put back, the window is as it was before (a clean circuit
+    /// clean again); kept, the undo step stands for it. (Called before
+    /// mirrorNewSteps registers that step.) Counted once per circuit, as
+    /// the two sides of a split share it.
+    private func countTidyPreview() {
+        guard let document, document.tidyActive != document.tidyCountedEdited,
+              let w = view?.window ?? partner?.view?.window,
+              let file = NSDocumentController.shared.document(for: w) else { return }
+        document.tidyCountedEdited = document.tidyActive
+        file.updateChangeCount(document.tidyActive ? .changeDone : .changeUndone)
+        if !document.tidyActive { document.keepTidyPreview = nil }
     }
 
     /// One of a gate's settings changed in its Settings sheet: an undo step
