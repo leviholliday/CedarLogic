@@ -1,6 +1,8 @@
-// One consent for crash reports and usage stats (see Privacy.h).
+// One consent for crash reports and usage stats, and the usage stats
+// question after a normal update (see Privacy.h).
 
 #include "Privacy.h"
+#include "CedarStatsAsk.h"
 #include "CrashReports.h"
 #include "Dialogs.h"
 #include "Intro.h"
@@ -82,6 +84,8 @@ void record(Choice c, bool crash, bool usage) {
 	if (usageOffered() && usageOn() != usage) usagestats::set(usage);
 	prefs().privacyAsked = true;
 	prefs().privacyChoice = choiceKey(c);
+	// Asked at this version: the usage stats question isn't due again until the next.
+	prefs().statsAskDone = CL_VERSION;
 	prefs().save();
 }
 
@@ -94,6 +98,29 @@ void answer(Choice c, bool crash, bool usage) {
 }
 
 bool owed() { return prefs().hasSeenWelcome && !asked() && anythingToAsk(); }
+
+// ---- The usage stats question, after a normal update -------------------------------
+
+namespace {
+bool g_askedThisLaunch = false;
+}
+
+bool askedThisLaunch() { return g_askedThisLaunch; }
+void markAskedThisLaunch() { g_askedThisLaunch = true; }
+void newLaunchForCheck() { g_askedThisLaunch = false; }
+
+bool statsAskDue() {
+	return cl_stats_ask_due(asked(), usageOn(), usagePolicyOff(), prefs().betaTester, CL_VERSION, prefs().statsAskDone.c_str(),
+	                        g_askedThisLaunch);
+}
+
+void answerStatsAsk(int answer) {
+	if (answer == CL_STATS_ASK_ANSWER_YES && usageOffered() && !usageOn()) usagestats::set(true);
+	const int keep = cl_stats_ask_after(answer, CL_VERSION, prefs().statsAskLater.c_str());
+	if (keep == CL_STATS_ASK_KEEP_DONE) prefs().statsAskDone = CL_VERSION;
+	else if (keep == CL_STATS_ASK_KEEP_LATER) prefs().statsAskLater = CL_VERSION;
+	prefs().save();
+}
 
 // ---- When to ask -----------------------------------------------------------------
 
@@ -122,23 +149,33 @@ CircuitWindow* readyWindow() {
 	return w;
 }
 
+// The first-run question is still to come (owed once the welcome's done).
+bool firstRunToCome() { return !asked() && anythingToAsk(); }
+
 void CALLBACK tick(HWND, UINT, UINT_PTR, DWORD) {
 	guarded("the privacy question", [] {
-		if (asked() || !anythingToAsk()) { stopWatching(); return; }
-		CircuitWindow* w = owed() ? readyWindow() : nullptr;
+		const bool firstRun = firstRunToCome();
+		if (!firstRun && !statsAskDue()) { stopWatching(); return; }
+		CircuitWindow* w = nullptr;
+		if (firstRun) w = owed() ? readyWindow() : nullptr;
+		// The usage stats question queues after Show Me Around (and what
+		// follows it), never holding it back.
+		else if (!showme::active() && !showme::pending()) w = readyWindow();
 		if (w == nullptr) { g_readySince = -1; return; }
 		const double now = nowSeconds();
 		if (g_readySince < 0) { g_readySince = now; return; }
 		if (now - g_readySince < 0.6) return;
 		stopWatching();
-		presentSheet(w);
+		if (firstRun) presentSheet(w);
+		else presentStatsAsk(w);
 	});
 }
 
 }  // namespace
 
 void askWhenReady() {
-	if (asked() || !anythingToAsk() || quiet || g_timer || sheetOpen()) return;
+	if (quiet || g_timer || sheetOpen()) return;
+	if (!firstRunToCome() && !statsAskDue()) return;
 	g_readySince = -1;
 	g_timer = SetTimer(nullptr, 0, 300, tick);
 }

@@ -84,6 +84,10 @@ bool welcomeClosed(WelcomeExit exit);
 void startWhenReady();
 bool watching();
 void stopWatching();
+// It's waiting to start (watching, or settling before its first stop), or
+// what follows it (the lesson) is about to: the usage stats question
+// (Privacy.h) waits for this, and for active(), to be false.
+bool pending();
 // The circuit window it could start on now, if any.
 CircuitWindow* readyWindow();
 
