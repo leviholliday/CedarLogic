@@ -1095,7 +1095,7 @@ jobs:
       # window, so this is never only a picture. The welcome's "A small favour" (No thanks),
       # the updaters' sheet after What's New and before Show Me Around (Yes), Escape, Choose
       # what to send and its switches, See exactly what's sent, asked once, each answer saved
-      # in native.ini; on a big screen and on the Raspberry Pi touchscreen's 800x480 (where
+      # in native.ini; the usage stats re-ask after a normal update (CedarStatsAsk.h); on a big screen and on the Raspberry Pi touchscreen's 800x480 (where
       # they scroll). Then a lab's /etc/cedarlogic/policy.ini (a stand-in, CL_POLICY_FILE)
       # turning both off: nobody asked, nothing counted, Settings > Privacy greyed out.
       - name: Privacy consent check
