@@ -41,6 +41,9 @@ public:
 	const std::string& filePath() const { return path; }
 	// An untouched new circuit (a file opened next replaces it).
 	bool isPristine() const;
+	// Changes not saved yet: Tidy Up's preview on show counts (the circuit on
+	// screen isn't the one saved; Esc puts it back, and edited again only if
+	// it was before).
 	bool isDirty() const;
 
 	// Replace the circuit shown (open over an untouched new one).
