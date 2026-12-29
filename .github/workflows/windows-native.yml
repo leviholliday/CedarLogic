@@ -47,11 +47,13 @@ jobs:
     # credential trusts. Anywhere else (windows/native-**, a run by hand)
     # every signing step is skipped and the build is unsigned, as before.
     # None of these is a secret: they name the account, not a key.
+    # Not CL_ names: the app takes any CL_ variable to mean a test run and
+    # sends no usage stats, which the usage check (rightly) fails.
     env:
-      CL_SIGN: ${{ vars.CL_WINDOWS_SIGNING == 'on' && github.event_name == 'push' && github.ref == 'refs/heads/windows/native' }}
-      CL_SIGN_ENDPOINT: https://eus.codesigning.azure.net/
-      CL_SIGN_ACCOUNT: cedarlogic-signing
-      CL_SIGN_PROFILE: cedarlogic-public
+      WIN_SIGN: ${{ vars.CL_WINDOWS_SIGNING == 'on' && github.event_name == 'push' && github.ref == 'refs/heads/windows/native' }}
+      WIN_SIGN_ENDPOINT: https://eus.codesigning.azure.net/
+      WIN_SIGN_ACCOUNT: cedarlogic-signing
+      WIN_SIGN_PROFILE: cedarlogic-public
       CL_AZURE_TENANT: b005f996-7154-48e0-aec2-c39c66e995d8
       CL_AZURE_CLIENT: 35e97277-8fde-4e32-aef0-ca0f3a1a15aa
       CL_AZURE_SUBSCRIPTION: e2cfd951-1b06-4de0-a261-ec11d24f2b31
@@ -225,13 +227,13 @@ jobs:
           path: session
           if-no-files-found: warn
 
-      # Code signing, when it's on (see CL_SIGN above): Azure by OpenID
+      # Code signing, when it's on (see WIN_SIGN above): Azure by OpenID
       # Connect, no client secret. Then CedarLogic.exe itself is signed here,
       # before it's copied into the zip's folder, so the zip, the installer
       # and the installed app all carry the signed exe. Only our own exe: the
       # build tools stay behind, and sentry is linked in (no crashpad_handler).
       - name: Azure login (for code signing)
-        if: env.CL_SIGN == 'true'
+        if: env.WIN_SIGN == 'true'
         uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ env.CL_AZURE_CLIENT }}
@@ -239,12 +241,12 @@ jobs:
           subscription-id: ${{ env.CL_AZURE_SUBSCRIPTION }}
 
       - name: Sign CedarLogic.exe
-        if: env.CL_SIGN == 'true'
+        if: env.WIN_SIGN == 'true'
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
-          endpoint: ${{ env.CL_SIGN_ENDPOINT }}
-          signing-account-name: ${{ env.CL_SIGN_ACCOUNT }}
-          certificate-profile-name: ${{ env.CL_SIGN_PROFILE }}
+          endpoint: ${{ env.WIN_SIGN_ENDPOINT }}
+          signing-account-name: ${{ env.WIN_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ env.WIN_SIGN_PROFILE }}
           files: ${{ github.workspace }}\windows\build\Release\CedarLogic.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
@@ -332,12 +334,12 @@ jobs:
       # uninstaller isn't signed: Inno signs that from inside ISCC with a
       # SignTool command of its own, which this action can't be.
       - name: Sign the installer
-        if: env.CL_SIGN == 'true' && hashFiles(format('CedarLogic-Windows-Setup-{0}.exe', matrix.arch)) != ''
+        if: env.WIN_SIGN == 'true' && hashFiles(format('CedarLogic-Windows-Setup-{0}.exe', matrix.arch)) != ''
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
-          endpoint: ${{ env.CL_SIGN_ENDPOINT }}
-          signing-account-name: ${{ env.CL_SIGN_ACCOUNT }}
-          certificate-profile-name: ${{ env.CL_SIGN_PROFILE }}
+          endpoint: ${{ env.WIN_SIGN_ENDPOINT }}
+          signing-account-name: ${{ env.WIN_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ env.WIN_SIGN_PROFILE }}
           files: ${{ github.workspace }}\CedarLogic-Windows-Setup-${{ matrix.arch }}.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
@@ -359,7 +361,7 @@ jobs:
       # fails. The exe is checked where it was built and in the zip's folder
       # (the copy that's zipped and installed), and the setup when there is one.
       - name: Check the signatures
-        if: env.CL_SIGN == 'true'
+        if: env.WIN_SIGN == 'true'
         shell: pwsh
         run: |
           $files = @('windows\build\Release\CedarLogic.exe', 'package\CedarLogic\CedarLogic.exe')
