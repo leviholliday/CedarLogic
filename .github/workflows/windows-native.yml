@@ -54,9 +54,9 @@ jobs:
       WIN_SIGN_ENDPOINT: https://eus.codesigning.azure.net/
       WIN_SIGN_ACCOUNT: cedarlogic-signing
       WIN_SIGN_PROFILE: cedarlogic-public
-      CL_AZURE_TENANT: b005f996-7154-48e0-aec2-c39c66e995d8
-      CL_AZURE_CLIENT: 35e97277-8fde-4e32-aef0-ca0f3a1a15aa
-      CL_AZURE_SUBSCRIPTION: e2cfd951-1b06-4de0-a261-ec11d24f2b31
+      WIN_AZURE_TENANT: b005f996-7154-48e0-aec2-c39c66e995d8
+      WIN_AZURE_CLIENT: 35e97277-8fde-4e32-aef0-ca0f3a1a15aa
+      WIN_AZURE_SUBSCRIPTION: e2cfd951-1b06-4de0-a261-ec11d24f2b31
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -236,9 +236,9 @@ jobs:
         if: env.WIN_SIGN == 'true'
         uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
-          client-id: ${{ env.CL_AZURE_CLIENT }}
-          tenant-id: ${{ env.CL_AZURE_TENANT }}
-          subscription-id: ${{ env.CL_AZURE_SUBSCRIPTION }}
+          client-id: ${{ env.WIN_AZURE_CLIENT }}
+          tenant-id: ${{ env.WIN_AZURE_TENANT }}
+          subscription-id: ${{ env.WIN_AZURE_SUBSCRIPTION }}
 
       - name: Sign CedarLogic.exe
         if: env.WIN_SIGN == 'true'
