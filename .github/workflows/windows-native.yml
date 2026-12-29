@@ -5,7 +5,8 @@ name: Windows native build
 # the engine's headless checks, starts the app and takes a picture of its
 # window, makes an installer beside each zip (and installs and uninstalls
 # it), and publishes them as a rolling test build on pushes to
-# windows/native.
+# windows/native. Code signing with Azure is there but off until the repo
+# variable CL_WINDOWS_SIGNING is "on" (see the build job's env).
 
 on:
   workflow_dispatch:
@@ -35,6 +36,25 @@ jobs:
           - { arch: ARM64, run: false }
     runs-on: windows-2022
     timeout-minutes: 55
+    # id-token: only for code signing below (Azure's login asks GitHub for a
+    # token instead of keeping a secret); nothing else uses it.
+    permissions:
+      contents: read
+      id-token: write
+    # Code signing (Azure Artifact Signing, once called Trusted Signing): off
+    # until the repo variable CL_WINDOWS_SIGNING is "on", and then only on a
+    # push to windows/native itself -- the only branch Azure's federated
+    # credential trusts. Anywhere else (windows/native-**, a run by hand)
+    # every signing step is skipped and the build is unsigned, as before.
+    # None of these is a secret: they name the account, not a key.
+    env:
+      CL_SIGN: ${{ vars.CL_WINDOWS_SIGNING == 'on' && github.event_name == 'push' && github.ref == 'refs/heads/windows/native' }}
+      CL_SIGN_ENDPOINT: https://eus.codesigning.azure.net/
+      CL_SIGN_ACCOUNT: cedarlogic-signing
+      CL_SIGN_PROFILE: cedarlogic-public
+      CL_AZURE_TENANT: b005f996-7154-48e0-aec2-c39c66e995d8
+      CL_AZURE_CLIENT: 35e97277-8fde-4e32-aef0-ca0f3a1a15aa
+      CL_AZURE_SUBSCRIPTION: e2cfd951-1b06-4de0-a261-ec11d24f2b31
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -205,6 +225,44 @@ jobs:
           path: session
           if-no-files-found: warn
 
+      # Code signing, when it's on (see CL_SIGN above): Azure by OpenID
+      # Connect, no client secret. Then CedarLogic.exe itself is signed here,
+      # before it's copied into the zip's folder, so the zip, the installer
+      # and the installed app all carry the signed exe. Only our own exe: the
+      # build tools stay behind, and sentry is linked in (no crashpad_handler).
+      - name: Azure login (for code signing)
+        if: env.CL_SIGN == 'true'
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ env.CL_AZURE_CLIENT }}
+          tenant-id: ${{ env.CL_AZURE_TENANT }}
+          subscription-id: ${{ env.CL_AZURE_SUBSCRIPTION }}
+
+      - name: Sign CedarLogic.exe
+        if: env.CL_SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ env.CL_SIGN_ENDPOINT }}
+          signing-account-name: ${{ env.CL_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ env.CL_SIGN_PROFILE }}
+          files: ${{ github.workspace }}\windows\build\Release\CedarLogic.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: CedarLogic
+          description-url: https://cedarlogic.netlify.app/
+          # Only the login above (Azure CLI): no time spent trying the others.
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
       # A folder that runs as it is: the exe, and res beside it with the gate
       # library, the help and the samples.
       - name: Package
@@ -268,6 +326,52 @@ jobs:
           & $iscc "/DAppVersion=$version" "/DArch=${{ matrix.arch }}" windows\installer\CedarLogic.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item CedarLogic-Windows-Setup-${{ matrix.arch }}.exe
+
+      # The setup the installer step made, signed when signing is on (and
+      # when there is one: that step doesn't hold the build back yet). Its
+      # uninstaller isn't signed: Inno signs that from inside ISCC with a
+      # SignTool command of its own, which this action can't be.
+      - name: Sign the installer
+        if: env.CL_SIGN == 'true' && hashFiles(format('CedarLogic-Windows-Setup-{0}.exe', matrix.arch)) != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ env.CL_SIGN_ENDPOINT }}
+          signing-account-name: ${{ env.CL_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ env.CL_SIGN_PROFILE }}
+          files: ${{ github.workspace }}\CedarLogic-Windows-Setup-${{ matrix.arch }}.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: CedarLogic Setup
+          description-url: https://cedarlogic.netlify.app/
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
+      # Every file signed above, as Windows sees it: Valid, or the build
+      # fails. The exe is checked where it was built and in the zip's folder
+      # (the copy that's zipped and installed), and the setup when there is one.
+      - name: Check the signatures
+        if: env.CL_SIGN == 'true'
+        shell: pwsh
+        run: |
+          $files = @('windows\build\Release\CedarLogic.exe', 'package\CedarLogic\CedarLogic.exe')
+          $setup = "CedarLogic-Windows-Setup-${{ matrix.arch }}.exe"
+          if (Test-Path $setup) { $files += $setup } else { Write-Output "::warning::no $setup to check (the installer step failed)" }
+          $bad = 0
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature -FilePath $f
+            Write-Output "$f`: $($s.Status), signed by $($s.SignerCertificate.Subject), timestamped by $($s.TimeStamperCertificate.Subject)"
+            if ($s.Status -ne 'Valid') { Write-Output "::error::$f isn't validly signed ($($s.Status): $($s.StatusMessage))"; $bad = 1 }
+          }
+          exit $bad
 
       # Sync (docs/SYNC.md): CNG's SHA-256, HMAC and AES-256-GCM against the
       # standards' answers, the code kept with DPAPI, the lock, the URL rules,
