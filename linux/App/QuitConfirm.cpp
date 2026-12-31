@@ -43,7 +43,9 @@ bool confirmQuitting(GtkWindow* parent) {
 		drawText(cr, "Are you sure you want to quit CedarLogic?", rectF(x, y + 50, card.right - 22, y + 74), 17, ink, TextAlign::Leading, true);
 		drawText(cr, "Your circuits are saved; they'll be here when you come back.", rectF(x, y + 76, card.right - 22, y + 94), 12.5f, dim);
 		auto pill = [&](const std::string& label, const char* key, float right, bool primary, std::function<void()> act) {
-			const float tw = textWidth(label, 13, true) + (key ? textWidth(key, 10, true) + 17 : 0) + 28;
+			const bool enter = key && std::string(key) == "↩";
+			const float kw = key ? (enter ? enterGlyphWidth(10) : textWidth(key, 10, true)) : 0;
+			const float tw = textWidth(label, 13, true) + (key ? kw + 17 : 0) + 28;
 			const RectF r = rectF(right - tw, card.bottom - 22 - 34, right, card.bottom - 22);
 			const bool hot = sh.hotNext();
 			fillRound(cr, r, 9, primary ? withAlpha(brand::kNeonDeep, hot ? 1.0f : 0.92f) : withAlpha(ink, hot ? 0.12f : 0.08f));
@@ -51,9 +53,12 @@ bool confirmQuitting(GtkWindow* parent) {
 			drawTextMid(cr, label, rectF(r.left + 14, r.top, r.right, r.bottom), 13, fg, TextAlign::Leading, true);
 			if (key) {
 				const float kx = r.left + 14 + textWidth(label, 13, true) + 7;
-				const RectF kr = rectF(kx, r.top + 9, kx + textWidth(key, 10, true) + 10, r.bottom - 9);
+				const RectF kr = rectF(kx, r.top + 9, kx + kw + 10, r.bottom - 9);
 				fillRound(cr, kr, 4, withAlpha(fg, 0.14f));
-				drawTextMid(cr, key, kr, 10, fg, TextAlign::Center, true);
+				if (enter)
+					drawEnterGlyph(cr, kr, 10, fg);
+				else
+					drawTextMid(cr, key, kr, 10, fg, TextAlign::Center, true);
 			}
 			sh.hit(r, act);
 			return r.left;

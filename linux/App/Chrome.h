@@ -123,6 +123,12 @@ void drawIcon(cairo_t* cr, const char* name, const RectF& box, float size, const
 void drawNewDocIcon(cairo_t* cr, const RectF& box, const Color& color);
 void drawNewTabIcon(cairo_t* cr, const RectF& box, const Color& color);
 void drawFolderIcon(cairo_t* cr, const RectF& box, const Color& color);
+// The Enter key's return arrow (as ↩), drawn as lines centred in `box` and
+// sized to sit with bold text of `size` points, matching Windows; the font's
+// arrow varies by face and sits off-centre in the key pills.
+void drawEnterGlyph(cairo_t* cr, const RectF& box, float size, const Color& color);
+// The room it takes beside that text.
+float enterGlyphWidth(float size);
 void drawBubbleIcon(cairo_t* cr, const RectF& box, const Color& color);
 // A magnifier with a minus or plus (zoom), a gauge (speed), a tray with an
 // arrow into it (save).

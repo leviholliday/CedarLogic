@@ -104,6 +104,31 @@ void strokeCircle(cairo_t* cr, PointF center, float radius, const Color& c, floa
 	cairo_restore(cr);
 }
 
+float enterGlyphWidth(float size) { return size * 0.8f + size * 0.15f; }
+
+void drawEnterGlyph(cairo_t* cr, const RectF& box, float size, const Color& color) {
+	// Windows' drawEnterGlyph: about cap height tall, bold-stem weight; down
+	// the right, along the bottom, a head at the left, the whole shape centred.
+	if (color.a <= 0) return;
+	const float pen = size * 0.15f, w = size * 0.8f, h = size * 0.68f, head = size * 0.25f;
+	const float cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
+	const float l = cx - w / 2, r = cx + w / 2, t = cy - h / 2, bend = cy + h / 2 - head;
+	cairo_save(cr);
+	cairo_new_path(cr);
+	cairo_move_to(cr, r, t);
+	cairo_line_to(cr, r, bend);
+	cairo_line_to(cr, l, bend);
+	cairo_move_to(cr, l + head, bend - head);
+	cairo_line_to(cr, l, bend);
+	cairo_line_to(cr, l + head, bend + head);
+	setColor(cr, color);
+	cairo_set_line_width(cr, pen);
+	cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+	cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+	cairo_stroke(cr);
+	cairo_restore(cr);
+}
+
 void drawLine(cairo_t* cr, PointF a, PointF b, const Color& c, float width) {
 	if (c.a <= 0) return;
 	cairo_save(cr);

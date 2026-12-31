@@ -187,7 +187,7 @@ void drawButtonItem(const DRAWITEMSTRUCT* di, bool isToggle) {
 		if (chip) {
 			const D2D1_RECT_F k = D2D1::RectF(x0 + tw + 7, h / 2 - 8.5f, x0 + tw + 7 + chip, h / 2 + 8.5f);
 			fillRound(rt, k, 4, withAlpha(ink, 0.16f));
-			drawText(rt, "\u21B5", D2D1::RectF(k.left, k.top + 0.5f, k.right, k.bottom), 10.5f, ink, TextAlign::Center, true);
+			drawEnterGlyph(rt, k, 10.5f, ink);
 		}
 	});
 }
