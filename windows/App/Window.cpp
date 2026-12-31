@@ -32,6 +32,7 @@
 #include "ShowMeAround.h"
 #include "SessionCheck.h"
 #include "Fade.h"
+#include "Slide.h"
 
 #include <commdlg.h>
 #include <dwmapi.h>
@@ -99,6 +100,78 @@ HMENU submenu(HMENU parent, const char* label) {
 	return m;
 }
 
+}  // namespace
+
+// Focus mode's slide (toggleFocusMode): pictures of the toolbar, the side
+// panel, the tabs and what's right of the sides, cut from a copy of the
+// window laid out with them, moving over the window laid out (once) in focus
+// mode's shape. The circuit moves with them: each side's view is nudged by
+// what's left of the distance its middle moves, so it ends where laying the
+// window out puts it (a canvas keeps its middle as it resizes).
+struct FocusSlide {
+	bool entering = true;
+	double start = -1, seconds = kSlideTime;
+	std::unique_ptr<slide::Pictures> pics;
+	struct Move {
+		int piece = -1;
+		POINT away{};               // where it is with the bars away, from its place
+		bool clipped = false;
+		RECT clipIn{}, clipAway{};  // the part of the window it shows in (bars in, away)
+	};
+	std::vector<Move> moves;
+	Canvas* views[2] = { nullptr, nullptr };
+	double shiftX[2] = { 0, 0 }, shiftY[2] = { 0, 0 };   // the circuit's move with the bars in (pixels)
+	double doneX[2] = { 0, 0 }, doneY[2] = { 0, 0 };     // as much as is applied
+	// How it went (--focus-frames).
+	int frames = 0;
+	double lastFrame = -1, longestGap = 0;
+
+	bool live(Canvas* c, const std::vector<Canvas*>& all) const { return c && std::find(all.begin(), all.end(), c) != all.end(); }
+
+	// The bars `in` of the way in (1: in their places, 0: away).
+	void apply(double in, const std::vector<Canvas*>& all) {
+		for (int i = 0; i < 2; i++) {
+			if (!live(views[i], all)) continue;
+			const double x = shiftX[i] * in, y = shiftY[i] * in;
+			views[i]->slideBy(x - doneX[i], y - doneY[i]);
+			doneX[i] = x;
+			doneY[i] = y;
+			UpdateWindow(views[i]->widget());
+		}
+		const double out = 1 - in;
+		auto mix = [&](LONG a, LONG b) { return (LONG)std::lround(a + (b - a) * out); };
+		for (const Move& m : moves) {
+			const int dx = (int)std::lround(m.away.x * out), dy = (int)std::lround(m.away.y * out);
+			if (!m.clipped) {
+				pics->place(m.piece, dx, dy);
+				continue;
+			}
+			const RECT clip = { mix(m.clipIn.left, m.clipAway.left), mix(m.clipIn.top, m.clipAway.top), mix(m.clipIn.right, m.clipAway.right),
+			                    mix(m.clipIn.bottom, m.clipAway.bottom) };
+			pics->place(m.piece, dx, dy, &clip);
+		}
+		const double now = nowSeconds();
+		if (lastFrame >= 0) longestGap = std::max(longestGap, now - lastFrame);
+		lastFrame = now;
+		frames++;
+	}
+
+	// The circuit back where the window's layout has it.
+	void unshift(const std::vector<Canvas*>& all) {
+		for (int i = 0; i < 2; i++) {
+			if (live(views[i], all)) views[i]->slideBy(-doneX[i], -doneY[i]);
+			doneX[i] = doneY[i] = 0;
+		}
+	}
+};
+
+namespace {
+// --focus-frames: slower, for pictures part way.
+double gFocusSlideScale = 1;
+// How the last slide went (--focus-frames): its frames, the longest gap
+// between two (seconds), and how long it took to start.
+int gLastSlideFrames = 0;
+double gLastSlideGap = 0, gLastSlideSetup = 0;
 }  // namespace
 
 void registerWindowClasses() {
@@ -223,6 +296,8 @@ CircuitWindow::~CircuitWindow() {
 	toolbar = nullptr;
 	delete rail;
 	rail = nullptr;
+	delete focusSlide;
+	focusSlide = nullptr;
 	for (TabStrip*& t : strips) { delete t; t = nullptr; }
 	if (hintWindow) DestroyWindow(hintWindow);
 	delete findBar;
@@ -501,13 +576,6 @@ int CircuitWindow::statusHeight() const {
 	return statusBar ? (int)std::lround(StatusBar::barHeight() * statusBar->shown() * dpi / 96.0) : 0;
 }
 
-// How far the toolbar and the side panel have slid away for focus mode (0
-// shown, 1 away).
-double CircuitWindow::focusAmount() const {
-	if (focusStart < 0) return focusTo;
-	return focusFrom + (focusTo - focusFrom) * easeInOut((nowSeconds() - focusStart) / kSlideTime);
-}
-
 // Which line a point (client pixels) is on, with a few pixels either side:
 // 1 the side panel's edge, 2 between the sides, 3 the oscilloscope's top;
 // 0 none.
@@ -533,8 +601,9 @@ void CircuitWindow::layout() {
 	auto place = [&](HWND h, int x, int y, int w, int hh) {
 		if (h) defer = DeferWindowPos(defer, h, nullptr, x, y, std::max(0, w), std::max(0, hh), SWP_NOZORDER | SWP_NOACTIVATE);
 	};
-	// Focus mode slides the toolbar up and the side panel to the left.
-	const double away = focusAmount();
+	// Focus mode's shape: the toolbar and the side panel away (their pictures
+	// slide, over this: startFocusSlide).
+	const double away = focusShape ? 1 : 0;
 	const int barH = toolbarHeight();
 	const int top = (int)std::lround(barH * (1 - away));
 	place(toolbar->widget(), 0, top - barH, rc.right, barH);
@@ -572,7 +641,7 @@ void CircuitWindow::layout() {
 		rail->setNarrow(MulDiv(rc.right, 96, (int)dpi) < rail::kNarrowWidth);
 		right -= (int)std::lround(rail->reserve() * dpi / 96.0);
 		// Under the toolbar; in focus mode, under the tabs (they're the title row).
-		railTop = top + (focusOn ? tabH : 0);
+		railTop = top + (focusShape ? tabH : 0);
 		railBottom = bottom;
 		rail->setBand(railTop, railBottom);
 	}
@@ -628,7 +697,7 @@ void CircuitWindow::layout() {
 		if (pane == 1 && !splitOpen()) continue;
 		// In focus mode the tabs are the title row, to the window's edge
 		// (its buttons are at their right end), over the rail's tab.
-		const int stripRight = focusOn && sides[pane].right == right ? rc.right : sides[pane].right;
+		const int stripRight = focusShape && sides[pane].right == right ? rc.right : sides[pane].right;
 		place(strips[pane]->widget(), sides[pane].left, top, stripRight - sides[pane].left, tabH);
 	}
 	for (Canvas* c : canvases) {
@@ -636,7 +705,7 @@ void CircuitWindow::layout() {
 		place(c->widget(), r.left, top + tabH, r.right - r.left, below - top - tabH);
 	}
 	// In focus mode the tabs are the title bar.
-	captionBottom = focusOn ? top + tabH : barH;
+	captionBottom = focusShape ? top + tabH : barH;
 	if (findBar) {
 		// Over the top of the side you're in, in the middle.
 		const RECT& r = sides[focusPane];
@@ -1158,26 +1227,15 @@ void CircuitWindow::tabDropped(int page, const DropHint& h) {
 // become the window's top row (it drags by them, with its buttons there).
 
 void CircuitWindow::toggleFocusMode() {
-	const double from = focusAmount();
-	// A short cross-fade, the window laid out for the new mode at once under
-	// it: smoother than sliding the toolbar and panel, which laid out (and
-	// drew) the whole window a frame at a time.
-	const bool faded = fade::crossfade(hwnd, nullptr, 190) != nullptr;
+	// One still sliding ends first, where it was going.
+	if (focusSlide) stepFocusSlide(true);
 	focusOn = !focusOn;
-	if (rail) rail->setFocus(focusOn);   // folded to its tab in focus mode, as it was after it
-	focusFrom = from;
-	focusTo = focusOn ? 1 : 0;
-	// No slide when Windows' animations are off, or under a fade: it happens
-	// at the next tick (or the one below).
-	focusStart = nowSeconds() - (reduceMotion() || faded ? kSlideTime : 0);
-	// Coming back, the bars are there to slide in.
-	if (!focusOn) {
-		ShowWindow(toolbar->widget(), SW_SHOWNA);
-		if (prefs().showPalette) ShowWindow(paletteHost, SW_SHOWNA);
-	}
 	toolbar->setMaximizeHot(false, false);
-	for (TabStrip* t : strips) { t->setMaximizeHot(false, false); t->setTitleRow(focusOn); }
-	stepAnimations();
+	for (TabStrip* t : strips) t->setMaximizeHot(false, false);
+	// The bars slide (away, or in); with Windows' animations off (or no
+	// window on the screen yet) it's all at once.
+	if (!reduceMotion() && IsWindowVisible(hwnd) && !IsIconic(hwnd)) startFocusSlide(focusOn);
+	else setFocusShape(focusOn);
 	updateActions();
 	if (focusOn)
 		note("Focus mode. " + shortcuts::keysFor(CMD_FOCUS_MODE, "View \u25B8 Focus Mode (Alt opens the menus)") +
@@ -1185,18 +1243,170 @@ void CircuitWindow::toggleFocusMode() {
 	if (Canvas* c = currentCanvas()) c->focus();
 }
 
+// The window laid out in focus mode's shape, or not: the Actions rail folded
+// to its tab (and as it was, after), the tabs the title row, the toolbar and
+// the side panel away.
+void CircuitWindow::setFocusShape(bool on) {
+	focusShape = on;
+	if (rail) rail->setFocus(on);
+	for (TabStrip* t : strips) t->setTitleRow(on);
+	ShowWindow(toolbar->widget(), on ? SW_HIDE : SW_SHOWNA);
+	ShowWindow(paletteHost, !on && prefs().showPalette ? SW_SHOWNA : SW_HIDE);
+	layout();
+}
+
+// Where things are, as laid out now (client pixels), for the slide.
+CircuitWindow::FocusLayout CircuitWindow::focusLayoutNow() const {
+	FocusLayout l;
+	RECT rc;
+	GetClientRect(hwnd, &rc);
+	l.width = rc.right;
+	l.barH = focusShape ? 0 : toolbarHeight();
+	l.tabH = (int)std::lround(TabStrip::stripHeight() * dpi / 96.0);
+	l.areaLeft = areaLeft;
+	l.areaRight = areaRight;
+	l.contentBottom = contentBottom;
+	l.scopeY = scopeY;
+	l.splitX = splitX;
+	l.railTop = rail ? railTop : l.barH;
+	l.split = splitOpen();
+	for (int pane = 0; pane < 2; pane++) {
+		l.panes[pane] = paneRects[pane];
+		l.views[pane] = paneCanvas(pane);
+	}
+	return l;
+}
+
+// Focus mode's slide begins (focusOn is already its new value): the window
+// is laid out once in focus mode's shape, and pictures of the bars move over
+// it, away (`entering`) or in.
+void CircuitWindow::startFocusSlide(bool entering) {
+	const double began = nowSeconds();
+	auto paintNow = [&] { RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW); };
+	RECT client;
+	GetClientRect(hwnd, &client);
+	std::unique_ptr<FocusSlide> s(new FocusSlide());
+	s->entering = entering;
+	s->seconds = kSlideTime * gFocusSlideScale;
+	// What's on the screen, held over the window while it changes under it.
+	std::unique_ptr<slide::Pictures> still;
+	int stillPiece = -1;
+	FocusLayout bars;   // with the toolbar and the side panel
+	if (entering) {
+		// The window as it is: the bars' pictures, and the still.
+		s->pics.reset(new slide::Pictures(hwnd));
+		if (!s->pics->ok()) {
+			setFocusShape(true);
+			return;
+		}
+		bars = focusLayoutNow();
+		stillPiece = s->pics->add(client);
+		s->pics->place(stillPiece, 0, 0);
+		DwmFlush();
+	} else {
+		// Laid out with the bars for their pictures, under a still of focus
+		// mode, then back in focus mode's shape for them to slide in over.
+		still.reset(new slide::Pictures(hwnd));
+		if (still->ok()) {
+			still->place(still->add(client), 0, 0);
+			DwmFlush();
+		}
+		setFocusShape(false);
+		paintNow();
+		s->pics.reset(new slide::Pictures(hwnd));
+		if (!s->pics->ok()) return;   // no slide: it's back as it is
+		bars = focusLayoutNow();
+	}
+	setFocusShape(true);
+	const FocusLayout away = focusLayoutNow();
+
+	auto add = [&](const RECT& src, POINT to) {
+		FocusSlide::Move m;
+		m.piece = s->pics->add(src);
+		m.away = to;
+		s->moves.push_back(m);
+	};
+	const int W = bars.width;
+	// The toolbar, up and out.
+	add({ 0, 0, W, bars.barH }, { 0, -bars.barH });
+	// The side panel on the left (and its line): out to the left, and up with the toolbar.
+	if (bars.areaLeft > 0) add({ 0, bars.barH, bars.areaLeft, bars.contentBottom }, { -bars.areaLeft, -bars.barH });
+	// Right of the sides (the side panel there, the notes, the Actions
+	// rail): out to the right; or when it's just the rail's tab, up to its
+	// place under the tabs.
+	if (bars.areaRight < W) {
+		const RECT r = { bars.areaRight, bars.barH, W, bars.contentBottom };
+		if (bars.areaRight == away.areaRight) add(r, { 0, away.railTop - bars.railTop });
+		else add(r, { W - bars.areaRight, 0 });
+	}
+	// The oscilloscope, along with the sides.
+	if (bars.scopeY >= 0 && away.scopeY >= 0)
+		add({ bars.areaLeft, bars.scopeY, bars.areaRight, bars.contentBottom }, { away.areaLeft - bars.areaLeft, away.scopeY - bars.scopeY });
+	// Each side's tabs, up to the top row; in a split, each side's circuit
+	// too, its middle to its new middle, shown only inside its side as that
+	// grows (one side's circuit mustn't spill over the other's).
+	for (int pane = 0; pane < (bars.split ? 2 : 1); pane++) {
+		const RECT& a = bars.panes[pane];
+		const RECT& b = away.panes[pane];
+		const int lineA = bars.split && a.right == bars.splitX ? 1 : 0, lineB = away.split && b.right == away.splitX ? 1 : 0;
+		add({ a.left, a.top, a.right + lineA, a.top + bars.tabH }, { b.left - a.left, b.top - a.top });
+		const double ax = (a.left + a.right) / 2.0, ay = (a.top + bars.tabH + a.bottom) / 2.0;
+		const double bx = (b.left + b.right) / 2.0, by = (b.top + away.tabH + b.bottom) / 2.0;
+		if (bars.split) {
+			FocusSlide::Move m;
+			m.clipIn = { a.left, a.top + bars.tabH, a.right + lineA, a.bottom };
+			m.clipAway = { b.left, b.top + away.tabH, b.right + lineB, b.bottom };
+			m.piece = s->pics->add(m.clipIn);
+			m.away = { (LONG)std::lround(bx - ax), (LONG)std::lround(by - ay) };
+			m.clipped = true;
+			s->moves.push_back(m);
+		}
+		if (bars.views[pane] && bars.views[pane] == away.views[pane]) {
+			s->views[pane] = away.views[pane];
+			s->shiftX[pane] = ax - bx;
+			s->shiftY[pane] = ay - by;
+		}
+	}
+	// The first frame, drawn, then the still out of the way.
+	s->apply(entering ? 1 : 0, canvases);
+	paintNow();
+	DwmFlush();
+	if (stillPiece >= 0) s->pics->hide(stillPiece);
+	still.reset();
+	s->start = nowSeconds();
+	s->frames = 0;
+	s->lastFrame = -1;
+	s->longestGap = 0;
+	gLastSlideSetup = s->start - began;
+	focusSlide = s.release();
+}
+
+// A frame of focus mode's slide (the clock calls it); `finish`: its end, now.
+void CircuitWindow::stepFocusSlide(bool finish) {
+	FocusSlide* s = focusSlide;
+	if (s == nullptr) return;
+	const double t = finish ? 1 : (nowSeconds() - s->start) / s->seconds;
+	if (t < 1) {
+		const double e = easeInOut(t);
+		s->apply(s->entering ? 1 - e : e, canvases);
+		return;
+	}
+	// The end: the window as it's laid out, drawn under the pictures, then
+	// they go.
+	focusSlide = nullptr;
+	gLastSlideFrames = s->frames;
+	gLastSlideGap = s->longestGap;
+	s->unshift(canvases);
+	if (!s->entering) setFocusShape(false);
+	RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+	DwmFlush();
+	delete s;
+}
+
 // Focus mode's slide and the drop hint's fade, a frame at a time (the clock
 // calls it).
 void CircuitWindow::stepAnimations() {
-	if (focusStart >= 0) {
-		if (nowSeconds() - focusStart >= kSlideTime) focusStart = -1;
-		layout();
-		// Away: out of the way altogether.
-		if (focusStart < 0 && focusOn) {
-			ShowWindow(toolbar->widget(), SW_HIDE);
-			ShowWindow(paletteHost, SW_HIDE);
-		}
-	}
+	if (focusSlide) stepFocusSlide(false);
 	if (hintStart >= 0) {
 		// Done: drawn at its end (gone, or fully there), not a frame short.
 		if (nowSeconds() - hintStart >= kHintFadeTime) hintStart = -1;
@@ -1770,6 +1980,8 @@ LRESULT CircuitWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 		}
 		return 0;
 	case WM_SIZE:
+		// Focus mode's slide's pictures are of the size it was: it ends now.
+		if (focusSlide) stepFocusSlide(true);
 		if (wp == SIZE_MINIMIZED) return 0;
 		// Kept for the next window, once this one is up (the sizes a new
 		// window goes through while it's built aren't the user's).
@@ -1790,6 +2002,7 @@ LRESULT CircuitWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 		return 0;
 	}
 	case WM_DPICHANGED: {
+		if (focusSlide) stepFocusSlide(true);
 		dpi = HIWORD(wp);
 		const RECT* r = reinterpret_cast<const RECT*>(lp);
 		SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);

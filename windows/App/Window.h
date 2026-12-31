@@ -322,6 +322,9 @@ public:
 	// strips become the window's top row.
 	bool focusMode() const { return focusOn; }
 	void toggleFocusMode();
+	// --focus-frames: focus mode in and out slowed down, pictures of the
+	// screen part way through (and how smoothly it went at full speed) in `dir`.
+	bool focusFrames(const std::string& dir, std::string& report);
 	// Predict, then reveal (Predict.cpp, the Mac's Predict.swift): the lights
 	// covered in Simulation View, guessed, then revealed and scored.
 	bool predictOn() const { return predict.on; }
@@ -417,9 +420,12 @@ private:
 	DropHint hint, hintShown;
 	HWND hintWindow = nullptr;        // "Drop to split here", over the canvases
 	double hintFrom = 0, hintTo = 0, hintStart = -1;
-	// Focus mode: the bars sliding away (0 shown, 1 away).
+	// Focus mode. The window is laid out in its shape (no toolbar or side
+	// panel, the tabs the top row) while it's on, and while the bars slide
+	// in after it (the slide's pictures over it: Window.cpp, Slide.h).
 	bool focusOn = false;
-	double focusFrom = 0, focusTo = 0, focusStart = -1;
+	bool focusShape = false;
+	struct FocusSlide* focusSlide = nullptr;
 	// The oscilloscope, docked under the canvases.
 	bool scopeOpen = false;
 	int scopeHeight = 230;            // points
@@ -480,8 +486,19 @@ private:
 	// the side it was in shows its neighbour there, the other side keeps
 	// the page it shows. `at` was its index; `otherFront` the other side's page.
 	void showAfterSplitClose(int pane, int at, bool wasCurrent, bool wasFront, uint64_t otherFront);
-	double focusAmount() const;
 	void stepAnimations();
+	// Focus mode's slide (Window.cpp): where things are as laid out, in and
+	// out of focus mode's shape.
+	struct FocusLayout {
+		int width = 0, barH = 0, tabH = 0, areaLeft = 0, areaRight = 0, contentBottom = 0, scopeY = -1, splitX = -1, railTop = 0;
+		bool split = false;
+		RECT panes[2] = {};
+		Canvas* views[2] = { nullptr, nullptr };
+	};
+	FocusLayout focusLayoutNow() const;
+	void setFocusShape(bool on);
+	void startFocusSlide(bool entering);
+	void stepFocusSlide(bool finish);
 	double hintAlpha() const;
 	void paintHint(double alpha);
 	void setMaximizeHot(bool hot, bool pressed);

@@ -42,6 +42,9 @@ public:
 	void origin(double& ox, double& oy) const { ox = originX; oy = originY; }
 	// Jump the camera to centre on a world point, keeping the current zoom.
 	void panTo(double wx, double wy);
+	// The view moved by (dx, dy) pixels on the screen, at once (focus mode's
+	// slide keeps the circuit where it was drawn while the bars move).
+	void slideBy(double dx, double dy);
 	// The camera as it is, and put back (a circuit reloaded in place keeps its view).
 	void camera(double& ox, double& oy, double& unitsPerPoint) const { ox = originX; oy = originY; unitsPerPoint = upp; }
 	void setCamera(double ox, double oy, double unitsPerPoint);
