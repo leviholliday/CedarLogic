@@ -669,18 +669,18 @@ void matchingChecks(CircuitWindow* w) {
 	const bool dotZero = version.size() > 2 && version.compare(version.size() - 2, 2, ".0") == 0;
 	check(link.rfind("https://cedarlogic.netlify.app/whats-new/", 0) == 0 && (dotZero || link.find("#v" + version) == link.size() - version.size() - 2),
 	      "release notes: it opens this version's notes (" + link + " for " + version + ")");
-	// Opening it: Ctrl+Shift+P, Help's first item; counted as searchCommands.
+	// Opening it: Ctrl+K, Help's first item; counted as searchCommands.
 	shortcuts::Key k;
-	k.vk = 'P';
-	k.ctrl = k.shift = true;
+	k.vk = 'K';
+	k.ctrl = true;
 	const shortcuts::Action* a = shortcuts::match(k, false);
 	check(a && a->command == CMD_SEARCH_COMMANDS && std::string(a->id) == "searchCommands",
-	      "Ctrl+Shift+P opens it (Settings > Shortcuts: searchCommands, counted by that id)");
+	      "Ctrl+K opens it (Settings > Shortcuts: searchCommands, counted by that id)");
 	const HMENU bar = w->menuBarMenus();
 	const HMENU help = bar ? GetSubMenu(bar, GetMenuItemCount(bar) - 1) : nullptr;
 	wchar_t label[128] = L"";
 	if (help) GetMenuStringW(help, 0, label, 127, MF_BYPOSITION);
-	check(help && GetMenuItemID(help, 0) == CMD_SEARCH_COMMANDS && U(label) == "Search &Commands\u2026\tCtrl+Shift+P",
+	check(help && GetMenuItemID(help, 0) == CMD_SEARCH_COMMANDS && U(label) == "Search &Commands\u2026\tCtrl+K",
 	      "Help's first item is Search Commands\u2026 with its keys (" + U(label) + ")");
 }
 

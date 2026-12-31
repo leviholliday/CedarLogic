@@ -656,10 +656,10 @@ void matchingChecks(CircuitWindow* w) {
 	check(!tealFound.empty() && all[tealFound[0]].target == "'4'" && !customFound.empty() && all[customFound[0]].target == "'custom'" &&
 	          colorHits == colours,
 	      format("found by name and menu (\"teal\", \"colour custom\"; \"color\" finds %d of %d)", colorHits, colours));
-	// Ctrl+Shift+P, counted by its id.
+	// Ctrl+K, counted by its id.
 	const shortcuts::Action* a = shortcuts::find("searchCommands");
-	check(a && a->gaction && std::string(a->gaction) == "win.search-commands" && shortcuts::keys(*a) == "<Primary><Shift>p",
-	      "Ctrl+Shift+P runs it (Settings > Shortcuts: searchCommands, counted by that id)");
+	check(a && a->gaction && std::string(a->gaction) == "win.search-commands" && shortcuts::keys(*a) == "<Primary>k",
+	      "Ctrl+K runs it (Settings > Shortcuts: searchCommands, counted by that id)");
 	// Help's first item.
 	GMenuModel* bar = appMenubar();
 	const int n = bar ? g_menu_model_get_n_items(bar) : 0;
@@ -719,11 +719,11 @@ gboolean tick(gpointer) {
 		matchingChecks(w);
 		g_pages = cl_document_page_count(doc);
 		gtk_window_present(w->window());
-		later([win] { key(win, GDK_KEY_P, GDK_CONTROL_MASK | GDK_SHIFT_MASK); });   // waits here while it's open
+		later([win] { key(win, GDK_KEY_k, GDK_CONTROL_MASK); });   // waits here while it's open
 		break;
 	case 1:
 		check(window() && gtk_widget_get_visible(window()) && typed().empty() && resultCount() == 0,
-		      "Ctrl+Shift+P opens the box, empty, saying what to type");
+		      "Ctrl+K opens the box, empty, saying what to type");
 		if (window()) {
 			// Where it opened: on X11 under the menu row, in the middle, as before; on Wayland
 			// (not run in CI) the desktop's choice, over the window it's transient for.

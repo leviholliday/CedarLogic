@@ -451,7 +451,7 @@ void CircuitWindow::buildMenus() {
 	HMENU help = submenu(menuBar, "&Help");
 	// Any menu command, found by typing (CommandSearch.h), where the Mac's
 	// Help menu has its search field.
-	item(help, CMD_SEARCH_COMMANDS, "Search &Commands\u2026\tCtrl+Shift+P");
+	item(help, CMD_SEARCH_COMMANDS, "Search &Commands\u2026\tCtrl+K");
 	separator(help);
 	item(help, CMD_HELP, "CedarLogic &Help\tF1");
 	item(help, CMD_SHORTCUTS, "&Keyboard Shortcuts\t?");

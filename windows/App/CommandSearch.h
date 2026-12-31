@@ -1,4 +1,4 @@
-// Help > Search Commands… (Ctrl+Shift+P): a box over the window to find any
+// Help > Search Commands… (Ctrl+K): a box over the window to find any
 // menu command by typing part of its name ("tidy", "truth table"), as the
 // Mac's Help menu has macOS's own search field for. It lists what the menu
 // bar has now (CircuitWindow::menuBarMenus(), each menu brought up to date
