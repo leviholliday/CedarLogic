@@ -23,7 +23,9 @@ class Pictures {
 public:
 	// A copy of `w`'s client area as it's drawn now (null-safe: ok() says
 	// whether it worked).
-	explicit Pictures(HWND w);
+	// `fromScreen`: copied off the screen (quick, and just what's seen: for
+	// holding still what's there), not drawn by the window.
+	explicit Pictures(HWND w, bool fromScreen = false);
 	~Pictures();
 	Pictures(const Pictures&) = delete;
 	Pictures& operator=(const Pictures&) = delete;
@@ -32,6 +34,8 @@ public:
 	// A piece: `src` of the copy (client pixels). Not on the screen until
 	// it's placed.
 	int add(const RECT& src);
+	// A piece of one colour, its own place `at`.
+	int addSolid(const RECT& at, COLORREF color);
 	// Piece `i` with its top-left at its own place moved by (dx, dy), only
 	// the part inside `clip` (client pixels; null: the client area) -- the
 	// window's client area always. Alpha 255: opaque.
@@ -44,6 +48,9 @@ private:
 	struct Piece {
 		RECT src{};
 		HWND h = nullptr;
+		HDC own = nullptr;   // a solid piece's
+		HBITMAP ownBitmap = nullptr;
+		HGDIOBJ ownOld = nullptr;
 		bool shown = false;
 	};
 	HWND owner = nullptr, root = nullptr;

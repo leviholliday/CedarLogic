@@ -49,6 +49,9 @@ namespace {
 
 const wchar_t* kClass = L"CedarLogicWindow";
 const UINT_PTR kClockTimer = 1, kAutosaveTimer = 2, kSwitchTimer = 3;
+// The next frame of focus mode's slide, one each time the screen refreshes
+// (the clock's timer skips some).
+const UINT kSlideFrame = WM_APP + 30;
 const double kSelectionFadeTime = 0.13, kAppearTime = 0.32, kDragFadeTime = 0.18;
 // Why a move, delete, rotate or cut left some parts where they were.
 const char* kLockedNote = "Locked parts stay where they are. To move one, right-click it and choose Unlock Part.";
@@ -115,6 +118,7 @@ struct FocusSlide {
 	struct Move {
 		int piece = -1;
 		POINT away{};               // where it is with the bars away, from its place
+		bool tabs = false;          // the tab row: fades into the real one at the top
 		bool clipped = false;
 		RECT clipIn{}, clipAway{};  // the part of the window it shows in (bars in, away)
 	};
@@ -139,11 +143,14 @@ struct FocusSlide {
 			UpdateWindow(views[i]->widget());
 		}
 		const double out = 1 - in;
+		// Focus mode's own tab row (more tabs, the window's buttons) shows
+		// through at the last of the way up.
+		const BYTE tabsAlpha = (BYTE)std::lround(255 * std::min(1.0, in / 0.15));
 		auto mix = [&](LONG a, LONG b) { return (LONG)std::lround(a + (b - a) * out); };
 		for (const Move& m : moves) {
 			const int dx = (int)std::lround(m.away.x * out), dy = (int)std::lround(m.away.y * out);
 			if (!m.clipped) {
-				pics->place(m.piece, dx, dy);
+				pics->place(m.piece, dx, dy, nullptr, m.tabs ? tabsAlpha : 255);
 				continue;
 			}
 			const RECT clip = { mix(m.clipIn.left, m.clipAway.left), mix(m.clipIn.top, m.clipAway.top), mix(m.clipIn.right, m.clipAway.right),
@@ -1271,6 +1278,13 @@ CircuitWindow::FocusLayout CircuitWindow::focusLayoutNow() const {
 	l.splitX = splitX;
 	l.railTop = rail ? railTop : l.barH;
 	l.split = splitOpen();
+	l.miniTop = contentBottom;
+	if (HWND map = miniMap ? miniMap->widget() : nullptr; map && IsWindowVisible(map)) {
+		RECT r;
+		GetWindowRect(map, &r);
+		MapWindowPoints(nullptr, hwnd, (POINT*)&r, 2);
+		if (r.top > areaTop && r.top < contentBottom) l.miniTop = r.top;
+	}
 	for (int pane = 0; pane < 2; pane++) {
 		l.panes[pane] = paneRects[pane];
 		l.views[pane] = paneCanvas(pane);
@@ -1307,7 +1321,7 @@ void CircuitWindow::startFocusSlide(bool entering) {
 	} else {
 		// Laid out with the bars for their pictures, under a still of focus
 		// mode, then back in focus mode's shape for them to slide in over.
-		still.reset(new slide::Pictures(hwnd));
+		still.reset(new slide::Pictures(hwnd, true));
 		if (still->ok()) {
 			still->place(still->add(client), 0, 0);
 			DwmFlush();
@@ -1328,17 +1342,33 @@ void CircuitWindow::startFocusSlide(bool entering) {
 		s->moves.push_back(m);
 	};
 	const int W = bars.width;
+	// The tab row's own colour the whole way across, under everything.
+	{
+		const Chrome c = chrome();
+		FocusSlide::Move m;
+		m.piece = s->pics->addSolid({ 0, bars.barH, W, bars.barH + bars.tabH }, c.gdi(c.tabBar()));
+		m.away = { 0, -bars.barH };
+		m.tabs = true;
+		s->moves.push_back(m);
+	}
+	// What's beside the sides grows taller as the toolbar goes, its foot
+	// where it is (the panel's map): a copy moving only sideways, and over
+	// it all but the foot going up with the toolbar too.
+	auto addSide = [&](LONG left, LONG right, LONG dx) {
+		add({ left, bars.barH, right, bars.contentBottom }, { dx, 0 });
+		add({ left, bars.barH, right, bars.miniTop }, { dx, -bars.barH });
+	};
 	// The toolbar, up and out.
 	add({ 0, 0, W, bars.barH }, { 0, -bars.barH });
 	// The side panel on the left (and its line): out to the left, and up with the toolbar.
-	if (bars.areaLeft > 0) add({ 0, bars.barH, bars.areaLeft, bars.contentBottom }, { -bars.areaLeft, -bars.barH });
+	if (bars.areaLeft > 0) addSide(0, bars.areaLeft, -bars.areaLeft);
 	// Right of the sides (the side panel there, the notes, the Actions
 	// rail): out to the right; or when it's just the rail's tab, up to its
 	// place under the tabs.
 	if (bars.areaRight < W) {
-		const RECT r = { bars.areaRight, bars.barH, W, bars.contentBottom };
-		if (bars.areaRight == away.areaRight) add(r, { 0, away.railTop - bars.railTop });
-		else add(r, { W - bars.areaRight, 0 });
+		if (bars.areaRight == away.areaRight)
+			add({ bars.areaRight, bars.barH, W, bars.contentBottom }, { 0, away.railTop - bars.railTop });
+		else addSide(bars.areaRight, W, W - bars.areaRight);
 	}
 	// The oscilloscope, along with the sides.
 	if (bars.scopeY >= 0 && away.scopeY >= 0)
@@ -1351,6 +1381,7 @@ void CircuitWindow::startFocusSlide(bool entering) {
 		const RECT& b = away.panes[pane];
 		const int lineA = bars.split && a.right == bars.splitX ? 1 : 0, lineB = away.split && b.right == away.splitX ? 1 : 0;
 		add({ a.left, a.top, a.right + lineA, a.top + bars.tabH }, { b.left - a.left, b.top - a.top });
+		s->moves.back().tabs = true;
 		const double ax = (a.left + a.right) / 2.0, ay = (a.top + bars.tabH + a.bottom) / 2.0;
 		const double bx = (b.left + b.right) / 2.0, by = (b.top + away.tabH + b.bottom) / 2.0;
 		if (bars.split) {
@@ -1370,7 +1401,7 @@ void CircuitWindow::startFocusSlide(bool entering) {
 	}
 	// The first frame, drawn, then the still out of the way.
 	s->apply(entering ? 1 : 0, canvases);
-	paintNow();
+	RedrawWindow(hwnd, nullptr, nullptr, RDW_ALLCHILDREN | RDW_UPDATENOW);   // what the layout left to draw
 	DwmFlush();
 	if (stillPiece >= 0) s->pics->hide(stillPiece);
 	still.reset();
@@ -1380,6 +1411,7 @@ void CircuitWindow::startFocusSlide(bool entering) {
 	s->longestGap = 0;
 	gLastSlideSetup = s->start - began;
 	focusSlide = s.release();
+	PostMessageW(hwnd, kSlideFrame, 0, 0);
 }
 
 // A frame of focus mode's slide (the clock calls it); `finish`: its end, now.
@@ -1966,6 +1998,15 @@ LRESULT CircuitWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 	case WM_MENUSELECT:
 		if (toolbar) toolbar->menuSelect((HMENU)lp, HIWORD(wp));
 		break;
+	case kSlideFrame:
+		// Timers wait while there are messages, so the clock goes on from here.
+		if (focusSlide == nullptr) return 0;
+		tick();
+		if (focusSlide) {
+			DwmFlush();   // until the next refresh
+			PostMessageW(hwnd, kSlideFrame, 0, 0);
+		}
+		return 0;
 	case WM_TIMER:
 		if (wp == kClockTimer) tick();
 		if (wp == kSwitchTimer) {
@@ -2912,7 +2953,8 @@ bool screenPng(HWND w, const std::string& file) {
 void pumpUntil(double until) {
 	while (nowSeconds() < until) {
 		MSG m;
-		while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+		// (A slide always has a message waiting: the time is checked at each.)
+		while (nowSeconds() < until && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
 			TranslateMessage(&m);
 			DispatchMessageW(&m);
 		}
@@ -2964,6 +3006,31 @@ bool CircuitWindow::focusFrames(const std::string& dir, std::string& report) {
 		ok = screenshot(dir + "\\" + name + "-end-window.png") && ok;
 	}
 	gFocusSlideScale = 1;
+	// Again before it's done, three times: in, out, in; then out.
+	for (int k = 0; k < 3; k++) {
+		toggleFocusMode();
+		pumpUntil(nowSeconds() + 0.08);
+	}
+	pumpUntil(nowSeconds() + 0.6);
+	ok = screenshot(dir + "\\4-quick-in.png") && ok;
+	toggleFocusMode();
+	pumpUntil(nowSeconds() + 0.6);
+	ok = screenshot(dir + "\\4-quick-out.png") && ok;
+	// Maximised, and the window made smaller part way (the slide ends there).
+	ShowWindow(hwnd, SW_MAXIMIZE);
+	pumpUntil(nowSeconds() + 0.6);
+	shot("5-max-start");
+	gFocusSlideScale = 10;
+	toggleFocusMode();
+	pumpUntil(nowSeconds() + kSlideTime * 5);
+	shot("5-max-enter-50");
+	ShowWindow(hwnd, SW_RESTORE);
+	pumpUntil(nowSeconds() + 0.6);
+	shot("5-restored-in-focus");
+	gFocusSlideScale = 1;
+	toggleFocusMode();
+	pumpUntil(nowSeconds() + 0.6);
+	shot("5-end");
 	gFocusSlideAlways = false;
 	return ok;
 }

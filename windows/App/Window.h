@@ -492,6 +492,7 @@ private:
 	struct FocusLayout {
 		int width = 0, barH = 0, tabH = 0, areaLeft = 0, areaRight = 0, contentBottom = 0, scopeY = -1, splitX = -1, railTop = 0;
 		bool split = false;
+		int miniTop = 0;   // the side panel's map, at its foot
 		RECT panes[2] = {};
 		Canvas* views[2] = { nullptr, nullptr };
 	};

@@ -34,7 +34,7 @@ void registerClass() {
 
 }  // namespace
 
-Pictures::Pictures(HWND w) : owner(w) {
+Pictures::Pictures(HWND w, bool fromScreen) : owner(w) {
 	if (w == nullptr || !IsWindowVisible(w)) return;
 	root = GetAncestor(w, GA_ROOT);
 	if (root == nullptr || IsIconic(root)) return;
@@ -57,8 +57,8 @@ Pictures::Pictures(HWND w) : owner(w) {
 		POINT origin = { 0, 0 };
 		ClientToScreen(w, &origin);
 		const int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
-		HDC full = CreateCompatibleDC(screen);
-		HBITMAP fullBmp = CreateCompatibleBitmap(screen, std::max(1, ww), std::max(1, wh));
+		HDC full = fromScreen ? nullptr : CreateCompatibleDC(screen);
+		HBITMAP fullBmp = fromScreen ? nullptr : CreateCompatibleBitmap(screen, std::max(1, ww), std::max(1, wh));
 		if (full && fullBmp) {
 			HGDIOBJ fo = SelectObject(full, fullBmp);
 			if (PrintWindow(root, full, PW_RENDERFULLCONTENT))
@@ -84,8 +84,14 @@ Pictures::Pictures(HWND w) : owner(w) {
 }
 
 Pictures::~Pictures() {
-	for (Piece& p : pieces)
+	for (Piece& p : pieces) {
 		if (p.h) DestroyWindow(p.h);
+		if (p.own) {
+			SelectObject(p.own, p.ownOld);
+			DeleteDC(p.own);
+		}
+		if (p.ownBitmap) DeleteObject(p.ownBitmap);
+	}
 	if (dc) {
 		SelectObject(dc, old);
 		DeleteDC(dc);
@@ -102,6 +108,20 @@ int Pictures::add(const RECT& src) {
 	}
 	pieces.push_back(p);
 	return (int)pieces.size() - 1;
+}
+
+int Pictures::addSolid(const RECT& at, COLORREF color) {
+	const int i = add(at);
+	if (dc == nullptr) return i;
+	Piece& p = pieces[i];
+	const RECT all = { 0, 0, std::max(1L, at.right - at.left), std::max(1L, at.bottom - at.top) };
+	p.own = CreateCompatibleDC(dc);
+	p.ownBitmap = CreateCompatibleBitmap(dc, all.right, all.bottom);
+	p.ownOld = SelectObject(p.own, p.ownBitmap);
+	HBRUSH b = CreateSolidBrush(color);
+	FillRect(p.own, &all, b);
+	DeleteObject(b);
+	return i;
 }
 
 void Pictures::hide(int i) {
@@ -129,11 +149,15 @@ void Pictures::place(int i, int dx, int dy, const RECT* clip, BYTE alpha) {
 	shown.right = std::min<LONG>(shown.right, shown.left + (width - from.x));
 	shown.bottom = std::min<LONG>(shown.bottom, shown.top + (height - from.y));
 	if (shown.right <= shown.left || shown.bottom <= shown.top) { hide(i); return; }
+	if (p.own) {   // its picture is only itself
+		from.x -= p.src.left;
+		from.y -= p.src.top;
+	}
 	POINT screen = { shown.left, shown.top };
 	ClientToScreen(owner, &screen);
 	SIZE size = { shown.right - shown.left, shown.bottom - shown.top };
 	BLENDFUNCTION blend = { AC_SRC_OVER, 0, alpha, 0 };
-	UpdateLayeredWindow(p.h, nullptr, &screen, &size, dc, &from, 0, &blend, ULW_ALPHA);
+	UpdateLayeredWindow(p.h, nullptr, &screen, &size, p.own ? p.own : dc, &from, 0, &blend, ULW_ALPHA);
 	if (!p.shown) {
 		// Over the window (it belongs to it, so it stays just above it).
 		SetWindowPos(p.h, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
