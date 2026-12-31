@@ -1,9 +1,10 @@
 // Search Commands' matching (Help > Search Commands…, CommandSearch.h): which
-// menu commands a few typed words find, best first. Plain C++, the same file
-// in windows/App and linux/App (keep the two the same).
+// menu commands a few typed words find, best first. Plain C++, the one copy all
+// three apps use: Windows and Linux include it, the Mac calls it through
+// cl_command_rank (CedarCore.h, CommandMatch.cpp).
 //
 // Every word typed has to start one of a command's words -- in its name, the
-// menus it's in, its shortcut ("ctrl shift s", "control" for Ctrl) or a few
+// menus it's in, its shortcut ("ctrl shift s", "control" for Ctrl, "command" for Cmd) or a few
 // other words people use for it (synonyms(), by the action's id) -- in any
 // case. A word of the name counts most, the whole query starting the name
 // most of all; then the other words, the shortcut and the menus. A command
@@ -24,12 +25,12 @@ namespace cmdmatch {
 struct Candidate {
 	std::string title;   // as its menu says it ("Tidy Up", "Export as Image…")
 	std::string path;    // the menus it's in ("File ▸ Export for Older CedarLogic")
-	std::string keys;    // its shortcut as the menu shows it ("Ctrl+Shift+S"), or ""
+	std::string keys;    // its shortcut in words ("Ctrl+Shift+S", the Mac's "Cmd+Shift+S"), or ""
 	std::string id;      // the action's id (the Mac's), for synonyms(); or ""
 	bool enabled = true;
 };
 
-// Other words for a command, by its id (both apps use the Mac's ids).
+// Other words for a command, by its id (every app uses the Mac's ids).
 inline const char* synonyms(const std::string& id) {
 	static const struct { const char* id; const char* words; } kWords[] = {
 		{ "newCircuit", "create blank file document" },
@@ -130,6 +131,16 @@ inline std::vector<std::string> words(const std::string& s) {
 
 inline bool startsWith(const std::string& word, const std::string& typed) { return word.compare(0, typed.size(), typed) == 0; }
 
+// A key's other name, as someone might type it; "" for one with none.
+inline std::string otherKeyName(const std::string& key) {
+	static const struct { const char* key; const char* other; } kNames[] = {
+		{ "ctrl", "control" }, { "del", "delete" }, { "return", "enter" }, { "esc", "escape" },
+		{ "cmd", "command" }, { "option", "alt" },   // the Mac's
+	};
+	for (const auto& n : kNames) if (key == n.key) return n.other;
+	return "";
+}
+
 // How well `query` finds `c`: -1 not at all.
 inline int score(const Candidate& c, const std::string& query) {
 	const std::vector<std::string> typed = words(query);
@@ -137,10 +148,8 @@ inline int score(const Candidate& c, const std::string& query) {
 	const std::vector<std::string> title = words(c.title), path = words(c.path), other = words(synonyms(c.id));
 	std::vector<std::string> keys = words(c.keys);
 	for (size_t i = 0, n = keys.size(); i < n; i++) {
-		if (keys[i] == "ctrl") keys.push_back("control");
-		if (keys[i] == "del") keys.push_back("delete");
-		if (keys[i] == "return") keys.push_back("enter");
-		if (keys[i] == "esc") keys.push_back("escape");
+		const std::string named = otherKeyName(keys[i]);
+		if (!named.empty()) keys.push_back(named);
 	}
 	int total = 0;
 	for (size_t q = 0; q < typed.size(); q++) {
@@ -170,9 +179,7 @@ inline int score(const Candidate& c, const std::string& query) {
 	std::vector<std::string> chord = words(c.keys);
 	if (!chord.empty() && typed.size() == chord.size()) {
 		bool same = true;
-		for (size_t i = 0; i < chord.size() && same; i++)
-			same = typed[i] == chord[i] || (chord[i] == "ctrl" && typed[i] == "control") || (chord[i] == "del" && typed[i] == "delete") ||
-			       (chord[i] == "esc" && typed[i] == "escape") || (chord[i] == "return" && typed[i] == "enter");
+		for (size_t i = 0; i < chord.size() && same; i++) same = typed[i] == chord[i] || typed[i] == otherKeyName(chord[i]);
 		if (same) total += 30;
 	}
 	if (!c.enabled) total -= 3;

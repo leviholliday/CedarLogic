@@ -1,0 +1,16 @@
+# Search Commands' matching has one copy, mac/CedarCore/CommandMatch.h: no app has
+# a CommandMatch.h, or a kWords table of other words, of its own.
+file(GLOB copies ${ROOT}/windows/App/CommandMatch* ${ROOT}/linux/App/CommandMatch* ${ROOT}/mac/App/CommandMatch*)
+if(copies)
+	message(FATAL_ERROR "A second copy of Search Commands' matching: ${copies}. Use mac/CedarCore/CommandMatch.h.")
+endif()
+foreach(user windows/App/CommandSearch.cpp linux/App/CommandSearch.cpp)
+	file(READ ${ROOT}/${user} text)
+	if(NOT text MATCHES "cmdmatch::rank" OR NOT text MATCHES "#include \"CommandMatch.h\"")
+		message(FATAL_ERROR "${user} doesn't use CommandMatch.h's rank().")
+	endif()
+endforeach()
+file(READ ${ROOT}/mac/App/CommandSearch.swift text)
+if(NOT text MATCHES "cl_command_rank")
+	message(FATAL_ERROR "mac/App/CommandSearch.swift doesn't use cl_command_rank.")
+endif()

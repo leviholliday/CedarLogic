@@ -132,12 +132,13 @@ add_test(NAME examples_check COMMAND examples_check ${GATEDEFS} ${ROOT}/res/temp
 add_test(NAME message_check COMMAND message_check ${ROOT}/docs/message.json)
 add_test(NAME notes_check COMMAND notes_check)
 add_test(NAME stats_ask_check COMMAND stats_ask_check)
-# Search Commands' matching (Windows and Linux), and that their two copies of it
-# are still the same.
-add_executable(command_match_check ${ROOT}/mac/Tools/command_match_check.cpp)
-target_include_directories(command_match_check PRIVATE ${ROOT}/linux/App)
+# Search Commands' matching: the one copy (CommandMatch.h) all three apps use, and
+# the C interface the Mac calls it through. command_match_one_copy fails if an app
+# grows a copy of its own again.
+add_executable(command_match_check ${ROOT}/mac/Tools/command_match_check.cpp ${ROOT}/mac/CedarCore/CommandMatch.cpp)
+target_include_directories(command_match_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
 add_test(NAME command_match_check COMMAND command_match_check)
-add_test(NAME command_match_copies COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol ${ROOT}/linux/App/CommandMatch.h ${ROOT}/windows/App/CommandMatch.h)
+add_test(NAME command_match_one_copy COMMAND ${CMAKE_COMMAND} -DROOT=${ROOT} -P ${ROOT}/mac/Tools/headless/one-command-match.cmake)
 # Every cl_* function stops C++ exceptions at its edge (mac/CedarCore/ApiGuard.h).
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
