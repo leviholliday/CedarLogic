@@ -168,6 +168,7 @@ struct FocusSlide {
 namespace {
 // --focus-frames: slower, for pictures part way.
 double gFocusSlideScale = 1;
+bool gFocusSlideAlways = false;   // even with Windows' animations off
 // How the last slide went (--focus-frames): its frames, the longest gap
 // between two (seconds), and how long it took to start.
 int gLastSlideFrames = 0;
@@ -1234,7 +1235,7 @@ void CircuitWindow::toggleFocusMode() {
 	for (TabStrip* t : strips) t->setMaximizeHot(false, false);
 	// The bars slide (away, or in); with Windows' animations off (or no
 	// window on the screen yet) it's all at once.
-	if (!reduceMotion() && IsWindowVisible(hwnd) && !IsIconic(hwnd)) startFocusSlide(focusOn);
+	if ((gFocusSlideAlways || !reduceMotion()) && IsWindowVisible(hwnd) && !IsIconic(hwnd)) startFocusSlide(focusOn);
 	else setFocusShape(focusOn);
 	updateActions();
 	if (focusOn)
@@ -2877,6 +2878,93 @@ bool CircuitWindow::screenshot(const std::string& file, HWND other) {
 	DeleteObject(bmp);
 	DeleteDC(mem);
 	ReleaseDC(nullptr, screen);
+	return ok;
+}
+
+namespace {
+
+// The window's client area as it is on the screen, whatever is over it
+// (focus mode's sliding pictures), as a PNG.
+bool screenPng(HWND w, const std::string& file) {
+	RECT r;
+	GetClientRect(w, &r);
+	POINT o = { 0, 0 };
+	ClientToScreen(w, &o);
+	HDC screen = GetDC(nullptr);
+	HDC mem = CreateCompatibleDC(screen);
+	HBITMAP bmp = CreateCompatibleBitmap(screen, std::max(1L, r.right), std::max(1L, r.bottom));
+	HGDIOBJ old = SelectObject(mem, bmp);
+	const bool copied = BitBlt(mem, 0, 0, r.right, r.bottom, screen, o.x, o.y, SRCCOPY | CAPTUREBLT) != FALSE;
+	SelectObject(mem, old);
+	bool ok = false;
+	IWICImagingFactory* wic = wicFactory();
+	IWICBitmap* wb = nullptr;
+	if (copied && wic && SUCCEEDED(wic->CreateBitmapFromHBITMAP(bmp, nullptr, WICBitmapIgnoreAlpha, &wb))) {
+		ok = savePng(wic, wb, file);
+		wb->Release();
+	}
+	DeleteObject(bmp);
+	DeleteDC(mem);
+	ReleaseDC(nullptr, screen);
+	return ok;
+}
+
+void pumpUntil(double until) {
+	while (nowSeconds() < until) {
+		MSG m;
+		while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+			TranslateMessage(&m);
+			DispatchMessageW(&m);
+		}
+		Sleep(1);
+	}
+}
+
+}  // namespace
+
+bool CircuitWindow::focusFrames(const std::string& dir, std::string& report) {
+	CreateDirectoryW(W(dir).c_str(), nullptr);
+	bool ok = true;
+	auto shot = [&](const std::string& name) {
+		const bool wrote = screenPng(hwnd, dir + "\\" + name + ".png");
+		if (!wrote) report += "couldn't write " + name + ".png\n";
+		ok = ok && wrote;
+	};
+	report += strf("focus frames: Windows' animations %s (the test slides either way)\n", reduceMotion() ? "OFF" : "on");
+	gFocusSlideAlways = true;
+	SetForegroundWindow(hwnd);
+	BringWindowToTop(hwnd);
+	pumpUntil(nowSeconds() + 0.5);
+	if (focusOn) {
+		toggleFocusMode();
+		pumpUntil(nowSeconds() + 0.6);
+	}
+	shot("0-start");
+	// At full speed: how evenly the frames came.
+	for (int round = 0; round < 4; round++) {
+		const bool in = !focusOn;
+		toggleFocusMode();
+		pumpUntil(nowSeconds() + kSlideTime + 0.3);
+		report += strf("%s focus mode at full speed: %d frames over %.0f ms, the longest gap %.1f ms; %.1f ms to set up\n", in ? "into" : "out of",
+		               gLastSlideFrames, kSlideTime * 1000, gLastSlideGap * 1000, gLastSlideSetup * 1000);
+	}
+	shot("1-after-full-speed");
+	// Ten times slower, pictures a fifth of the way at a time.
+	gFocusSlideScale = 10;
+	for (int round = 0; round < 2; round++) {
+		const std::string name = strf("%d-%s", round + 2, focusOn ? "leave" : "enter");
+		toggleFocusMode();
+		const double start = nowSeconds(), length = kSlideTime * gFocusSlideScale;
+		for (int k = 1; k <= 4; k++) {
+			pumpUntil(start + length * k / 5);
+			shot(strf("%s-%d", name.c_str(), k * 20));
+		}
+		pumpUntil(start + length + 0.5);
+		shot(name + "-end");
+		ok = screenshot(dir + "\\" + name + "-end-window.png") && ok;
+	}
+	gFocusSlideScale = 1;
+	gFocusSlideAlways = false;
 	return ok;
 }
 
