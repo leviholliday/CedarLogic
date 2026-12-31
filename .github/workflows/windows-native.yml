@@ -446,6 +446,13 @@ jobs:
           timeout 90 "$A" --dark --split --screenshot "$PWD/renders/window-split-dark.png" format/tests/fixtures/lab6.cdl || true
           timeout 90 "$A" --focus --screenshot "$PWD/renders/window-focus.png" format/tests/fixtures/Lab5.cdl || true
           timeout 90 "$A" --dark --focus --split --screenshot "$PWD/renders/window-focus-split-dark.png" format/tests/fixtures/lab6.cdl || true
+          # Focus mode's slide (the bars' pictures moving over the window), in
+          # and out ten times slower, the screen a fifth of the way at a time,
+          # and how evenly the frames came at full speed: one side, a split
+          # (dark), and the side panel on the right with the notes open.
+          timeout 120 "$A" --focus-frames "$PWD/renders/focus-slide" format/tests/fixtures/Lab5.cdl || true
+          timeout 120 "$A" --dark --split --focus-frames "$PWD/renders/focus-slide-split" format/tests/fixtures/lab6.cdl || true
+          timeout 120 "$A" --panel right --run notes --focus-frames "$PWD/renders/focus-slide-right" format/tests/fixtures/drawing/cdl/drawing-and-notes.cdl || true
           timeout 90 "$A" --rename-tab --screenshot "$PWD/renders/window-rename-tab.png" format/tests/fixtures/Lab5.cdl || true
           # The dialogs, in each theme (the screenshot is of the dialog).
           timeout 90 "$A" --dark --dialog preferences --screenshot "$PWD/renders/dialog-preferences-dark.png" || true
