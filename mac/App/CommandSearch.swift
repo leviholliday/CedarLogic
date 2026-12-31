@@ -313,7 +313,6 @@ struct CommandSearchView: View {
     @ObservedObject var model: CommandSearchModel
     @ObservedObject private var prefs = Prefs.shared
     @State private var hover: Int?
-    @FocusState private var focused: Bool
 
     static let fieldHeight: CGFloat = 54, rowHeight: CGFloat = 38, footHeight: CGFloat = 32, pad: CGFloat = 8, messageHeight: CGFloat = 64
     static let radius: CGFloat = 12
@@ -340,11 +339,10 @@ struct CommandSearchView: View {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(ink.opacity(0.5))
                     .accessibilityHidden(true)
-                TextField("Search commands", text: $model.query)
+                TextField("Search commands", text: $model.query, prompt: Text("Search commands").foregroundStyle(ink.opacity(Self.secondary)))
                     .textFieldStyle(.plain)
                     .font(.system(size: 18))
                     .foregroundStyle(ink)
-                    .focused($focused)
                     .accessibilityLabel("Search commands")
                     .accessibilityHint("Up and Down choose a command, Return runs it, Escape closes.")
             }
@@ -377,7 +375,6 @@ struct CommandSearchView: View {
         .environment(\.colorScheme, dark ? .dark : .light)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Search Commands")
-        .onAppear { focused = true }
     }
 
     private var count: String {
@@ -546,10 +543,25 @@ final class CommandSearchBox {
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isClosed else { return }
-            // The caret after anything already typed.
-            (self.panel.firstResponder as? NSTextView)?.moveToEndOfDocument(nil)
+            self.focusField()
             announce(self.model.spoken)
         }
+    }
+
+    /// The keyboard in the field, the caret after anything already typed. By
+    /// hand, once the panel is key, not left to when SwiftUI's own focus comes.
+    @discardableResult
+    func focusField() -> Bool {
+        func field(_ v: NSView) -> NSTextField? {
+            if let f = v as? NSTextField, f.isEditable { return f }
+            for s in v.subviews { if let f = field(s) { return f } }
+            return nil
+        }
+        panel.contentView?.layoutSubtreeIfNeeded()
+        guard let root = panel.contentView, let f = field(root) else { return false }
+        if f.currentEditor() == nil { panel.makeFirstResponder(f) }
+        (panel.firstResponder as? NSTextView)?.moveToEndOfDocument(nil)
+        return panel.firstResponder is NSTextView
     }
 
     func close(running e: CommandSearch.Entry? = nil, leftFor: Bool = false) {

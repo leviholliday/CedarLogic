@@ -197,6 +197,12 @@ enum CommandSearchCheck {
         check(ran == ["New Tab"], "Enter runs the chosen one")
         press(53)
         check(cancelled == 1, "Escape closes")
+        // The field itself: typed into through the panel, as the keyboard does.
+        m.query = ""
+        check(b.focusField(), "the field has the keyboard")
+        for (code, ch) in [(17, "t"), (34, "i"), (2, "d"), (16, "y")] as [(UInt16, String)] { b.panel.sendEvent(key(code, ch, in: b.panel)) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        check(m.query == "tidy" && m.entry?.title.hasPrefix("Tidy Up") == true, "letters go in it (\"\(m.query)\")")
         check(b.panel.performKeyEquivalent(with: key(17, "t", .command, in: b.panel)) && b.panel.performKeyEquivalent(with: key(40, "k", .command, in: b.panel)) && cancelled == 1,
               "the menus' shortcuts wait while it's up")
         _ = b.panel.performKeyEquivalent(with: key(13, "w", .command, in: b.panel))
@@ -330,8 +336,10 @@ enum CommandSearchCheck {
             await wait(0.3)
             return CommandSearch.box
         }
+        let codes: [Character: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15,
+                                          "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49]
         func type(_ s: String) async {
-            for ch in s { post(0, String(ch)); await wait(0.03) }
+            for ch in s { post(codes[ch] ?? 0, String(ch)); await wait(0.03) }
             _ = await until(2) { CommandSearch.box?.model.query.hasSuffix(s) == true }
         }
 
@@ -339,7 +347,7 @@ enum CommandSearchCheck {
         check(b?.panel.isKeyWindow == true && w.isMainWindow && b?.model.hasQuery == false, "⌘K opens it, empty, with the keyboard; the circuit's window stays the main one")
         guard b != nil else { return }
         await type("new tab")
-        check(b?.model.query == "new tab" && b?.model.entry?.title == "New Tab", "typing goes in its field (\"\(b?.model.query ?? "")\")")
+        check(b?.model.query == "new tab" && b?.model.entry?.title == "New Tab", "typing goes in its field (\"\(b?.model.query ?? "")\", keyboard: \(b?.panel.firstResponder.map { String(describing: Swift.type(of: $0)) } ?? "none"))")
         if let v = b?.panel.contentView { save(v, dir.appendingPathComponent("live.png")) }
         var sent: [String] = []
         let watch = NotificationCenter.default.addObserver(forName: NSMenu.willSendActionNotification, object: nil, queue: nil) { n in
@@ -355,7 +363,7 @@ enum CommandSearchCheck {
 
         b = await open()
         await type("close split")
-        check(b?.model.entry?.title == "Close Split" && b?.model.entry?.enabled == true || b?.model.entry?.enabled == false, "Close Split found")
+        check(b?.model.entry?.title == "Close Split", "Close Split found")
         post(53, "\u{1b}")
         check(await until { CommandSearch.box == nil && w.isKeyWindow } && doc.pageCount == pages + 1, "Escape closes it, running nothing")
 
