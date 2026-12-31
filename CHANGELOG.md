@@ -30,6 +30,7 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 - A wire between two pins on the same spot stays on both when it's redrawn, by Straighten or on opening a damaged file. (Mac, Windows, Linux)
 - Show All Parts, on the side panel's NAND Only or NOR Only note, works from the keyboard: Tab to it from the panel's search box, then Enter or Space. (Windows)
 - Opening an older version after a newer one no longer wipes the newer one's settings: settings a version doesn't know are kept when it saves. (Windows, Linux)
+- The row of pages at the top of Settings no longer flashes while a page scrolls. (Windows)
 - If something goes wrong inside a Classroom or Sync action, the window says so instead of waiting for ever. (Mac)
 - Tidy Up's preview is no longer saved, or lost, behind your back. While it's showing, the window counts it as unsaved and autosave waits. Saving or closing keeps it first as an undo step, and Escape on a saved circuit's preview leaves it saved. Before, autosave could write the previewed spots, so Escape left the file disagreeing with the screen, and closing a saved circuit dropped the preview. (Mac, Windows, Linux)
 - Screen readers (VoiceOver, Narrator, Orca) name the new controls and every Settings row, and the colour swatches work from the keyboard. (Mac, Windows, Linux)

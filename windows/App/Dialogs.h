@@ -267,5 +267,10 @@ void registerDialogClasses();
 // --rail-check: the wheel over a closed choice (a combo box, as every Form's
 // Choice is) leaves its value as it was and goes on to the page under it.
 bool wheelOverChoiceCheck(std::string& detail);
+// For --rail-check: the open form's page scrolled every way (wheel, scroll
+// bar, keyboard focus, a jump). Its page bar mustn't move, be erased or be
+// drawn again, every control must land in its place, and what's on screen
+// must be what a full redraw gives. False, with why, or when it doesn't scroll.
+bool scrollKeepsBarCheck(Form& f, std::string& detail);
 
 #endif  // CL_WINDOWS_DIALOGS_H
