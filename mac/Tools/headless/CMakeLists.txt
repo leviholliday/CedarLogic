@@ -137,6 +137,7 @@ add_test(NAME stats_ask_check COMMAND stats_ask_check)
 # grows a copy of its own again.
 add_executable(command_match_check ${ROOT}/mac/Tools/command_match_check.cpp ${ROOT}/mac/CedarCore/CommandMatch.cpp)
 target_include_directories(command_match_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
+target_compile_definitions(command_match_check PRIVATE CL_HEADLESS)
 add_test(NAME command_match_check COMMAND command_match_check)
 add_test(NAME command_match_one_copy COMMAND ${CMAKE_COMMAND} -DROOT=${ROOT} -P ${ROOT}/mac/Tools/headless/one-command-match.cmake)
 # Every cl_* function stops C++ exceptions at its edge (mac/CedarCore/ApiGuard.h).
