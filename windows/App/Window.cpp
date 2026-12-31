@@ -370,8 +370,9 @@ void CircuitWindow::buildMenus() {
 	circuitMenu = circuit;
 	separator(circuit);
 	item(circuit, CMD_STRAIGHTEN, "Straighten &Wires\tS");
-	item(circuit, CMD_TIDY, "T&idy Up\tShift+S");
-	item(circuit, CMD_TIDY_FLOW, "Tidy Up by Signal &Flow");
+	// (Shift+S is written on the one Settings picks: updateMenu.)
+	item(circuit, CMD_TIDY_LAYOUT, "T&idy Up: Keep My Layout");
+	item(circuit, CMD_TIDY_FLOW, "Tidy Up: &Full Rearrange");
 	item(circuit, CMD_CONNECT_NEARBY, "Connect &Nearby Pins");
 	separator(circuit);
 	item(circuit, CMD_BUILD_FORMULA, "&Build from Formula\u2026");
@@ -1438,7 +1439,8 @@ bool CircuitWindow::commandEnabled(int command) const {
 	case CMD_CATEGORY_UP: case CMD_CATEGORY_DOWN:
 		return palette && sidepanel::canMove(palette->shownLibraryCategory(), command == CMD_CATEGORY_UP ? -1 : 1);
 	case CMD_CATEGORY_RESET: return !sidepanel::isDefaultOrder();
-	case CMD_PASTE: case CMD_ADD_GATE: case CMD_STRAIGHTEN: case CMD_TIDY: case CMD_TIDY_FLOW: case CMD_CONNECT_NEARBY:
+	case CMD_PASTE: case CMD_ADD_GATE: case CMD_STRAIGHTEN: case CMD_CONNECT_NEARBY:
+	case CMD_TIDY: case CMD_TIDY_LAYOUT: case CMD_TIDY_FLOW: case CMD_TIDY_OTHER:
 		return edit;
 	default:
 		if (command >= CMD_PART_COLOR && command <= CMD_PART_COLOR_LAST) return edit && cl_edit_selected_gate_count(doc, currentPage()) > 0;
@@ -1505,6 +1507,11 @@ void CircuitWindow::updateMenu(HMENU menu) {
 		if (id == CMD_DRAW)
 			ModifyMenuW(menu, i, MF_BYPOSITION | MF_STRING, id,
 			            W(std::string(drawOn ? "Done Dra&wing" : "Dra&w on the Circuit") + shortcuts::menuKeys(CMD_DRAW)).c_str());
+		// Tidy Up's key is on the way it goes (Settings > Canvas).
+		if (id == CMD_TIDY_LAYOUT || id == CMD_TIDY_FLOW)
+			ModifyMenuW(menu, i, MF_BYPOSITION | MF_STRING, id,
+			            W(std::string(id == CMD_TIDY_FLOW ? "Tidy Up: &Full Rearrange" : "T&idy Up: Keep My Layout") +
+			              ((prefs().tidyMode == 1) == (id == CMD_TIDY_FLOW) ? shortcuts::menuKeys(CMD_TIDY) : std::string())).c_str());
 		if (id == CMD_REVEAL)
 			ModifyMenuW(menu, i, MF_BYPOSITION | MF_STRING, id,
 			            W(std::string(predict.revealed ? "Cover the Lights Ag&ain" : "Rev&eal") + "\tEnter").c_str());
@@ -1574,9 +1581,9 @@ int CircuitWindow::stepMs() const { return cl_document_step_ms(doc); }
 bool CircuitWindow::banner(std::string& text, std::vector<BannerButton>& buttons) const {
 	buttons.clear();
 	if (cl_edit_tidy_active(doc)) {
-		text = cl_edit_tidy_mode(doc) == 1 ? "Tidy Up by signal flow: a preview. Enter keeps it, Esc puts it back."
-		                                   : "Tidy Up: a preview. Enter keeps it, Esc puts it back.";
-		buttons = { { "Keep", CMD_TIDY_KEEP }, { "Put Back", CMD_TIDY_REVERT }, { "Other Way", CMD_TIDY_SWITCH } };
+		text = "Tidy Up preview";
+		buttons = { { "Keep", CMD_TIDY_KEEP }, { "Put Back", CMD_TIDY_REVERT },
+		            { cl_edit_tidy_mode(doc) == 1 ? "Keep My Layout Instead" : "Full Rearrange Instead", CMD_TIDY_SWITCH } };
 		return true;
 	}
 	if (lockedOn && !simViewOn) {
@@ -2237,7 +2244,9 @@ void CircuitWindow::run(int command) {
 	case CMD_CONNECT_ALL_PAGES: connectAllPages(); break;
 	case CMD_DISCONNECT_ALL_PAGES: disconnectAllPages(); break;
 	case CMD_STRAIGHTEN: editing(&CircuitWindow::straighten); break;
-	case CMD_TIDY: if (canEdit()) tidy(0); else lockNudge(); break;
+	case CMD_TIDY: if (canEdit()) tidy(); else lockNudge(); break;   // the way Settings says
+	case CMD_TIDY_OTHER: if (canEdit()) tidy(1 - prefs().tidyMode); else lockNudge(); break;
+	case CMD_TIDY_LAYOUT: if (canEdit()) tidy(0); else lockNudge(); break;
 	case CMD_TIDY_FLOW: if (canEdit()) tidy(1); else lockNudge(); break;
 	case CMD_TIDY_KEEP: endTidy(true); break;
 	case CMD_TIDY_REVERT: endTidy(false); break;

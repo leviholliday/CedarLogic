@@ -412,6 +412,9 @@ jobs:
           timeout 90 "$A" --dark --sim-view --predict --screenshot "$PWD/renders/predict-covered.png" res/samples/practice.cdl || true
           timeout 90 "$A" --dark --sim-view --predict reveal --screenshot "$PWD/renders/predict-revealed.png" res/samples/practice.cdl || true
           timeout 90 "$A" --light --screenshot "$PWD/renders/window-practice.png" res/samples/practice.cdl
+          # Tidy Up's preview and its bar, the way Settings says (Shift+S's) and the other.
+          timeout 90 "$A" --light --run tidy --screenshot "$PWD/renders/tidy-preview.png" res/samples/practice.cdl || true
+          timeout 90 "$A" --dark --run tidyFlow --screenshot "$PWD/renders/tidy-preview-full-dark.png" res/samples/practice.cdl || true
           # A circuit from CedarLogic Online with parts locked in place (their
           # badges), and its second page's clock set to "Only on Step Clock":
           # the Step Clock button on, after a Step Clock, and in Simulation View's bar.

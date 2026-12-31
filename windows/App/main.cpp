@@ -1646,6 +1646,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 			const int tool = id == "inkPen" ? CMD_INK_PEN : id == "inkHighlighter" ? CMD_INK_HIGHLIGHTER : id == "inkEraser" ? CMD_INK_ERASER : 0;
 			if (tool) circuitWindows().back()->run(tool);
 			else if (const shortcuts::Action* act = shortcuts::find(id)) circuitWindows().back()->run(act->command);
+			// One with no shortcut (tidyFlow: Tidy Up the Other Way), by its id in the Actions list.
+			else if (const actions::Def* def = actions::find(id)) circuitWindows().back()->run(def->command);
 			at = comma + 1;
 		}
 	if (!gNote.empty() && !circuitWindows().empty()) circuitWindows().back()->note(gNote);

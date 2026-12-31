@@ -85,7 +85,8 @@ const std::vector<Def>& all() {
 		{ "unlockAllParts", "Unlock All Parts", "Circuit", 0xE77A, CMD_UNLOCK_ALL_PARTS },
 		{ "straighten", "Straighten Wires", "Circuit", 0xED5E, CMD_STRAIGHTEN },
 		{ "tidy", "Tidy Up", "Circuit", 0xEA99, CMD_TIDY },
-		{ "tidyFlow", "Tidy Up by Signal Flow", "Circuit", 0xE8B1, CMD_TIDY_FLOW },
+		// (Its id is from when it was always the full rearrange: saved rails have it.)
+		{ "tidyFlow", "Tidy Up the Other Way", "Circuit", 0xE8B1, CMD_TIDY_OTHER },
 		{ "connectNearby", "Connect Nearby Pins", "Circuit", 0xE703, CMD_CONNECT_NEARBY },
 		{ "buildFormula", "Build from Formula…", "Circuit", 0xE943, CMD_BUILD_FORMULA },
 		{ "saveAsPart", "Save as Part…", "Circuit", 0xE7B8, CMD_SAVE_PART },
@@ -152,6 +153,10 @@ const Def* find(const std::string& id) {
 }
 
 const Def* forCommand(int command) {
+	// The menu's two Tidy Ups name their way; the rail's are Settings' and the
+	// other. Counted (usage stats) and searched by the ids they've always had.
+	if (command == CMD_TIDY_LAYOUT) return find("tidy");
+	if (command == CMD_TIDY_FLOW) return find("tidyFlow");
 	for (const Def& d : all()) if (d.command == command) return &d;
 	return nullptr;
 }

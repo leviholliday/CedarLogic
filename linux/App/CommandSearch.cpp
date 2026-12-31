@@ -84,6 +84,8 @@ std::string idFor(const std::string& action) {
 		{ "win.palette-parts-nor", "paletteNorOnly" },
 		{ "win.palette-category-down", "paletteCategoryDown" }, { "win.palette-category-reset", "paletteCategoryReset" },
 		{ "win.panel-left", "panelLeft" },                     { "win.panel-right", "panelRight" },
+		// The Edit menu's two Tidy Ups (the rail's go by Settings' way): their other words.
+		{ "win.tidy", "tidy" },                                { "win.tidy-flow", "tidyFlow" },
 	};
 	for (const auto& s : kSidePanel) if (action == s.action) return s.id;
 	for (const shortcuts::Action& s : shortcuts::all())
@@ -610,8 +612,10 @@ void matchingChecks(CircuitWindow* w) {
 	check(named, "each has its name (no _) and the menus it's in");
 	check(commandsOnly, "commands only: no recent circuits or open windows, nor Search Commands itself");
 	const Entry* t = entryFor(all, firstFound(all, "tidy"));
-	check(t && t->action == "win.tidy" && t->path == "Edit",
-	      "\"tidy\" finds Tidy Up first, in Edit (" + (t ? t->title + ", " + t->path : std::string("nothing")) + ")");
+	check(t && t->action == "win.tidy" && t->title == "Tidy Up: Keep My Layout" && t->path == "Edit",
+	      "\"tidy\" finds Tidy Up: Keep My Layout first, in Edit (" + (t ? t->title + ", " + t->path : std::string("nothing")) + ")");
+	check(finds(all, "tidy", "win.tidy-flow") && firstFound(all, "rearrange") == "win.tidy-flow" && firstFound(all, "signal flow") == "win.tidy-flow",
+	      "\"tidy\", \"rearrange\" and \"signal flow\" find Tidy Up: Full Rearrange (the last two first)");
 	check(firstFound(all, "truth table") == "win.truth-table", "\"truth table\" finds Truth Table first");
 	check(firstFound(all, "TRUTH TaBlE") == "win.truth-table" && firstFound(all, "tru tab") == "win.truth-table",
 	      "in any case, and from the start of each word (\"TRUTH TaBlE\", \"tru tab\")");

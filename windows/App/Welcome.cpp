@@ -1558,10 +1558,10 @@ const Chapter kChapters[] = {
 	    { 0xE790, "Color or black and white", "Pick the style for the report. Headings stay with what's under them, so no page ends on a title." } },
 	  "Export Lab Report", CMD_EXPORT_REPORT },
 	{ "Tidy up", "Tidy Up, rebuilt", "Cleaner layouts, and fast on big pages.",
-	  { { 0xE80A, "Rearrange everything", "Edit ▸ Tidy Up by Signal Flow lays the whole page out by how the signals flow, with the wires rerouted." },
+	  { { 0xE80A, "Rearrange everything", "Circuit ▸ Tidy Up: Full Rearrange lays the whole page out by how the signals flow, with the wires rerouted." },
 	    { 0xE8F1, "Keeps what you drew", "Groups you drew stay together, labels keep their order, and straight wires stay straight." },
 	    { 0xE9D9, "Fast on big pages", "A page with hundreds of parts used to take half a minute. Now it takes a second or two." } },
-	  "Tidy Up by Signal Flow", CMD_TIDY_FLOW },
+	  "Tidy Up: Full Rearrange", CMD_TIDY_FLOW },
 	{ "Also new", "Smaller things", "More that's changed since the last tour.",
 	  { { 0xE90D, "The Actions panel", "The buttons you use most, down the right edge of the window, one click each. Drag them into your order; right-click to choose your own." },
 	    { 0xE8A0, "Split view and focus mode", "Ctrl+Alt+S shows two tabs side by side. Ctrl+. slides the toolbar and side panel away." },
@@ -1756,13 +1756,12 @@ void art(ID2D1RenderTarget* rt, int chapter, float x, float y, double) {
 		}
 		const D2D1_RECT_F banner = D2D1::RectF(x, y + 196, x + 290, y + 196 + 78);
 		card(rt, banner, false, 12);
-		text(rt, "Tidy Up by signal flow: a preview. Enter keeps it, Esc puts it back.", banner.left + 14, banner.top + 12, 11.5f, kNormal,
-		     kSecondary, 262);
-		const char* names[] = { "Keep", "Put Back", "Other Way" };
+		text(rt, "Tidy Up preview", banner.left + 14, banner.top + 14, 11.5f, kSemi, kSecondary, 262);
+		const char* names[] = { "Keep", "Put Back", "Keep My Layout Instead" };
 		float bx = banner.left + 14;
 		for (int i = 0; i < 3; i++) {
-			const float bw = textWidth(names[i], 10.5f, kSemi) + 22;
-			const D2D1_RECT_F pill = D2D1::RectF(bx, banner.top + 46, bx + bw, banner.top + 68);
+			const float bw = textWidth(names[i], 10.5f, kSemi) + 16;
+			const D2D1_RECT_F pill = D2D1::RectF(bx, banner.top + 42, bx + bw, banner.top + 64);
 			fillRound(rt, pill, 11, i == 0 ? kNeon : D2D1::ColorF(1, 1, 1, 0.08f));
 			text(rt, names[i], pill.left, pill.top + 3, 10.5f, kSemi, i == 0 ? kInk : kPrimary, bw, DWRITE_TEXT_ALIGNMENT_CENTER);
 			bx += bw + 8;

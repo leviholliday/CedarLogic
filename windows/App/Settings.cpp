@@ -917,7 +917,7 @@ void showPreferencesDialog(HWND parent) {
 		[](Form& form, int i) { prefs().newPagesShareLinks = form.choice(i) == 0; prefs().applyPageLinks(); apply(); };
 	on[f.add(choice("Tidy Up:", { "Keeps my layout", "Rearranges everything" }, p.tidyMode,
 	                "Keeps my layout: lines gates up where they are. Rearranges everything: lays the circuit out by signal flow. "
-	                "The Edit menu has both."))] = [](Form& form, int i) { prefs().tidyMode = form.choice(i); apply(); };
+	                "The Circuit menu always has the other one."))] = [](Form& form, int i) { prefs().tidyMode = form.choice(i); apply(); };
 
 	// ---- Toolbar
 	f.adding = ToolbarPage;

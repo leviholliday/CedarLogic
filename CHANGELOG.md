@@ -20,6 +20,8 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 ### Changed
 
 - **Asked once more about usage stats after an update.** If you don't share usage stats, CedarLogic asks again after each normal update (never a beta), once the update's other screens are done: Yes, Not now (asked once more next time it opens) or No thanks (not again until the next update). Nothing changes unless you say yes. (Mac, Windows, Linux)
+- **Windows: Tidy Up has the Mac's two choices.** The Circuit menu has Tidy Up: Keep My Layout and Tidy Up: Full Rearrange, with Shift+S beside the one Settings > Canvas picks. The Actions panel's Tidy Up now follows that setting too, and its other button is Tidy Up the Other Way. (Windows)
+- Tidy Up's preview names its other choice: Full Rearrange Instead or Keep My Layout Instead, as on the Mac. (Windows, Linux)
 - **Windows and Linux: the update question says what the update does.** It lists the first few points of that version's release notes, and Release Notes opens them on the website. (Windows, Linux)
 
 ### Fixed

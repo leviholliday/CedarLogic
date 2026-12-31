@@ -42,7 +42,7 @@ right at every display scale from 100% to 200%.
 |---|---|
 | **File** | New, New from Template, Your Circuits (Ctrl+O), Open Recent, Import a File, Open the Practice Circuit · Save a Version, Version History, Rename, Duplicate, Save as Template · Export as Image, Export Lab Report, Export as CedarLogic File, Export for Older CedarLogic, Share Link · Print · **Settings (Ctrl+,)** · Close Window, **Exit** |
 | **Edit** | Undo, Redo · Cut, Copy, Paste, Duplicate, Delete, Select All · Find, Find Next (F3), Find Previous (Shift+F3) |
-| **Circuit** | Add a Gate (A), Gate Settings, Rotate (R) · Lock in Place, Unlock All Parts · Straighten Wires (S), Tidy Up, Tidy Up by Signal Flow, Connect Nearby Pins · Build from Formula, Save as Part · Connect All Pages, Disconnect All Pages |
+| **Circuit** | Add a Gate (A), Gate Settings, Rotate (R) · Lock in Place, Unlock All Parts · Straighten Wires (S), Tidy Up: Keep My Layout, Tidy Up: Full Rearrange, Connect Nearby Pins · Build from Formula, Save as Part · Connect All Pages, Disconnect All Pages |
 | **View** | Zoom In, Zoom Out, Zoom to Fit, Actual Size · Dark Mode, Focus Mode, Gate Palette, Status Bar, Show Grid, Dots at Wire Bends, **Projector Mode** · Draw on the Circuit, Drawing Tools, Hide Drawing, Show Notes |
 | **Simulate** | Running, Step Once, Step Clock (K), Simulation View (Ctrl+R), Lock the Circuit · Truth Table (T), Check My Circuit, Oscilloscope |
 | **Window** | New Tab, Close Tab, Reopen Closed Tab, Rename Tab, Next Tab, Previous Tab · Split View, Switch Side, Close Split View · Minimize · a list of your open circuits (click one to bring it forward) |

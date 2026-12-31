@@ -237,7 +237,7 @@ every shape and gate style and checks each circuit's truth table. And:
   for one of the app's windows: `welcome:N`, `whatsnew:N`, `help`, `truth`,
   `feedback`, `templates`, `tour`, `find`, `find:1` (Find Next and Previous), `export`, `scope`, `focus`,
   `split`, `quit`, `settings:N`, `toolbar:N`, `shortcuts`, `quickadd`,
-  `lock`, `about`, `gatesettings`, `rename`, `ram`, `menu`, `primary` (the ☰ menu), `stepclock:N`, `lockinplace:N`, `pagelinks`, `draw:N`, `projector:N`, `checkclocked:N` (on a counter),
+  `lock`, `about`, `gatesettings`, `rename`, `ram`, `menu`, `primary` (the ☰ menu), `stepclock:N`, `lockinplace:N`, `tidy:N` (its preview: 0 my layout, 1 the full rearrange), `pagelinks`, `draw:N`, `projector:N`, `checkclocked:N` (on a counter),
   `rail:N` (the Actions rail: 0 open with a label, 1 folded, 2 peeking, 3 slid
   out, 4 mid-drag, 5 focus mode, 6 focus mode slid out, 7 narrow, 8 Simulation
   View, 9 turned off, 10 focus mode peeking), `customize:N` (the Customize
