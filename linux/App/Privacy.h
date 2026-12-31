@@ -110,7 +110,7 @@ extern bool quiet;
 // No thanks. Answered, it closes and Show Me Around follows (the first time).
 // With `reask`, the re-ask instead (same look and mechanics, its own words,
 // usage stats only): the eyebrow and title, the signed note, three equal
-// buttons in a row (Yes, Not now, No thanks), See exactly what's sent and
+// buttons in a row (No thanks, Not now, Yes), See exactly what's sent and
 // the faint line. Escape and closing it are Not now. Tab (and the arrows)
 // move a ring between its controls, Enter or Space presses the one ringed;
 // the drawing's accessible name follows the ringed control.

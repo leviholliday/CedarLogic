@@ -785,8 +785,8 @@ void statsAskChecks(CircuitWindow* w) {
 	const bool three = privacy::controlRect(privacy::CtlStatsYes, yesR) && privacy::controlRect(privacy::CtlNotNow, notNowR) &&
 	                   privacy::controlRect(privacy::CtlNoThanks, noR);
 	check(three && std::abs(width(yesR) - width(notNowR)) <= 1 && std::abs(width(notNowR) - width(noR)) <= 1 && yesR.top == noR.top &&
-	          yesR.right < notNowR.left && notNowR.right < noR.left,
-	      "stats ask: Yes, Not now and No thanks -- three equal buttons in one row");
+	          noR.right < notNowR.left && notNowR.right < yesR.left,
+	      "stats ask: No thanks, Not now and Yes -- three equal buttons in one row");
 	check(privacy::controlRect(privacy::CtlSeeSent, tmp) && !privacy::controlRect(privacy::CtlYes, tmp) &&
 	          !privacy::controlRect(privacy::CtlChoose, tmp) && !privacy::controlRect(privacy::CtlUsageSwitch, tmp),
 	      "stats ask: See exactly what's sent, and no first-run buttons or switches");
@@ -871,22 +871,22 @@ void statsAskChecks(CircuitWindow* w) {
 	pressKey(VK_TAB);
 	pump(0.3);
 	const a11y::Read tabbed = a11y::read(privacy::askWindow());
-	check(privacy::focusedControl() == privacy::CtlNoThanks && tabbed.name == CL_STATS_ASK_NO_THANKS &&
-	          a11y::lastAnnouncement() == std::string(CL_STATS_ASK_NO_THANKS) + ", button, 3 of 4",
-	      "stats ask: Tab moves to No thanks, and a screen reader is told (\"" + a11y::lastAnnouncement() + "\")");
+	check(privacy::focusedControl() == privacy::CtlStatsYes && tabbed.name == CL_STATS_ASK_YES &&
+	          a11y::lastAnnouncement() == std::string(CL_STATS_ASK_YES) + ", button, 3 of 4",
+	      "stats ask: Tab moves to Yes, and a screen reader is told (\"" + a11y::lastAnnouncement() + "\")");
 	pressKey(VK_TAB);
 	pump(0.3);
 	check(privacy::focusedControl() == privacy::CtlSeeSent && a11y::read(privacy::askWindow()).role == ROLE_SYSTEM_LINK,
 	      "stats ask: Tab again reaches See exactly what's sent, a link");
 	pressKey(VK_TAB);
 	pump(0.3);
-	check(privacy::focusedControl() == privacy::CtlStatsYes, "stats ask: and Tab goes round to Yes");
+	check(privacy::focusedControl() == privacy::CtlNoThanks, "stats ask: and Tab goes round to No thanks");
 	pressKey(VK_RIGHT);
 	pressKey(VK_RIGHT);
 	pressKey(VK_LEFT);
 	pump(0.3);
 	check(privacy::focusedControl() == privacy::CtlNotNow, "stats ask: Right, Right, Left -- Not now");
-	pressKey(VK_RIGHT);
+	pressKey(VK_LEFT);
 	pump(0.2);
 	pressKey(VK_RETURN);
 	pump(0.6);

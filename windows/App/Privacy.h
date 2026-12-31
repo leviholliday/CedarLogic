@@ -109,7 +109,7 @@ extern bool assumeFront;
 void presentSheet(CircuitWindow* over);
 // The usage stats question's sheet (Welcome.cpp): the same look and size
 // rules, its own words (CL_STATS_ASK_...), three equal buttons in a row --
-// Yes, Not now, No thanks -- and "See exactly what's sent". Escape and
+// No thanks, Not now, Yes -- and "See exactly what's sent". Escape and
 // Alt+F4 are Not now. Tab, Shift+Tab and the arrows move between them (Not
 // now has the keyboard first), Enter or Space presses the one that has it;
 // a screen reader is told its name as it moves.

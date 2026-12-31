@@ -611,13 +611,13 @@ float paintAsk(cairo_t* cr, Panel& panel, Ask& a, float x, float y, float w, boo
 
 	if (!a.choosing) {
 		const float bw = (w - 14) / 2;
-		const RectF yes = rectF(x, at, x + bw, at + 40), no = rectF(x + bw + 14, at, x + w, at + 40);
+		const RectF no = rectF(x, at, x + bw, at + 40), yes = rectF(x + bw + 14, at, x + w, at + 40);
 		if (cr) {
-			choiceButton(cr, yes, privacy::kYes, a.answered == privacy::Choice::Yes, panel.hot == kAskYes);
 			choiceButton(cr, no, privacy::kNo, a.answered == privacy::Choice::No, panel.hot == kAskNo);
+			choiceButton(cr, yes, privacy::kYes, a.answered == privacy::Choice::Yes, panel.hot == kAskYes);
 		}
-		askHit(panel, a, yes, kAskYes);
 		askHit(panel, a, no, kAskNo);
+		askHit(panel, a, yes, kAskYes);
 		at += 40;
 	} else {
 		const bool crashOk = privacy::crashOffered(), usageOk = privacy::usageOffered();
@@ -663,7 +663,7 @@ float paintAsk(cairo_t* cr, Panel& panel, Ask& a, float x, float y, float w, boo
 }
 
 // The re-ask after a normal update (CedarStatsAsk.h, its words): the eyebrow
-// and title, the signed note, Yes / Not now / No thanks as three equal
+// and title, the signed note, No thanks / Not now / Yes as three equal
 // buttons in a row, "See exactly what's sent" and the faint line. `focus`:
 // the control the keyboard's ring is on (-1 none). Returns its height; with
 // no `cr`, only measures.
@@ -682,7 +682,7 @@ float paintReask(cairo_t* cr, Panel& panel, Ask& a, int focus, float x, float y,
 	const float bgap = 12, bw = (w - 2 * bgap) / 3;
 	const float size = textWidth(CL_STATS_ASK_YES, 13.5f, SemiBold) > bw - 20 ? 12.5f : 13.5f;
 	struct Btn { int id; const char* label; };
-	const Btn btns[] = { { kAskYes, CL_STATS_ASK_YES }, { kAskNotNow, CL_STATS_ASK_NOT_NOW }, { kAskNo, CL_STATS_ASK_NO_THANKS } };
+	const Btn btns[] = { { kAskNo, CL_STATS_ASK_NO_THANKS }, { kAskNotNow, CL_STATS_ASK_NOT_NOW }, { kAskYes, CL_STATS_ASK_YES } };
 	for (int i = 0; i < 3; i++) {
 		const float left = x + i * (bw + bgap);
 		const RectF r = rectF(left, at, i == 2 ? x + w : left + bw, at + 40);
@@ -1973,7 +1973,7 @@ void reaskAnswered(int answer) {
 }
 
 // Its controls in Tab's order, and what each is called.
-const int kReaskOrder[] = { kAskYes, kAskNotNow, kAskNo, kAskSent };
+const int kReaskOrder[] = { kAskNo, kAskNotNow, kAskYes, kAskSent };
 const char* reaskLabel(int id) {
 	switch (id) {
 	case kAskYes: return CL_STATS_ASK_YES;
