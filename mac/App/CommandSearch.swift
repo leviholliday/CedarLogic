@@ -339,10 +339,16 @@ struct CommandSearchView: View {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(ink.opacity(0.5))
                     .accessibilityHidden(true)
-                TextField("Search commands", text: $model.query, prompt: Text("Search commands").foregroundStyle(ink.opacity(Self.secondary)))
+                TextField("", text: $model.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 18))
                     .foregroundStyle(ink)
+                    // The prompt drawn here: the field shows its own as dark as what's typed.
+                    .background(alignment: .leading) {
+                        if model.query.isEmpty {
+                            Text("Search commands").font(.system(size: 18)).foregroundStyle(ink.opacity(Self.secondary)).accessibilityHidden(true)
+                        }
+                    }
                     .accessibilityLabel("Search commands")
                     .accessibilityHint("Up and Down choose a command, Return runs it, Escape closes.")
             }
