@@ -15,6 +15,7 @@ const wchar_t* kClass = L"CedarLogicAlert";
 const float kMinWidth = 440, kInset = 22, kButtonH = 34, kFieldH = 34;
 const UINT_PTR kAnimTimer = 1;
 const DWRITE_FONT_WEIGHT kBold = DWRITE_FONT_WEIGHT_BOLD, kSemi = DWRITE_FONT_WEIGHT_SEMI_BOLD, kNormal = DWRITE_FONT_WEIGHT_NORMAL;
+// The default button's key is drawn (drawEnterGlyph), not set as text.
 const char* const kEnterKey = "↵";
 
 bool reduceMotion() {
@@ -68,9 +69,12 @@ struct Card {
 	const char* keyOf(const AlertButton& b) const {
 		return b.answer == a.enter ? kEnterKey : b.answer == a.escape ? "Esc" : nullptr;
 	}
+	static float keyWidth(const char* key) {
+		return key == kEnterKey ? enterGlyphWidth(10) : brand::textWidth(key, 10, kBold);
+	}
 	float pillWidth(const AlertButton& b) const {
 		const char* key = keyOf(b);
-		return brand::textWidth(b.label, 13, kSemi) + (key ? brand::textWidth(key, 10, kBold) + 17 : 0) + 28;
+		return brand::textWidth(b.label, 13, kSemi) + (key ? keyWidth(key) + 17 : 0) + 28;
 	}
 
 	// The card's size and where everything goes, in points.
@@ -216,10 +220,13 @@ struct Card {
 			brand::text(rt, b.label, r.left + 14, r.top + (kButtonH - 13 * 1.34f) / 2, 13, kSemi, fg);
 			if (const char* k = keyOf(b)) {
 				const float kx = r.left + 14 + lw + 7;
-				const D2D1_RECT_F kr = D2D1::RectF(kx, r.top + 9, kx + brand::textWidth(k, 10, kBold) + 10, r.bottom - 9);
+				const D2D1_RECT_F kr = D2D1::RectF(kx, r.top + 9, kx + keyWidth(k) + 10, r.bottom - 9);
 				fillRound(rt, kr, 4, withAlpha(fg, 0.16f));
-				brand::text(rt, k, kr.left, kr.top + (kr.bottom - kr.top - 10 * 1.34f) / 2, 10, kBold, fg, kr.right - kr.left,
-				            DWRITE_TEXT_ALIGNMENT_CENTER);
+				if (k == kEnterKey)
+					drawEnterGlyph(rt, kr, 10, fg);
+				else
+					brand::text(rt, k, kr.left, kr.top + (kr.bottom - kr.top - 10 * 1.34f) / 2, 10, kBold, fg, kr.right - kr.left,
+					            DWRITE_TEXT_ALIGNMENT_CENTER);
 			}
 			if (focus == (int)i)
 				strokeRound(rt, D2D1::RectF(r.left - 3, r.top - 3, r.right + 3, r.bottom + 3), 12, withAlpha(accent, 0.9f), 2);

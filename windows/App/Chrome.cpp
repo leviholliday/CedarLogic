@@ -178,6 +178,44 @@ void drawFolderIcon(ID2D1RenderTarget* rt, const D2D1_RECT_F& box, const D2D1_CO
 	if (f) f->Release();
 }
 
+float enterGlyphWidth(float size) { return size * 0.8f + size * 0.15f; }
+
+void drawEnterGlyph(ID2D1RenderTarget* rt, const D2D1_RECT_F& box, float size, const D2D1_COLOR_F& color) {
+	// About cap height tall, a stroke as heavy as bold text's stems: down the
+	// right, along the bottom, a head at the left. The head reaches below the
+	// bend, so the whole shape (not the bend) is what's centred.
+	const float pen = size * 0.15f, w = size * 0.8f, h = size * 0.68f, head = size * 0.25f;
+	const float cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
+	const float l = cx - w / 2, r = cx + w / 2, t = cy - h / 2, bend = cy + h / 2 - head;
+	ID2D1Factory* f = nullptr;
+	rt->GetFactory(&f);
+	ID2D1PathGeometry* g = nullptr;
+	ID2D1StrokeStyle* style = nullptr;
+	ID2D1SolidColorBrush* b = nullptr;
+	if (f && SUCCEEDED(f->CreatePathGeometry(&g)) && SUCCEEDED(rt->CreateSolidColorBrush(color, &b)) &&
+	    SUCCEEDED(f->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+	                                                               D2D1_LINE_JOIN_ROUND), nullptr, 0, &style))) {
+		ID2D1GeometrySink* sink = nullptr;
+		if (SUCCEEDED(g->Open(&sink))) {
+			sink->BeginFigure(D2D1::Point2F(r, t), D2D1_FIGURE_BEGIN_HOLLOW);
+			sink->AddLine(D2D1::Point2F(r, bend));
+			sink->AddLine(D2D1::Point2F(l, bend));
+			sink->EndFigure(D2D1_FIGURE_END_OPEN);
+			sink->BeginFigure(D2D1::Point2F(l + head, bend - head), D2D1_FIGURE_BEGIN_HOLLOW);
+			sink->AddLine(D2D1::Point2F(l, bend));
+			sink->AddLine(D2D1::Point2F(l + head, bend + head));
+			sink->EndFigure(D2D1_FIGURE_END_OPEN);
+			sink->Close();
+			sink->Release();
+			rt->DrawGeometry(g, b, pen, style);
+		}
+	}
+	if (style) style->Release();
+	if (b) b->Release();
+	if (g) g->Release();
+	if (f) f->Release();
+}
+
 void fillRound(ID2D1RenderTarget* rt, const D2D1_RECT_F& r, float radius, const D2D1_COLOR_F& c) {
 	if (c.a <= 0) return;
 	if (ID2D1SolidColorBrush* b = brushFor(rt, c)) {

@@ -65,6 +65,12 @@ void drawNewTabIcon(ID2D1RenderTarget* rt, const D2D1_RECT_F& box, const D2D1_CO
 // A folder (Open): Windows 10's icon font has no outline folder that reads
 // as one at this size.
 void drawFolderIcon(ID2D1RenderTarget* rt, const D2D1_RECT_F& box, const D2D1_COLOR_F& color);
+// The Enter key's return arrow (as ↵), drawn as lines centred in `box` and
+// sized to sit with bold text of `size` points. Segoe UI has no ↵, so the
+// character falls back to another face with its own size and baseline.
+void drawEnterGlyph(ID2D1RenderTarget* rt, const D2D1_RECT_F& box, float size, const D2D1_COLOR_F& color);
+// The room it takes beside that text.
+float enterGlyphWidth(float size);
 
 // Shapes, filled and outlined.
 void fillRound(ID2D1RenderTarget* rt, const D2D1_RECT_F& r, float radius, const D2D1_COLOR_F& c);

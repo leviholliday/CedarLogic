@@ -401,13 +401,13 @@ void showRamEditor(CircuitWindow* w, long gate) {
 		});
 		foot("Settings…", [&] { finishEdit(true); openSettings = true; sh.close(); });
 		{
-			const float tw = textWidth("Done", 13, true), kw = textWidth("↩", 10, true) + 10;
+			const float tw = textWidth("Done", 13, true), kw = enterGlyphWidth(10) + 10;
 			const RectF r = rectF(W - 20 - (tw + kw + 7 + 32), fy, W - 20, fy + 32);
 			fillRound(cr, r, 9, sh.hotNext() ? accent : withAlpha(accent, 0.92f));
 			drawTextMid(cr, "Done", rectF(r.left + 16, r.top, r.right, r.bottom), 13, c.onAccent(), TextAlign::Leading, true);
 			const RectF kr = rectF(r.left + 16 + tw + 7, r.top + 9, r.left + 16 + tw + 7 + kw, r.bottom - 9);
 			fillRound(cr, kr, 4, withAlpha(c.onAccent(), 0.16f));
-			drawTextMid(cr, "↩", kr, 10, c.onAccent(), TextAlign::Center, true);
+			drawEnterGlyph(cr, kr, 10, c.onAccent());
 			sh.hit(r, [&] { finishEdit(true); sh.close(); });
 		}
 	};

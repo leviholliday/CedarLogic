@@ -135,7 +135,9 @@ int runAlert(GtkWindow* parent, Alert& a) {
 		}
 		auto pill = [&](const AlertButton& b, float left, float right) {
 			const char* key = b.answer == a.enter ? "↩" : b.answer == a.escape ? "esc" : nullptr;
-			const float tw = textWidth(b.label, 13, true) + (key ? textWidth(key, 10, true) + 17 : 0) + 28;
+			const bool enter = b.answer == a.enter;
+			const float kw = key ? (enter ? enterGlyphWidth(10) : textWidth(key, 10, true)) : 0;
+			const float tw = textWidth(b.label, 13, true) + (key ? kw + 17 : 0) + 28;
 			if (left < 0) left = right - tw;
 			const RectF r = rectF(left, card.bottom - kInset - 34, left + tw, card.bottom - kInset);
 			const bool hot = sh.hotNext();
@@ -147,9 +149,12 @@ int runAlert(GtkWindow* parent, Alert& a) {
 			drawTextMid(cr, b.label, rectF(r.left + 14, r.top, r.right, r.bottom), 13, fg, TextAlign::Leading, true);
 			if (key) {
 				const float kx = r.left + 14 + textWidth(b.label, 13, true) + 7;
-				const RectF kr = rectF(kx, r.top + 9, kx + textWidth(key, 10, true) + 10, r.bottom - 9);
+				const RectF kr = rectF(kx, r.top + 9, kx + kw + 10, r.bottom - 9);
 				fillRound(cr, kr, 4, withAlpha(fg, 0.16f));
-				drawTextMid(cr, key, kr, 10, fg, TextAlign::Center, true);
+				if (enter)
+					drawEnterGlyph(cr, kr, 10, fg);
+				else
+					drawTextMid(cr, key, kr, 10, fg, TextAlign::Center, true);
 			}
 			const int ans = b.answer;
 			sh.hit(r, [&, ans] { answer = ans; sh.close(); });
