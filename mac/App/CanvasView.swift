@@ -1122,6 +1122,7 @@ final class CanvasController: ObservableObject {
         case .showDrawing: toggleDrawingShown()
         case .notes: sheetHost.showNotes.toggle()
         case .present: Presenter.shared.toggle(self)
+        case .searchCommands: CommandSearch.show()
         case .shortcuts: sheetHost.showShortcuts = true
         case .darkMode: Prefs.shared.dark.toggle()
         case .feedback: FeedbackModel.aim(); openWindow?("feedback")

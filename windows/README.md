@@ -136,8 +136,8 @@ it compiles without a Windows machine:
   changeable in Settings > Shortcuts (`Shortcuts`; Ctrl+Alt ones too, such as
   split view's, which a text box leaves to AltGr), and the searchable list
   of them (`ShortcutsSheet`); Help > Search Commands… (Ctrl+K,
-  `CommandSearch`, its matching in `CommandMatch.h`, the same file as the
-  Linux app's): a box over the window that finds any menu bar command by
+  `CommandSearch`, its matching in `mac/CedarCore/CommandMatch.h`, which
+  all three apps use): a box over the window that finds any menu bar command by
   typing part of its name, its menus or its shortcut (and a few other words
   for it: "screenshot" finds Export as Image), listing each with its menus
   and keys, greyed as its menu item is; Up and Down choose, Enter or a

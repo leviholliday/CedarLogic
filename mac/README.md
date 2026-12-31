@@ -269,6 +269,12 @@ Checks, all without opening the app (`Tools/build-tools.sh` builds them):
   stats are off until the user says yes, asked once (welcome or an
   update's sheet), changed in Settings > Privacy: see docs/PRIVACY.md.
   `--render-privacy <dir>` draws the consent and Settings > Privacy
+- `command-search-check.sh [folder]` -- Help > Search Commands (⌘K,
+  `App/CommandSearch.swift`) off screen: which menu commands it lists, the
+  matching, keys, the shortcut giving way to yours, VoiceOver and contrast,
+  with pictures in the folder. `LIVE=1` also opens the box over a real circuit
+  window and types in it; that takes the screen and keyboard, so it's what CI
+  runs (`.github/workflows/mac-native.yml`).
 - `launch-check.sh [runs]` -- real launches of the built app (a copy with
   settings and folders of its own, so yours are never touched): each must
   open its circuit window, quit by itself and print none of SwiftUI's

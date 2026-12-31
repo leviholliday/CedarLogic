@@ -1,0 +1,48 @@
+name: Mac native check
+
+# The native Mac app (mac/) built with mac/build.sh, then Help > Search
+# Commands checked off screen and in a real window (it takes the screen and
+# the keyboard, so it runs here and not on someone's Mac). Nothing is signed
+# for release or published.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'mac/**'
+      - 'src/**'
+      - 'include/**'
+      - 'logic/**'
+      - 'format/**'
+      - '.github/workflows/mac-native.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build and check (macOS)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: mac/build.sh
+
+      - name: Search Commands
+        run: LIVE=1 mac/Tools/command-search-check.sh "$RUNNER_TEMP/command-search"
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-command-search
+          path: ${{ runner.temp }}/command-search
+          if-no-files-found: ignore

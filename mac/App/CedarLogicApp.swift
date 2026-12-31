@@ -31,6 +31,7 @@ struct CedarLogicApp: App {
             RenderActions.runIfAsked()
             RenderWindow.runIfAsked()
             RenderSidePanel.runIfAsked()
+            CommandSearchCheck.runIfAsked()
             A11yCheck.runIfAsked()
             RenderPresenter.runIfAsked()
             RenderClassroom.runIfAsked()
@@ -183,6 +184,7 @@ final class LaunchDelegate: NSObject, NSApplicationDelegate {
         }
         DevSnapshot.runIfAsked()
         LaunchFocusCheck.startIfAsked()
+        CommandSearchCheck.startIfAsked()
         BarTest.start()
         FeedbackModel.selfTestIfAsked()
         // Sync starts once the first window is up (SYNC.md 4.3), never in the
@@ -911,6 +913,16 @@ struct HelpCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .help) {
+            // Any menu command, found by typing (CommandSearch.swift), as on
+            // Windows and Linux. macOS's own search field stays above it.
+            Button(CommandSearch.menuTitle) {
+                UsageStats.shared.counting(ShortcutAction.searchCommands.rawValue) {
+                    // Once this menu is done with its item: the box reads every menu.
+                    DispatchQueue.main.async { CommandSearch.show() }
+                }
+            }
+            .keyboardShortcut(keys.menu(.searchCommands))
+            Divider()
             // Contents… on F1, as in the wx app's Help menu.
             Button("CedarLogic Help") { openWindow(id: "help") }
                 .keyboardShortcut("?", modifiers: .command)
