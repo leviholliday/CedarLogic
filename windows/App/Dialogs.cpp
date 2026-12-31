@@ -2950,12 +2950,24 @@ namespace {
 struct BarWatch {
 	HWND bar = nullptr;
 	int moved = 0, erased = 0, painted = 0, drawnOver = 0;
+	int asked = 0;         // WM_WINDOWPOSCHANGING that changes nothing
+	UINT askedFlags = 0;   // and what those said
 };
 
 LRESULT CALLBACK barWatchProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data) {
 	BarWatch* b = reinterpret_cast<BarWatch*>(data);
 	if (h == b->bar) {
-		if (msg == WM_WINDOWPOSCHANGING || msg == WM_MOVE) b->moved++;
+		if (msg == WM_MOVE) b->moved++;
+		else if (msg == WM_WINDOWPOSCHANGING) {
+			const WINDOWPOS* p = reinterpret_cast<const WINDOWPOS*>(lp);
+			RECT r;
+			GetWindowRect(h, &r);
+			MapWindowPoints(nullptr, GetParent(h), (POINT*)&r, 2);
+			const bool moves = !(p->flags & SWP_NOMOVE) && (p->x != r.left || p->y != r.top);
+			const bool sizes = !(p->flags & SWP_NOSIZE) && (p->cx != r.right - r.left || p->cy != r.bottom - r.top);
+			if (moves || sizes || (p->flags & (SWP_HIDEWINDOW | SWP_FRAMECHANGED))) b->moved++;
+			else { b->asked++; b->askedFlags |= p->flags; }
+		}
 		else if (msg == WM_ERASEBKGND) b->erased++;
 		else if (msg == WM_PAINT) b->painted++;
 	} else if (msg == WM_ERASEBKGND) {
@@ -3070,9 +3082,9 @@ bool scrollKeepsBarCheck(Form& f, std::string& detail) {
 	RemoveWindowSubclass(d, barWatchProc, 77);
 	RemoveWindowSubclass(bar, barWatchProc, 77);
 	f.scrollTo(0);
-	detail = strf("%d scrolls; the bar moved %d, erased %d, drawn again %d, drawn over %d, out of place %d; controls out of place %d; "
+	detail = strf("%d scrolls; the bar moved %d (%d more that changed nothing, flags %x), erased %d, drawn again %d, drawn over %d, out of place %d; controls out of place %d; "
 	              "pictures unlike a fresh one %d (at most %d pixels)%s%s",
-	              steps, watch.moved, watch.erased, watch.painted, watch.drawnOver, barAway, strays, ghosts, worst, where.c_str(),
+	              steps, watch.moved, watch.asked, watch.askedFlags, watch.erased, watch.painted, watch.drawnOver, barAway, strays, ghosts, worst, where.c_str(),
 	              focused ? "" : "; the last control's focus didn't scroll to it");
 	return watch.moved == 0 && watch.erased == 0 && watch.painted == 0 && watch.drawnOver == 0 && barAway == 0 && strays == 0 && ghosts == 0 && focused;
 }
