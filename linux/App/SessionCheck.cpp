@@ -217,6 +217,54 @@ std::string firstDifference(const std::string& a, const std::string& b) {
 	return "\"" + lineAt(a, i) + "\" vs \"" + lineAt(b, i) + "\"";
 }
 
+// Every line that differs between two texts, for a FAIL: "- " only before,
+// "+ " only after, and first whether the same lines are there in another order.
+void printDifference(const std::string& before, const std::string& after) {
+	auto split = [](const std::string& s) {
+		std::vector<std::string> lines;
+		for (size_t at = 0; at < s.size();) {
+			size_t end = s.find('\n', at);
+			if (end == std::string::npos) end = s.size();
+			// Without the closing brackets: they move to whichever line comes last.
+			std::string l = s.substr(at, end - at);
+			while (!l.empty() && l.back() == ')') l.pop_back();
+			lines.push_back(l);
+			at = end + 1;
+		}
+		return lines;
+	};
+	std::vector<std::string> a = split(before), b = split(after);
+	std::vector<std::string> sa = a, sb = b;
+	std::sort(sa.begin(), sa.end());
+	std::sort(sb.begin(), sb.end());
+	printf("  the difference (%zu lines before, %zu after; %s):\n", a.size(), b.size(),
+	       a == b ? "only in the brackets" : sa == sb ? "the same lines in another order" : "lines lost, gained or changed");
+	size_t head = 0;
+	while (head < a.size() && head < b.size() && a[head] == b[head]) head++;
+	while (a.size() > head && b.size() > head && a.back() == b.back()) { a.pop_back(); b.pop_back(); }
+	const size_t n = a.size() - head, m = b.size() - head;
+	int shown = 0;
+	const int most = 200;
+	auto line = [&](char sign, const std::string& l) { if (shown++ < most) printf("  %c %s\n", sign, l.c_str()); };
+	if (n * m > 4000000) {   // too long to match up: both, whole
+		for (size_t i = head; i < a.size(); i++) line('-', a[i]);
+		for (size_t j = head; j < b.size(); j++) line('+', b[j]);
+	} else {
+		// The longest run of lines in common, from the end.
+		std::vector<std::vector<int>> common(n + 1, std::vector<int>(m + 1, 0));
+		for (size_t i = n; i-- > 0;)
+			for (size_t j = m; j-- > 0;)
+				common[i][j] = a[head + i] == b[head + j] ? common[i + 1][j + 1] + 1 : std::max(common[i + 1][j], common[i][j + 1]);
+		size_t i = 0, j = 0;
+		while (i < n || j < m) {
+			if (i < n && j < m && a[head + i] == b[head + j]) { i++; j++; }
+			else if (j == m || (i < n && common[i + 1][j] >= common[i][j + 1])) line('-', a[head + i++]);
+			else line('+', b[head + j++]);
+		}
+	}
+	if (shown > most) printf("  (and %d more)\n", shown - most);
+}
+
 // Pins of the parts placed, from the gate library: offsets from the part's middle.
 std::map<std::string, std::vector<std::pair<double, double>>> gPins;
 
@@ -552,7 +600,23 @@ struct SessionDriver {
 
 	// Nothing half-done (autosave waits for a drag, a gate on the pointer,
 	// Tidy Up's preview), then a pause for autosave.
+	// Something still under way, which a check of the circuit has to wait out.
+	bool inHand() const {
+		const Canvas* c = canvas();
+		return w->pasteWaiting() || w->isFloating() || w->hasPendingGate() || w->tidyActive() || cl_edit_is_connecting(doc()) ||
+		       (c && c->isDragging());
+	}
+
+	// Everything put down. What lands while it's being put down (the watchdog
+	// runs a menu's Paste or Duplicate on its own timer) is put down too.
 	void settle() {
+		for (int i = 0; i < 10; i++) {
+			settleOnce();
+			if (!inHand()) return;
+		}
+	}
+
+	void settleOnce() {
 		pump(150);   // a paste asked for lands (the clipboard answers later)
 		// ...and on a busy machine later than that: a paste landing during the
 		// pause would float a part, which autosave rightly waits for (CI, seed 4).
@@ -618,13 +682,19 @@ struct SessionDriver {
 
 	// Undo some steps, redo them: the circuit is back as it was.
 	void undoRedo(int at, int k) {
+		// A window the last action opened goes first, as in pause(): its keys
+		// and menu items reach the circuit in the middle of this.
+		waitForWindowsOver();
 		settle();
 		if (Canvas* c = canvas()) gtk_widget_grab_focus(c->widget());
 		const std::string before = text();
 		// A step made meanwhile (a late clipboard event storing an edit while
 		// this undoes) clears Redo: then the round trip was interrupted, not wrong.
 		const long madeBefore = cl_edit_steps_made(doc());
-		int undone = 0, missed = 0;
+		// Gates on the pointer aren't placed: Undo takes them back for good, so
+		// there'd be no round trip to check. settle() leaves none (a FAIL says so).
+		const bool floating = w->isFloating();
+		int undone = 0, missed = 0, redoMissed = 0;
 		std::string steps;
 		for (int i = 0; i < k; i++) {
 			if (!cl_edit_can_undo(doc())) break;
@@ -637,8 +707,10 @@ struct SessionDriver {
 			if (i % 3 == 2) pump(5);
 		}
 		for (int i = 0; i < undone; i++) {
+			const int was = cl_edit_undo_count(doc());
 			if (rng.chance(0.5)) tap(top(), GDK_KEY_Z, GDK_CONTROL_MASK | GDK_SHIFT_MASK);
 			else tap(top(), GDK_KEY_y, GDK_CONTROL_MASK);
+			if (cl_edit_undo_count(doc()) <= was) redoMissed++;
 			if (i % 3 == 2) pump(5);
 		}
 		pump(10);
@@ -656,8 +728,11 @@ struct SessionDriver {
 			roundTripBad++;
 			if (firstRoundTrip < 0) {
 				firstRoundTrip = at;
-				lastRoundTripIssue = format("%d undone and redone (%d presses undid nothing; the steps, last first: %s): ", undone, missed, steps.c_str()) +
+				lastRoundTripIssue = format("%d undone (%d presses undid nothing), %d of %d redone%s; the steps, last first: %s: ", undone, missed,
+				                            undone - redoMissed, undone, floating ? ", gates still on the pointer at the start" : "", steps.c_str()) +
 				                     firstDifference(before, after);
+				printf("  undo then redo at action %d: %s\n", at, lastRoundTripIssue.c_str());
+				printDifference(before, after);
 				dump(format("undo-%d-before.cdl", at), before);
 				dump(format("undo-%d-after.cdl", at), after);
 			}
@@ -679,25 +754,29 @@ struct SessionDriver {
 		const int page = w->currentPage();
 		cl_edit_add_gate(doc(), page, "AA_AND2", 0, 0);
 		w->edited();
-		tap(top(), GDK_KEY_a, GDK_CONTROL_MASK);
-		tap(top(), GDK_KEY_c, GDK_CONTROL_MASK);
+		// Not by key: what's checked here is the paste, which needs something to paste.
+		cl_edit_select_all(doc(), page);
+		const std::string part = cl_edit_copy(doc(), page);
+		gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), part.c_str(), (gint)part.size());
 		pump(50);
 		const int wrongBefore = roundTripBad;
-		int landed = 0;
+		int pasted = 0, placed = 0;
 		const int tries = 4;
 		for (int i = 0; i < tries; i++) {
 			const int gates = cl_document_gate_count(doc(), page);
+			const long made = cl_edit_steps_made(doc());
 			// After settle()'s first wait (150 ms), within its last (30 ms).
 			g_timeout_add(158 + 5 * i, [](gpointer d) -> gboolean {
 				static_cast<CircuitWindow*>(d)->runAction("win.paste");
 				return G_SOURCE_REMOVE;
 			}, w);
 			undoRedo(0, 1);
-			if (cl_document_gate_count(doc(), page) > gates) landed++;
+			if (cl_edit_steps_made(doc()) > made) pasted++;
+			if (cl_document_gate_count(doc(), page) > gates) placed++;
 		}
-		check(roundTripBad == wrongBefore && landed == tries,
-		      format("a paste landing as a round trip starts is put down first: undo then redo keeps it (%d wrong, %d of %d kept)",
-		             roundTripBad - wrongBefore, landed, tries));
+		check(!part.empty() && roundTripBad == wrongBefore && pasted == tries && placed == tries,
+		      format("a paste landing as a round trip starts is put down first: undo then redo keeps it (%d wrong; %d of %d pasted, %d kept)",
+		             roundTripBad - wrongBefore, pasted, tries, placed));
 		settle();
 		while (cl_edit_can_undo(doc())) cl_edit_undo(doc());
 		w->edited();
