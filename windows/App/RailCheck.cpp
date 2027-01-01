@@ -1190,6 +1190,9 @@ struct SettingsSeen {
 	int width = 0, pages = 0;
 	std::vector<int> contentH;
 	std::string off;
+	// Its longest page scrolled, light and dark (scrollKeepsBarCheck).
+	bool scrolled[2] = { false, false };
+	std::string scrollDetail[2];
 };
 SettingsSeen gSeen;
 
@@ -1215,6 +1218,17 @@ void CALLBACK settingsLook(HWND, UINT, UINT_PTR id, DWORD) {
 		}
 		if (p < f->pageBottoms.size()) gSeen.contentH.push_back(f->pageBottoms[p] + f->footerGap + f->footerButtonsAt + f->footerBelow);
 	}
+	const int longest = (int)(std::max_element(f->pageBottoms.begin(), f->pageBottoms.end()) - f->pageBottoms.begin());
+	const bool wasDark = prefs().dark;
+	for (int dark = 0; dark < 2; dark++) {
+		prefs().dark = dark != 0;
+		f->showPage(longest);
+		f->retheme();
+		pump(0.3);   // (the pages' dissolve gone)
+		gSeen.scrolled[dark] = scrollKeepsBarCheck(*f, gSeen.scrollDetail[dark]);
+	}
+	prefs().dark = wasDark;
+	f->retheme();
 	f->showPage(0);
 	PostMessageW(f->dialog, WM_COMMAND, IDCANCEL, 0);
 }
@@ -1247,13 +1261,15 @@ void settingsFit() {
 	pump(0.2);
 	gSeen = SettingsSeen();
 	SetTimer(nullptr, 0, 700, settingsLook);
-	const UINT_PTR watchdog = SetTimer(nullptr, 0, 8000, settingsWatchdog);
+	const UINT_PTR watchdog = SetTimer(nullptr, 0, 40000, settingsWatchdog);
 	showPreferencesDialog(w->window());
 	KillTimer(nullptr, watchdog);
 	pump(0.2);
 	check(gSeen.open && gSeen.onScreen && gSeen.pages >= 4 && (int)gSeen.contentH.size() == gSeen.pages,
 	      strf("%son this screen (%ld x %ld at %u%%) every one of its %d pages is on the screen %s", P, gSeen.work.right - gSeen.work.left,
 	           gSeen.work.bottom - gSeen.work.top, gSeen.dpi * 100 / 96, gSeen.pages, gSeen.off.c_str()));
+	for (int dark = 0; dark < 2; dark++)
+		check(gSeen.scrolled[dark], strf("%sscrolling leaves the page bar alone (%s): %s", P, dark ? "dark" : "light", gSeen.scrollDetail[dark].c_str()));
 	if (!gSeen.open || gSeen.contentH.empty()) return;
 	const double here = gSeen.dpi / 96.0;
 	struct Screen { int w, h; };

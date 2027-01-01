@@ -84,6 +84,8 @@ std::string idFor(const std::string& action) {
 		{ "win.palette-parts-nor", "paletteNorOnly" },
 		{ "win.palette-category-down", "paletteCategoryDown" }, { "win.palette-category-reset", "paletteCategoryReset" },
 		{ "win.panel-left", "panelLeft" },                     { "win.panel-right", "panelRight" },
+		// The Edit menu's two Tidy Ups (the rail's go by Settings' way): their other words.
+		{ "win.tidy", "tidy" },                                { "win.tidy-flow", "tidyFlow" },
 	};
 	for (const auto& s : kSidePanel) if (action == s.action) return s.id;
 	for (const shortcuts::Action& s : shortcuts::all())
@@ -610,8 +612,10 @@ void matchingChecks(CircuitWindow* w) {
 	check(named, "each has its name (no _) and the menus it's in");
 	check(commandsOnly, "commands only: no recent circuits or open windows, nor Search Commands itself");
 	const Entry* t = entryFor(all, firstFound(all, "tidy"));
-	check(t && t->action == "win.tidy" && t->path == "Edit",
-	      "\"tidy\" finds Tidy Up first, in Edit (" + (t ? t->title + ", " + t->path : std::string("nothing")) + ")");
+	check(t && t->action == "win.tidy" && t->title == "Tidy Up: Keep My Layout" && t->path == "Edit",
+	      "\"tidy\" finds Tidy Up: Keep My Layout first, in Edit (" + (t ? t->title + ", " + t->path : std::string("nothing")) + ")");
+	check(finds(all, "tidy", "win.tidy-flow") && firstFound(all, "rearrange") == "win.tidy-flow" && firstFound(all, "signal flow") == "win.tidy-flow",
+	      "\"tidy\", \"rearrange\" and \"signal flow\" find Tidy Up: Full Rearrange (the last two first)");
 	check(firstFound(all, "truth table") == "win.truth-table", "\"truth table\" finds Truth Table first");
 	check(firstFound(all, "TRUTH TaBlE") == "win.truth-table" && firstFound(all, "tru tab") == "win.truth-table",
 	      "in any case, and from the start of each word (\"TRUTH TaBlE\", \"tru tab\")");
@@ -652,10 +656,10 @@ void matchingChecks(CircuitWindow* w) {
 	check(!tealFound.empty() && all[tealFound[0]].target == "'4'" && !customFound.empty() && all[customFound[0]].target == "'custom'" &&
 	          colorHits == colours,
 	      format("found by name and menu (\"teal\", \"colour custom\"; \"color\" finds %d of %d)", colorHits, colours));
-	// Ctrl+Shift+P, counted by its id.
+	// Ctrl+K, counted by its id.
 	const shortcuts::Action* a = shortcuts::find("searchCommands");
-	check(a && a->gaction && std::string(a->gaction) == "win.search-commands" && shortcuts::keys(*a) == "<Primary><Shift>p",
-	      "Ctrl+Shift+P runs it (Settings > Shortcuts: searchCommands, counted by that id)");
+	check(a && a->gaction && std::string(a->gaction) == "win.search-commands" && shortcuts::keys(*a) == "<Primary>k",
+	      "Ctrl+K runs it (Settings > Shortcuts: searchCommands, counted by that id)");
 	// Help's first item.
 	GMenuModel* bar = appMenubar();
 	const int n = bar ? g_menu_model_get_n_items(bar) : 0;
@@ -715,11 +719,11 @@ gboolean tick(gpointer) {
 		matchingChecks(w);
 		g_pages = cl_document_page_count(doc);
 		gtk_window_present(w->window());
-		later([win] { key(win, GDK_KEY_P, GDK_CONTROL_MASK | GDK_SHIFT_MASK); });   // waits here while it's open
+		later([win] { key(win, GDK_KEY_k, GDK_CONTROL_MASK); });   // waits here while it's open
 		break;
 	case 1:
 		check(window() && gtk_widget_get_visible(window()) && typed().empty() && resultCount() == 0,
-		      "Ctrl+Shift+P opens the box, empty, saying what to type");
+		      "Ctrl+K opens the box, empty, saying what to type");
 		if (window()) {
 			// Where it opened: on X11 under the menu row, in the middle, as before; on Wayland
 			// (not run in CI) the desktop's choice, over the window it's transient for.

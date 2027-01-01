@@ -1443,9 +1443,9 @@ bool CircuitWindow::toast(std::string& text, double& alpha) const {
 bool CircuitWindow::bannerFor(std::string& text, std::vector<BannerButton>& buttons) const {
 	buttons.clear();
 	if (cl_edit_tidy_active(doc)) {
-		text = cl_edit_tidy_mode(doc) == 1 ? "Tidy Up by signal flow: a preview. Enter keeps it, Esc puts it back."
-		                                   : "Tidy Up: a preview. Enter keeps it, Esc puts it back.";
-		buttons = { { "Keep", "win.tidy-keep" }, { "Put Back", "win.tidy-revert" }, { "Other Way", "win.tidy-switch" } };
+		text = "Tidy Up preview";
+		buttons = { { "Keep", "win.tidy-keep" }, { "Put Back", "win.tidy-revert" },
+		            { cl_edit_tidy_mode(doc) == 1 ? "Keep My Layout Instead" : "Full Rearrange Instead", "win.tidy-switch" } };
 		return true;
 	}
 	if (lockedOn && !simViewOn) {
@@ -1760,12 +1760,10 @@ void CircuitWindow::updateBanner() {
 	g_list_free(kids);
 	std::string text;
 	if (cl_edit_tidy_active(doc)) {
-		text = cl_edit_tidy_mode(doc) == 1
-			? "Tidy Up by signal flow: a preview. Return keeps it, Escape puts it back, Tab tries keeping the shape."
-			: "Tidy Up: a preview. Return keeps it, Escape puts it back, Tab tries arranging by signal flow.";
+		text = "Tidy Up preview";
 		bannerButton(bannerButtons, "_Keep", "win.tidy-keep");
 		bannerButton(bannerButtons, "_Put Back", "win.tidy-revert");
-		bannerButton(bannerButtons, "_Other Way", "win.tidy-switch");
+		bannerButton(bannerButtons, cl_edit_tidy_mode(doc) == 1 ? "Keep My _Layout Instead" : "_Full Rearrange Instead", "win.tidy-switch");
 	} else if (simViewOn) {
 		text = "Simulation View: switches and keypads still work. Space pauses; Escape goes back to editing.";
 		bannerButton(bannerButtons, "_Edit", "win.sim-view");

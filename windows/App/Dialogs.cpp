@@ -1382,18 +1382,42 @@ void Form::scrollTo(int to) {
 	if (to == scrollY) return;
 	// The controls move with it; the fields' frames are drawn where they are.
 	const int dy = scrollY - to;
-	RECT bar;
-	const bool hasBar = pageBarRect(dialog, bar);
 	scrollY = to;
-	ScrollWindowEx(dialog, 0, dy, nullptr, nullptr, nullptr, nullptr, SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE);
-	if (hasBar) {
-		// Except the page bar: back where it was, over the fields, so the
-		// other pages stay a click away however far down this one is.
-		HWND tabs = GetDlgItem(dialog, kTabsId);
-		SetWindowPos(tabs, HWND_TOP, bar.left, bar.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOCOPYBITS);
-		// Where the scroll copied its picture to is drawn again, it too.
-		RECT band = { rc.left, std::max<int>(rc.top, bar.top + std::min(0, dy)), rc.right, bar.bottom + std::max(0, dy) };
-		RedrawWindow(dialog, &band, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+	const UINT how = SW_SCROLLCHILDREN | SW_INVALIDATE | SW_ERASE;
+	RECT bar;
+	if (!pageBarRect(dialog, bar)) {
+		ScrollWindowEx(dialog, 0, dy, nullptr, nullptr, nullptr, nullptr, how);
+	} else {
+		// Only what's under the page bar scrolls: the bar's window is never
+		// moved, erased or drawn over. (Scrolling the whole dialog carried it
+		// along, then put it back and drew it again: it flashed at each step.)
+		const HWND tabs = GetDlgItem(dialog, kTabsId);
+		auto topOf = [&](HWND h) {
+			RECT r;
+			GetWindowRect(h, &r);
+			MapWindowPoints(nullptr, dialog, (POINT*)&r, 2);
+			return POINT{ r.left, r.top };
+		};
+		std::vector<std::pair<HWND, POINT>> places;
+		for (HWND c = GetWindow(dialog, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+			if (c != tabs) places.push_back({ c, topOf(c) });
+		const RECT under = { rc.left, bar.bottom, rc.right, rc.bottom };
+		ScrollWindowEx(dialog, 0, dy, &under, &under, nullptr, nullptr, how);
+		// It moves the controls that touch that area. The rest (behind the bar,
+		// or past the bottom) follow here, to be drawn with the strip they
+		// come into.
+		HDWP moves = BeginDeferWindowPos((int)places.size());
+		for (const auto& p : places) {
+			const int y = p.second.y + dy;
+			if (moves && topOf(p.first).y != y)
+				moves = DeferWindowPos(moves, p.first, nullptr, p.second.x, y, 0, 0,
+				                       SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW | SWP_NOCOPYBITS);
+		}
+		if (moves) EndDeferWindowPos(moves);
+		RECT strip = under;
+		if (dy > 0) strip.bottom = std::min(under.bottom, under.top + dy);
+		else strip.top = std::max(under.top, under.bottom + dy);
+		RedrawWindow(dialog, &strip, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 	}
 	SCROLLINFO si = { sizeof si, SIF_POS };
 	si.nPos = to;
@@ -2917,4 +2941,160 @@ bool wheelOverChoiceCheck(std::string& detail) {
 	const bool ok = sel == 1 && g_wheelsReached == 3;
 	DestroyWindow(parent);
 	return ok;
+}
+
+namespace {
+
+// What reaches the page bar while its page scrolls, and what the dialog
+// draws over it (it has no WS_CLIPCHILDREN, so it can).
+struct BarWatch {
+	HWND bar = nullptr;
+	int moved = 0, erased = 0, painted = 0, drawnOver = 0;
+	int asked = 0;         // WM_WINDOWPOSCHANGING that changes nothing
+	UINT askedFlags = 0;   // and what those said
+	POINT home = {};       // where its client area starts, in the dialog
+	int told = 0;          // WM_MOVE that says it's still there
+};
+
+LRESULT CALLBACK barWatchProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data) {
+	BarWatch* b = reinterpret_cast<BarWatch*>(data);
+	if (h == b->bar) {
+		if (msg == WM_MOVE) {
+			// ScrollWindowEx sends this to children it doesn't move, too: what
+			// it says, and where the bar is right then, decide.
+			POINT at = { 0, 0 };
+			MapWindowPoints(h, GetParent(h), &at, 1);
+			const bool there = at.x == b->home.x && at.y == b->home.y && (short)LOWORD(lp) == b->home.x && (short)HIWORD(lp) == b->home.y;
+			if (there) b->told++; else b->moved++;
+		}
+		else if (msg == WM_WINDOWPOSCHANGING) {
+			const WINDOWPOS* p = reinterpret_cast<const WINDOWPOS*>(lp);
+			RECT r;
+			GetWindowRect(h, &r);
+			MapWindowPoints(nullptr, GetParent(h), (POINT*)&r, 2);
+			const bool moves = !(p->flags & SWP_NOMOVE) && (p->x != r.left || p->y != r.top);
+			const bool sizes = !(p->flags & SWP_NOSIZE) && (p->cx != r.right - r.left || p->cy != r.bottom - r.top);
+			if (moves || sizes || (p->flags & (SWP_HIDEWINDOW | SWP_FRAMECHANGED))) b->moved++;
+			else { b->asked++; b->askedFlags |= p->flags; }
+		}
+		else if (msg == WM_ERASEBKGND) b->erased++;
+		else if (msg == WM_PAINT) b->painted++;
+	} else if (msg == WM_ERASEBKGND) {
+		RECT r;
+		if (pageBarRect(h, r) && RectVisible((HDC)wp, &r)) b->drawnOver++;
+	}
+	return DefSubclassProc(h, msg, wp, lp);
+}
+
+std::vector<DWORD> clientPixels(HWND h, int& w, int& ht) {
+	RECT rc;
+	GetClientRect(h, &rc);
+	w = rc.right;
+	ht = rc.bottom;
+	BITMAPINFO bi = {};
+	bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+	bi.bmiHeader.biWidth = w;
+	bi.bmiHeader.biHeight = -ht;
+	bi.bmiHeader.biPlanes = 1;
+	bi.bmiHeader.biBitCount = 32;
+	std::vector<DWORD> out((size_t)std::max(0, w * ht));
+	GdiFlush();
+	HDC dc = GetDC(h), mem = CreateCompatibleDC(dc);
+	void* bits = nullptr;
+	HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+	if (bmp && bits) {
+		HGDIOBJ old = SelectObject(mem, bmp);
+		BitBlt(mem, 0, 0, w, ht, dc, 0, 0, SRCCOPY);
+		GdiFlush();
+		memcpy(out.data(), bits, out.size() * sizeof(DWORD));
+		SelectObject(mem, old);
+	}
+	if (bmp) DeleteObject(bmp);
+	DeleteDC(mem);
+	ReleaseDC(h, dc);
+	return out;
+}
+
+}  // namespace
+
+bool scrollKeepsBarCheck(Form& f, std::string& detail) {
+	const HWND d = f.dialog, bar = d ? GetDlgItem(d, kTabsId) : nullptr;
+	if (bar == nullptr || f.scrollHeight <= 0) { detail = "no page here scrolls"; return false; }
+	auto place = [&](HWND h) {
+		RECT r;
+		GetWindowRect(h, &r);
+		MapWindowPoints(nullptr, d, (POINT*)&r, 2);
+		return r;
+	};
+	f.scrollTo(0);
+	SetFocus(nullptr);   // (no caret, nor a field's focus ring, coming and going)
+	RedrawWindow(d, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+	const RECT home = place(bar);
+	std::vector<std::pair<HWND, int>> tops;
+	HWND last = nullptr;
+	for (HWND c = GetWindow(d, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+		if (c == bar || !IsWindowVisible(c)) continue;
+		tops.push_back({ c, (int)place(c).top });
+		if ((GetWindowLongW(c, GWL_STYLE) & WS_TABSTOP) && IsWindowEnabled(c) && (!last || place(c).top > place(last).top)) last = c;
+	}
+	BarWatch watch;
+	watch.bar = bar;
+	MapWindowPoints(bar, d, &watch.home, 1);
+	SetWindowSubclass(bar, barWatchProc, 77, (DWORD_PTR)&watch);
+	SetWindowSubclass(d, barWatchProc, 77, (DWORD_PTR)&watch);
+	RECT rc;
+	GetClientRect(d, &rc);
+	POINT mid = { rc.right / 2, home.bottom + 4 };
+	ClientToScreen(d, &mid);
+	int steps = 0, ghosts = 0, strays = 0, barAway = 0, worst = 0;
+	std::string where;
+	auto look = [&](const char* what) {
+		steps++;
+		UpdateWindow(d);
+		const RECT now = place(bar);
+		if (!EqualRect(&now, &home)) barAway++;
+		for (const auto& t : tops) if (place(t.first).top != t.second - f.scrollY) strays++;
+		// What the scroll left, against the same page drawn afresh.
+		int w = 0, h = 0, w2 = 0, h2 = 0;
+		const std::vector<DWORD> had = clientPixels(d, w, h);
+		const BarWatch keep = watch;
+		RedrawWindow(d, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+		watch = keep;   // (this redraw is the check's own)
+		const std::vector<DWORD> fresh = clientPixels(d, w2, h2);
+		int off = had.size() == fresh.size() && !had.empty() ? 0 : INT_MAX, firstY = -1;
+		for (size_t i = 0; off != INT_MAX && i < had.size(); i++)
+			if ((had[i] ^ fresh[i]) & 0xFFFFFF) { off++; if (firstY < 0) firstY = (int)i / std::max(1, w); }
+		worst = std::max(worst, off);
+		if (off > 0) { ghosts++; if (where.size() < 200) where += strf("; %s at %d: %d pixels from y %d", what, f.scrollY, off, firstY); }
+	};
+	auto wheel = [&](int delta) { SendMessageW(d, WM_MOUSEWHEEL, MAKEWPARAM(0, (short)delta), MAKELPARAM(mid.x, mid.y)); };
+	auto roll = [&](int code) { SendMessageW(d, WM_VSCROLL, MAKEWPARAM(code, 0), 0); };
+	for (int i = 0; i < 4; i++) { wheel(-WHEEL_DELTA); look("wheel down"); }
+	for (int i = 0; i < 5; i++) { wheel(-17); look("touchpad down"); }
+	for (int i = 0; i < 3; i++) { wheel(WHEEL_DELTA); look("wheel up"); }
+	roll(SB_TOP); look("top");
+	roll(SB_LINEDOWN); look("line down");
+	roll(SB_PAGEDOWN); look("page down");
+	roll(SB_BOTTOM); look("bottom");
+	roll(SB_LINEUP); look("line up");
+	roll(SB_PAGEUP); look("page up");
+	roll(SB_TOP); look("top again");
+	const int before = f.scrollY;
+	if (last) {
+		SetFocus(last);
+		f.showFocus();
+		UpdateWindow(d);
+	}
+	const bool focused = last && f.scrollY > before;
+	SetFocus(nullptr);
+	look("keyboard focus");
+	f.scrollTo(f.scrollHeight / 3); look("a jump");
+	RemoveWindowSubclass(d, barWatchProc, 77);
+	RemoveWindowSubclass(bar, barWatchProc, 77);
+	f.scrollTo(0);
+	detail = strf("%d scrolls; the bar moved %d (told %d times it's where it was; %d more that changed nothing, flags %x), erased %d, drawn again %d, drawn over %d, out of place %d; controls out of place %d; "
+	              "pictures unlike a fresh one %d (at most %d pixels)%s%s",
+	              steps, watch.moved, watch.told, watch.asked, watch.askedFlags, watch.erased, watch.painted, watch.drawnOver, barAway, strays, ghosts, worst, where.c_str(),
+	              focused ? "" : "; the last control's focus didn't scroll to it");
+	return watch.moved == 0 && watch.erased == 0 && watch.painted == 0 && watch.drawnOver == 0 && barAway == 0 && strays == 0 && ghosts == 0 && focused;
 }

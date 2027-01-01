@@ -58,7 +58,7 @@ std::vector<Key> keyList(const Action& a) {
 	auto it = overrides().find(a.id);
 	if (it != overrides().end()) return split(it->second);
 	// A default that one of your own shortcuts already gives to another
-	// command is theirs: a key added in an update (Ctrl+Shift+P, Search
+	// command is theirs: a key added in an update (Ctrl+K, Search
 	// Commands) you had set up for something else stays with that.
 	std::vector<Key> out = split(a.keys);
 	for (const auto& kv : overrides())
@@ -214,7 +214,7 @@ const std::vector<Action>& all() {
 		{ "statusBar", "App", "Show or hide the status bar", CMD_STATUS_BAR, false, "" },
 		{ "preferences", "App", "Settings", CMD_PREFERENCES, false, "Ctrl+Comma" },
 		{ "help", "App", "CedarLogic Help", CMD_HELP, false, "F1" },
-		{ "searchCommands", "App", "Search the menus for a command", CMD_SEARCH_COMMANDS, false, "Ctrl+Shift+P" },
+		{ "searchCommands", "App", "Search the menus for a command", CMD_SEARCH_COMMANDS, false, "Ctrl+K" },
 		{ "checkUpdates", "App", "Check for updates", CMD_CHECK_UPDATES, false, "" },
 		{ "startMenu", "App", "Add to or remove from the Start menu", CMD_START_MENU, false, "" },
 		{ "about", "App", "About CedarLogic", CMD_ABOUT, false, "" },

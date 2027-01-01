@@ -88,6 +88,10 @@ enum Command {
 	// Help > Release Notes: this version's notes on the website's What's New
 	// page, in the browser (releaseNotesUrl, App.h).
 	CMD_RELEASE_NOTES,
+	// Circuit > Tidy Up: Keep My Layout (Full Rearrange is CMD_TIDY_FLOW), and
+	// the Actions rail's Tidy Up the Other Way. CMD_TIDY itself (Shift+S, the
+	// rail's Tidy Up) goes the way Settings > Canvas says.
+	CMD_TIDY_LAYOUT, CMD_TIDY_OTHER,
 	CMD_RECENT = 1900,
 	CMD_RECENT_LAST = 1909,
 	// Window > the open circuits (CMD_WINDOW_LIST + i).

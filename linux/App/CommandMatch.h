@@ -54,7 +54,7 @@ inline const char* synonyms(const std::string& id) {
 		{ "lockInPlace", "pin freeze fix" },
 		{ "straighten", "route wires neaten" },
 		{ "tidy", "arrange layout clean organize organise neaten" },
-		{ "tidyFlow", "arrange layout clean organize organise neaten rearrange" },
+		{ "tidyFlow", "arrange layout clean organize organise neaten rearrange signal flow everything" },
 		{ "connectNearby", "wire join pins" },
 		{ "buildFormula", "expression boolean equation function" },
 		{ "saveAsPart", "subcircuit component block" },

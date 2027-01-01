@@ -98,7 +98,7 @@ without the website: `python3 linux/Tools/sync_mock.py`, then
   the status bar where notes appear (`StatusBar`), the Actions panel on the
   right edge (`Actions`, `Rail`; below), Help > Show Me Around (`ShowMeAround`; below), the Mac's seven-page
   Settings and changeable shortcuts (`Settings`, `Shortcuts`,
-  `ShortcutsSheet`), Help > Search Commands… (Ctrl+Shift+P, `CommandSearch`, its
+  `ShortcutsSheet`), Help > Search Commands… (Ctrl+K, `CommandSearch`, its
   matching in `CommandMatch.h`, the same file as the Windows app's: any menu
   bar command found by typing part of its name, menus or shortcut, with its
   menus and keys, greyed when its action can't run; Enter or a click runs it
@@ -237,7 +237,7 @@ every shape and gate style and checks each circuit's truth table. And:
   for one of the app's windows: `welcome:N`, `whatsnew:N`, `help`, `truth`,
   `feedback`, `templates`, `tour`, `find`, `find:1` (Find Next and Previous), `export`, `scope`, `focus`,
   `split`, `quit`, `settings:N`, `toolbar:N`, `shortcuts`, `quickadd`,
-  `lock`, `about`, `gatesettings`, `rename`, `ram`, `menu`, `primary` (the ☰ menu), `stepclock:N`, `lockinplace:N`, `pagelinks`, `draw:N`, `projector:N`, `checkclocked:N` (on a counter),
+  `lock`, `about`, `gatesettings`, `rename`, `ram`, `menu`, `primary` (the ☰ menu), `stepclock:N`, `lockinplace:N`, `tidy:N` (its preview: 0 my layout, 1 the full rearrange), `pagelinks`, `draw:N`, `projector:N`, `checkclocked:N` (on a counter),
   `rail:N` (the Actions rail: 0 open with a label, 1 folded, 2 peeking, 3 slid
   out, 4 mid-drag, 5 focus mode, 6 focus mode slid out, 7 narrow, 8 Simulation
   View, 9 turned off, 10 focus mode peeking), `customize:N` (the Customize
@@ -261,7 +261,7 @@ every shape and gate style and checks each circuit's truth table. And:
   after it) and after What's New, never over a window, never again once seen
 - `cedarlogic --command-search-check [circuit.cdl]` -- Search Commands: the
   matching (names, menus, shortcuts, other words, any case, greying), then the
-  box in a window, opened by Ctrl+Shift+P and by Help's item, driven by the
+  box in a window, opened by Ctrl+K and by Help's item, driven by the
   keyboard's events and a click, each command it runs checked; settings of
   its own in a temporary folder
 - `cedarlogic --side-panel-check [circuit.cdl]` -- View > Side Panel: the

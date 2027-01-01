@@ -551,6 +551,39 @@ void press(UINT vk) {
 
 void open(CircuitWindow* w) { PostMessageW(w->window(), WM_COMMAND, CMD_SEARCH_COMMANDS, 0); }   // as Help's item does
 
+// Tidy Up goes the way Settings > Canvas says: its key is on that menu item,
+// CMD_TIDY (the key, the rail) runs that way and the rail's other item the
+// other, and the preview's bar offers the one not on show.
+void tidyChecks(CircuitWindow* w) {
+	CLDocument* doc = w->document();
+	const int before = prefs().tidyMode;
+	int previews = 0;
+	for (int way = 0; way < 2; way++) {
+		prefs().tidyMode = way;
+		const std::vector<Entry> all = collect(w);
+		const Entry* keep = entryFor(all, CMD_TIDY_LAYOUT);
+		const Entry* full = entryFor(all, CMD_TIDY_FLOW);
+		check(keep && full && full->title == "Tidy Up: Full Rearrange" && keep->keys == (way == 0 ? "Shift+S" : "") &&
+		          full->keys == (way == 1 ? "Shift+S" : ""),
+		      strf("tidy: Settings at \"%s\": Shift+S is on that menu item only", way ? "Rearranges everything" : "Keeps my layout"));
+		struct Run { int command, mode; };
+		for (const Run r : { Run{ CMD_TIDY, way }, Run{ CMD_TIDY_OTHER, 1 - way }, Run{ CMD_TIDY_LAYOUT, 0 }, Run{ CMD_TIDY_FLOW, 1 } }) {
+			w->run(r.command);
+			if (!w->tidyActive()) continue;   // nothing to tidy that way
+			previews++;
+			std::string text;
+			std::vector<CircuitWindow::BannerButton> buttons;
+			const bool shown = w->banner(text, buttons);
+			const std::string other = r.mode == 1 ? "Keep My Layout Instead" : "Full Rearrange Instead";
+			check(cl_edit_tidy_mode(doc) == r.mode && shown && text == "Tidy Up preview" && buttons.size() == 3 && buttons[2].label == other,
+			      strf("tidy: Settings at %d, command %d previews way %d, its bar offering \"%s\"", way, r.command, r.mode, other.c_str()));
+			w->endTidy(false);
+		}
+	}
+	check(previews >= 4, strf("tidy: the previews came up (%d of 8)", previews));
+	prefs().tidyMode = before;
+}
+
 void matchingChecks(CircuitWindow* w) {
 	const std::vector<Entry> all = collect(w);
 	check(all.size() >= 60, strf("it lists the menu bar's commands (%d)", (int)all.size()));
@@ -565,8 +598,11 @@ void matchingChecks(CircuitWindow* w) {
 	check(once && commandsOnly, "each command once; no recent circuits or open windows, nor Search Commands itself");
 	const int tidy = firstFound(all, "tidy");
 	const Entry* t = entryFor(all, tidy);
-	check(tidy == CMD_TIDY && t && t->title == "Tidy Up" && t->path == "Circuit",
-	      "\"tidy\" finds Tidy Up first, in Circuit (" + (t ? t->title + ", " + t->path : std::string("nothing")) + ")");
+	check(tidy == CMD_TIDY_LAYOUT && t && t->title == "Tidy Up: Keep My Layout" && t->path == "Circuit",
+	      "\"tidy\" finds Tidy Up: Keep My Layout first, in Circuit (" + (t ? t->title + ", " + t->path : std::string("nothing")) + ")");
+	check(finds(all, "tidy", CMD_TIDY_FLOW) && firstFound(all, "rearrange") == CMD_TIDY_FLOW && firstFound(all, "signal flow") == CMD_TIDY_FLOW,
+	      "\"tidy\", \"rearrange\" and \"signal flow\" find Tidy Up: Full Rearrange (the last two first)");
+	tidyChecks(w);
 	check(firstFound(all, "truth table") == CMD_TRUTH_TABLE, "\"truth table\" finds Truth Table first");
 	check(firstFound(all, "TRUTH TaBlE") == CMD_TRUTH_TABLE && firstFound(all, "tru tab") == CMD_TRUTH_TABLE,
 	      "in any case, and from the start of each word (\"TRUTH TaBlE\", \"tru tab\")");
@@ -633,18 +669,18 @@ void matchingChecks(CircuitWindow* w) {
 	const bool dotZero = version.size() > 2 && version.compare(version.size() - 2, 2, ".0") == 0;
 	check(link.rfind("https://cedarlogic.netlify.app/whats-new/", 0) == 0 && (dotZero || link.find("#v" + version) == link.size() - version.size() - 2),
 	      "release notes: it opens this version's notes (" + link + " for " + version + ")");
-	// Opening it: Ctrl+Shift+P, Help's first item; counted as searchCommands.
+	// Opening it: Ctrl+K, Help's first item; counted as searchCommands.
 	shortcuts::Key k;
-	k.vk = 'P';
-	k.ctrl = k.shift = true;
+	k.vk = 'K';
+	k.ctrl = true;
 	const shortcuts::Action* a = shortcuts::match(k, false);
 	check(a && a->command == CMD_SEARCH_COMMANDS && std::string(a->id) == "searchCommands",
-	      "Ctrl+Shift+P opens it (Settings > Shortcuts: searchCommands, counted by that id)");
+	      "Ctrl+K opens it (Settings > Shortcuts: searchCommands, counted by that id)");
 	const HMENU bar = w->menuBarMenus();
 	const HMENU help = bar ? GetSubMenu(bar, GetMenuItemCount(bar) - 1) : nullptr;
 	wchar_t label[128] = L"";
 	if (help) GetMenuStringW(help, 0, label, 127, MF_BYPOSITION);
-	check(help && GetMenuItemID(help, 0) == CMD_SEARCH_COMMANDS && U(label) == "Search &Commands\u2026\tCtrl+Shift+P",
+	check(help && GetMenuItemID(help, 0) == CMD_SEARCH_COMMANDS && U(label) == "Search &Commands\u2026\tCtrl+K",
 	      "Help's first item is Search Commands\u2026 with its keys (" + U(label) + ")");
 }
 

@@ -909,6 +909,8 @@ gboolean showCb(gpointer) {
 			return G_SOURCE_REMOVE;
 		}, nullptr);
 	}
+	// Tidy Up's preview and its bar: 0 keeps my layout, 1 the full rearrange.
+	else if (what == "tidy") w->tidy(page == 1 ? 1 : 0);
 	else if (what == "lockinplace") {
 		// Every part locked in place (a lock on each), then a nudge that
 		// leaves them put, each reported; :1 unlocks one again.

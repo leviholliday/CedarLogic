@@ -48,7 +48,7 @@ const std::vector<Page>& pages() {
 		      "or **F10** to reach the menus from the keyboard; **Settings** is in File (Ctrl+,)."),
 		    p("Down the right edge is the **Actions panel**: the commands you use most, a click each. Rest on one for its name and "
 		      "shortcut, click its left edge to fold it away, and right-click it to choose what's on it. Settings ▸ Actions turns it off or on."),
-		    p("Can't find a command? **Help ▸ Search Commands…** (**Ctrl+Shift+P**): type part of its name, like tidy or truth table, "
+		    p("Can't find a command? **Help ▸ Search Commands…** (**Ctrl+K**): type part of its name, like tidy or truth table, "
 		      "and every menu command that matches is listed with its menu and shortcut (greyed when it can't run just now). Up and Down "
 		      "choose, Enter runs it, Escape closes the box."),
 		    tip("New here? Help ▸ Show Me Around points out where everything is in the window, in under a minute. Help ▸ Learn Logic: "

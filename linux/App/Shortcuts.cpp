@@ -59,7 +59,7 @@ std::vector<std::string> keyList(const Action& a) {
 	auto it = overrides().find(a.id);
 	if (it != overrides().end()) return split(it->second);
 	// A default that one of your own shortcuts already gives to another
-	// command is theirs: a key added in an update (Ctrl+Shift+P, Search
+	// command is theirs: a key added in an update (Ctrl+K, Search
 	// Commands) you had set up for something else stays with that.
 	std::vector<std::string> out = split(a.keys);
 	for (const auto& kv : overrides())
@@ -177,7 +177,7 @@ const std::vector<Action>& all() {
 		{ "darkMode", "App", "Dark mode", "win.dark", "<Primary><Shift>d" },
 		{ "preferences", "App", "Settings", "win.preferences", "<Primary>comma" },
 		{ "help", "App", "CedarLogic Help", "win.help", "F1" },
-		{ "searchCommands", "App", "Search the menus for a command", "win.search-commands", "<Primary><Shift>p" },
+		{ "searchCommands", "App", "Search the menus for a command", "win.search-commands", "<Primary>k" },
 		{ "feedback", "App", "Send feedback", "win.feedback", "" },
 	};
 	return list;

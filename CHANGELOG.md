@@ -12,7 +12,7 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 - **Colours for gates and labels**, saved in the circuit. Pick one in a part's settings, its right-click menu or the Edit menu (Circuit menu on Windows); Apply to All colours every part of that type on the page. Older versions still open the circuit, without the colours. (Mac, Windows, Linux)
 - **NAND only and NOR only.** View > Side Panel > NAND Only leaves the NAND gate (2, 3 or 4 inputs), switches, the clock, the pulse, lights, labels and My Parts, so you build every other gate yourself. NOR Only does the same with NOR. A note at the top of the panel has Show All Parts, and Settings > Appearance > Parts has the choice too. Circuits aren't changed. (Mac, Windows, Linux)
 - **NAND and NOR exercises.** File > New from Template > NAND and NOR Only: NOT, AND, OR, NOR, XOR and a half adder to build from NAND gates, a page each with its switches, lights and truth table, and NOT, OR and AND from NOR; each set also comes solved. The website's examples have them too. (Mac, Windows, Linux)
-- **Windows and Linux: Search Commands.** Help > Search Commands… (Ctrl+Shift+P): type part of a name, like "tidy" or "truth table", and press Enter to run it, as the Mac's Help menu search does. (Windows, Linux)
+- **Windows and Linux: Search Commands.** Help > Search Commands… (Ctrl+K): type part of a name, like "tidy" or "truth table", and press Enter to run it, as the Mac's Help menu search does. (Windows, Linux)
 - **Side panel options.** View > Side Panel sorts gates by name or number of inputs, moves a category up or down (Reset Category Order puts them back; Shift+1 to Shift+0 follow the new order) and puts the panel on the right. Right-click the panel or use Settings > Appearance for the same choices. They're never saved in a circuit. (Mac, Windows, Linux)
 - **Linux: drag the side panel wider or narrower.** Drag the line between the side panel and the canvas, as on Windows (it's on the panel's left when the panel is on the right). The width is kept for next time, and the gate size then changes only the tiles; double-click the line to go back to the gate size's width. (Linux)
 - **Help > Release Notes** opens this version's notes on the website, in your browser. Help's search finds it too. (Mac, Windows, Linux)
@@ -20,6 +20,8 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 ### Changed
 
 - **Asked once more about usage stats after an update.** If you don't share usage stats, CedarLogic asks again after each normal update (never a beta), once the update's other screens are done: Yes, Not now (asked once more next time it opens) or No thanks (not again until the next update). Nothing changes unless you say yes. (Mac, Windows, Linux)
+- **Windows: Tidy Up has the Mac's two choices.** The Circuit menu has Tidy Up: Keep My Layout and Tidy Up: Full Rearrange, with Shift+S beside the one Settings > Canvas picks. The Actions panel's Tidy Up now follows that setting too, and its other button is Tidy Up the Other Way. (Windows)
+- Tidy Up's preview names its other choice: Full Rearrange Instead or Keep My Layout Instead, as on the Mac. (Windows, Linux)
 - **Windows and Linux: the update question says what the update does.** It lists the first few points of that version's release notes, and Release Notes opens them on the website. (Windows, Linux)
 
 ### Fixed
@@ -28,11 +30,12 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 - A wire between two pins on the same spot stays on both when it's redrawn, by Straighten or on opening a damaged file. (Mac, Windows, Linux)
 - Show All Parts, on the side panel's NAND Only or NOR Only note, works from the keyboard: Tab to it from the panel's search box, then Enter or Space. (Windows)
 - Opening an older version after a newer one no longer wipes the newer one's settings: settings a version doesn't know are kept when it saves. (Windows, Linux)
+- The row of pages at the top of Settings no longer flashes while a page scrolls. (Windows)
 - If something goes wrong inside a Classroom or Sync action, the window says so instead of waiting for ever. (Mac)
 - Tidy Up's preview is no longer saved, or lost, behind your back. While it's showing, the window counts it as unsaved and autosave waits. Saving or closing keeps it first as an undo step, and Escape on a saved circuit's preview leaves it saved. Before, autosave could write the previewed spots, so Escape left the file disagreeing with the screen, and closing a saved circuit dropped the preview. (Mac, Windows, Linux)
 - Screen readers (VoiceOver, Narrator, Orca) name the new controls and every Settings row, and the colour swatches work from the keyboard. (Mac, Windows, Linux)
 - A circuit with a damaged wire that crossed itself now saves the same way every time, instead of changing a little each time it's opened and saved. (Mac, Windows, Linux)
-- Search Commands' default Ctrl+Shift+P no longer shows on two commands if you'd already given that key to another one. (Windows, Linux)
+- If you'd already given Ctrl+K, Search Commands' key, to another command, it stays yours and is no longer shown on both. (Windows, Linux)
 - Usage stats (when they're on) count a command run from the Keyboard Shortcuts list, as they count it from the menu or Search Commands. Only the command is recorded. (Windows)
 
 ## [4.1.1] - 2026-12-01

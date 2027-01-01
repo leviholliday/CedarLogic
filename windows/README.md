@@ -135,7 +135,7 @@ it compiles without a Windows machine:
   in the Mac's pages -- General, Appearance, Canvas, Toolbar, Actions, Shortcuts, Sync, Privacy (`Settings`, on `Form`); your own wire colours (Settings > Appearance) and gate and label colours saved in the circuit (Circuit > Colour); every command's keys,
   changeable in Settings > Shortcuts (`Shortcuts`; Ctrl+Alt ones too, such as
   split view's, which a text box leaves to AltGr), and the searchable list
-  of them (`ShortcutsSheet`); Help > Search Commands… (Ctrl+Shift+P,
+  of them (`ShortcutsSheet`); Help > Search Commands… (Ctrl+K,
   `CommandSearch`, its matching in `CommandMatch.h`, the same file as the
   Linux app's): a box over the window that finds any menu bar command by
   typing part of its name, its menus or its shortcut (and a few other words

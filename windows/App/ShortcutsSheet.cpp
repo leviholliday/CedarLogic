@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 namespace {
 
@@ -422,10 +421,5 @@ void showShortcutsWindow(HWND parent) {
 	// only), though Keyboard Shortcuts' own run is still going.
 	const shortcuts::Action* a = sheet.chosen->action;
 	usagestats::Counting counted(a->command, true);
-	if (std::strcmp(a->id, "tidy") == 0) {
-		if (owner->canEdit()) owner->tidy();
-		else owner->lockNudge();
-		return;
-	}
 	owner->run(a->command);
 }
