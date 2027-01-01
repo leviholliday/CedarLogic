@@ -3018,6 +3018,17 @@ bool CircuitWindow::focusFrames(const std::string& dir, std::string& report) {
 		               gLastSlideFrames, kSlideTime * 1000, gLastSlideGap * 1000, gLastSlideSetup * 1000);
 		report += "  a frame (ms): " + gLastSlideTimes + "; setting up (ms): " + gLastSlideStages + "\n";
 	}
+	// Every picture and its window given back (the session check runs with
+	// Windows' animations off on CI, so it never slides).
+	const long gdi = (long)GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS), user = (long)GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+	for (int k = 0; k < 20; k++) {
+		toggleFocusMode();
+		pumpUntil(nowSeconds() + kSlideTime + 0.15);
+	}
+	const long moreGdi = (long)GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS) - gdi, moreUser = (long)GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS) - user;
+	const bool kept = moreGdi > 2 || moreUser > 2;
+	report += strf("%s 20 slides kept %+ld GDI and %+ld USER objects\n", kept ? "FAIL" : "PASS", moreGdi, moreUser);
+	ok = ok && !kept;
 	shot("1-after-full-speed");
 	// Ten times slower, pictures a fifth of the way at a time.
 	gFocusSlideScale = 10;
