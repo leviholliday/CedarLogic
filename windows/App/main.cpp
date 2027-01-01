@@ -125,6 +125,7 @@ bool gSearchCheck = false; // --command-search-check (CommandSearch.h)
 int gSearchExit = 1;
 bool gA11yCheck = false;  // --a11y-check (A11y.h; runs as the search check does)
 bool gSidePanelCheck = false; // --side-panel-check (SidePanelCheck.h)
+std::string gFocusFrames;      // --focus-frames <folder>: focus mode's slide, a picture at a time
 bool gNandOnlyCheck = false;  // --nand-only-check (the same file)
 int gSidePanelExit = 1;
 // --palette-parts 0|1|2 (or all|nand|nor): the side panel's parts, for CI's pictures, not kept.
@@ -326,6 +327,19 @@ void CALLBACK railCheckTimer(HWND, UINT, UINT_PTR id, DWORD) {
 	gRailExit = railcheck::run([](const std::string& s) { writeOut(s); });
 	for (CircuitWindow* c : std::vector<CircuitWindow*>(circuitWindows())) c->destroy();
 	PostQuitMessage(gRailExit);
+}
+
+// --focus-frames: focus mode in and out, pictures part way (CircuitWindow::focusFrames), then quit.
+void CALLBACK focusFramesTimer(HWND, UINT, UINT_PTR id, DWORD) {
+	KillTimer(nullptr, id);
+	std::string report;
+	CircuitWindow* w = circuitWindows().empty() ? nullptr : circuitWindows().back();
+	const bool ok = w && w->focusFrames(gFocusFrames, report);
+	writeOut(report);
+	writeOut(strf("focus frames: %s\n", ok ? "written" : "NOT all written"));
+	prefs() = gPrefsBefore;
+	prefs().save();
+	ExitProcess(ok ? 0 : 1);
 }
 
 // --privacy-check: the consent in real windows, with real input (PrivacyCheck.h).
@@ -1362,6 +1376,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		}
 		if (a == "--split") { gSplit = true; continue; }
 		if (a == "--focus") { gFocus = true; continue; }
+		if (a == "--focus-frames" && i + 1 < argc) { gFocusFrames = U(argv[++i]); continue; }
 		if (a == "--rename-tab") { gRenameTab = true; continue; }
 		if (a == "--formula" && i + 1 < argc) { gFormula = U(argv[++i]); continue; }
 		if (a == "--truth-tab" && i + 1 < argc) { gTruthTab = atoi(U(argv[++i]).c_str()); continue; }
@@ -1446,7 +1461,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	}
 	// Test runs (CI's pictures, the click test) are CedarLogics of their own.
 	const bool testRun = !gScreenshot.empty() || !gSplashFile.empty() || !gReportIn.empty() || !gExportIn.empty() || gClickTest || gDialog != 0 || gDragSelfTest || gBenchDraw > 0 || gSessionCheck ||
-	                     gMenuTest || !gFeedbackTest.empty() || !gRenderIntro.empty() || gRailCheck || gPrivacyCheck || gSearchCheck || gSidePanelCheck;
+	                     gMenuTest || !gFeedbackTest.empty() || !gRenderIntro.empty() || gRailCheck || gPrivacyCheck || gSearchCheck || gSidePanelCheck ||
+	                     !gFocusFrames.empty();
 	// Its own home folder (so not your settings or Your Circuits), and its crash handlers, before anything is read.
 	if (gSessionCheck) sessioncheck::prepare(gSessionSeed);
 	if (gRailCheck) railcheck::prepare();
@@ -1519,7 +1535,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	ActionsRail::picture.label = gRailLabel;
 	applyTheme();
 	// Not for --screenshot: CI wants one deterministic frame.
-	if (gScreenshot.empty() && gSplashFile.empty() && gReportIn.empty() && gExportIn.empty() && !gClickTest && !gDragSelfTest && gBenchDraw == 0 && !gSessionCheck && !gMenuTest && gFeedbackTest.empty() && gRenderIntro.empty() && !gRailCheck && !gPrivacyCheck && !gSearchCheck && !gSidePanelCheck) splash::show();
+	if (gScreenshot.empty() && gSplashFile.empty() && gReportIn.empty() && gExportIn.empty() && !gClickTest && !gDragSelfTest && gBenchDraw == 0 && !gSessionCheck && !gMenuTest && gFeedbackTest.empty() && gRenderIntro.empty() && !gRailCheck && !gPrivacyCheck && !gSearchCheck && !gSidePanelCheck && gFocusFrames.empty()) splash::show();
 	splash::setStatus("Loading the gate library\u2026");
 	const std::string lib = resourcesDir().empty() ? std::string() : resourcesDir() + "\\cl_gatedefs.xml";
 	if (lib.empty() || !cl_library_load(lib.c_str())) {
@@ -1687,6 +1703,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	else if (!gRenderIntro.empty()) SetTimer(nullptr, 0, 2000, renderIntroTimer);
 	else if (gMenuTest) SetTimer(nullptr, 0, 500, menuTestTick);
 	else if (gRailCheck) SetTimer(nullptr, 0, 500, railCheckTimer);
+	else if (!gFocusFrames.empty()) SetTimer(nullptr, 0, 2000, focusFramesTimer);
 	else if (gSidePanelCheck) SetTimer(nullptr, 0, 800, sidePanelCheckTimer);
 	else if (gSearchCheck) {
 		auto out = [](const std::string& s) { writeOut(s); };

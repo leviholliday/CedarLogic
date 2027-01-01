@@ -922,6 +922,14 @@ void Canvas::centerOn(double wx, double wy) {
 	startZoom(wx - width() / 2 * u, wy + height() / 2 * u, u);
 }
 
+void Canvas::slideBy(double dx, double dy) {
+	if (dx == 0 && dy == 0) return;
+	const double s = scale();
+	originX -= dx / s * upp;
+	originY += dy / s * upp;
+	redraw();
+}
+
 void Canvas::setCamera(double ox, double oy, double unitsPerPoint) {
 	zooming = false;
 	needsFit = false;
