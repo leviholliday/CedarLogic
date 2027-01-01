@@ -2952,12 +2952,21 @@ struct BarWatch {
 	int moved = 0, erased = 0, painted = 0, drawnOver = 0;
 	int asked = 0;         // WM_WINDOWPOSCHANGING that changes nothing
 	UINT askedFlags = 0;   // and what those said
+	POINT home = {};       // where its client area starts, in the dialog
+	int told = 0;          // WM_MOVE that says it's still there
 };
 
 LRESULT CALLBACK barWatchProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR data) {
 	BarWatch* b = reinterpret_cast<BarWatch*>(data);
 	if (h == b->bar) {
-		if (msg == WM_MOVE) b->moved++;
+		if (msg == WM_MOVE) {
+			// ScrollWindowEx sends this to children it doesn't move, too: what
+			// it says, and where the bar is right then, decide.
+			POINT at = { 0, 0 };
+			MapWindowPoints(h, GetParent(h), &at, 1);
+			const bool there = at.x == b->home.x && at.y == b->home.y && (short)LOWORD(lp) == b->home.x && (short)HIWORD(lp) == b->home.y;
+			if (there) b->told++; else b->moved++;
+		}
 		else if (msg == WM_WINDOWPOSCHANGING) {
 			const WINDOWPOS* p = reinterpret_cast<const WINDOWPOS*>(lp);
 			RECT r;
@@ -3030,6 +3039,7 @@ bool scrollKeepsBarCheck(Form& f, std::string& detail) {
 	}
 	BarWatch watch;
 	watch.bar = bar;
+	MapWindowPoints(bar, d, &watch.home, 1);
 	SetWindowSubclass(bar, barWatchProc, 77, (DWORD_PTR)&watch);
 	SetWindowSubclass(d, barWatchProc, 77, (DWORD_PTR)&watch);
 	RECT rc;
@@ -3082,9 +3092,9 @@ bool scrollKeepsBarCheck(Form& f, std::string& detail) {
 	RemoveWindowSubclass(d, barWatchProc, 77);
 	RemoveWindowSubclass(bar, barWatchProc, 77);
 	f.scrollTo(0);
-	detail = strf("%d scrolls; the bar moved %d (%d more that changed nothing, flags %x), erased %d, drawn again %d, drawn over %d, out of place %d; controls out of place %d; "
+	detail = strf("%d scrolls; the bar moved %d (told %d times it's where it was; %d more that changed nothing, flags %x), erased %d, drawn again %d, drawn over %d, out of place %d; controls out of place %d; "
 	              "pictures unlike a fresh one %d (at most %d pixels)%s%s",
-	              steps, watch.moved, watch.asked, watch.askedFlags, watch.erased, watch.painted, watch.drawnOver, barAway, strays, ghosts, worst, where.c_str(),
+	              steps, watch.moved, watch.told, watch.asked, watch.askedFlags, watch.erased, watch.painted, watch.drawnOver, barAway, strays, ghosts, worst, where.c_str(),
 	              focused ? "" : "; the last control's focus didn't scroll to it");
 	return watch.moved == 0 && watch.erased == 0 && watch.painted == 0 && watch.drawnOver == 0 && barAway == 0 && strays == 0 && ghosts == 0 && focused;
 }
