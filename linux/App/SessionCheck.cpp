@@ -664,6 +664,47 @@ struct SessionDriver {
 		}
 	}
 
+	// A paste that lands just as the check has put everything down (a menu's
+	// Paste, run by the watchdog's timer) is on the pointer when Undo comes.
+	// Undo then takes it back for good, as Escape does, and Redo rightly has
+	// nothing to bring back: the round trip must start with it put down (CI,
+	// seed 3: a pasted clock "lost" by undo and redo).
+	void latePasteCheck() {
+		gWhat = "a paste landing late";
+		const Rng kept = rng;   // the session's own actions stay as the seed has them
+		settle();
+		Canvas* c = canvas();
+		if (c == nullptr) return;
+		gtk_widget_grab_focus(c->widget());
+		const int page = w->currentPage();
+		cl_edit_add_gate(doc(), page, "AA_AND2", 0, 0);
+		w->edited();
+		tap(top(), GDK_KEY_a, GDK_CONTROL_MASK);
+		tap(top(), GDK_KEY_c, GDK_CONTROL_MASK);
+		pump(50);
+		const int wrongBefore = roundTripBad;
+		int landed = 0;
+		const int tries = 4;
+		for (int i = 0; i < tries; i++) {
+			const int gates = cl_document_gate_count(doc(), page);
+			// After settle()'s first wait (150 ms), within its last (30 ms).
+			g_timeout_add(158 + 5 * i, [](gpointer d) -> gboolean {
+				static_cast<CircuitWindow*>(d)->runAction("win.paste");
+				return G_SOURCE_REMOVE;
+			}, w);
+			undoRedo(0, 1);
+			if (cl_document_gate_count(doc(), page) > gates) landed++;
+		}
+		check(roundTripBad == wrongBefore && landed == tries,
+		      format("a paste landing as a round trip starts is put down first: undo then redo keeps it (%d wrong, %d of %d kept)",
+		             roundTripBad - wrongBefore, landed, tries));
+		settle();
+		while (cl_edit_can_undo(doc())) cl_edit_undo(doc());
+		w->edited();
+		pump(50);
+		rng = kept;
+	}
+
 	// ---- Windows over the circuit window: poked at, then closed ----------------
 
 	struct Seen { double since; int pokes, wanted, closes; bool settings; };
@@ -2256,6 +2297,8 @@ struct SessionDriver {
 		guarded("Show Me Around by the pointer", [&] { tourPointerChecks(); });
 		pump(200);
 		guarded("the Actions rail's checks", [&] { railChecks(); });
+		pump(200);
+		guarded("a paste landing late", [&] { latePasteCheck(); });
 		pump(200);
 		// Show Me Around's checks take half a minute: in seeds 1, 5, 9... only
 		// (CI's seed 1 runs, plain, fatal-criticals and frame-whole, and the
