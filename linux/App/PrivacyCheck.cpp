@@ -298,31 +298,31 @@ void reaskChecks(CircuitWindow* w) {
 	int tx, ty;
 	check(privacy::controlPoint(privacy::CtlYes, tx, ty) && privacy::controlPoint(privacy::CtlNotNow, tx, ty) &&
 	          privacy::controlPoint(privacy::CtlNo, tx, ty) && privacy::controlPoint(privacy::CtlSeeSent, tx, ty),
-	      "re-ask: Yes, Not now, No thanks and See exactly what's sent are drawn");
+	      "re-ask: No thanks, Not now, Yes and See exactly what's sent are drawn");
 	check(!privacy::controlPoint(privacy::CtlChoose, tx, ty) && !privacy::controlPoint(privacy::CtlCrashSwitch, tx, ty),
 	      "re-ask: no Choose what to send, no crash reports switch (usage stats only)");
 	int yx = 0, yy = 0, nx = 0, ny = 0, ox = 0, oy = 0;
 	privacy::controlPoint(privacy::CtlYes, yx, yy);
 	privacy::controlPoint(privacy::CtlNotNow, nx, ny);
 	privacy::controlPoint(privacy::CtlNo, ox, oy);
-	check(yy == ny && ny == oy && yx < nx && nx < ox && std::abs((nx - yx) - (ox - nx)) <= 2,
-	      format("re-ask: the three buttons in one row, evenly spaced (%d, %d, %d at y %d)", yx, nx, ox, yy));
+	check(yy == ny && ny == oy && ox < nx && nx < yx && std::abs((nx - ox) - (yx - nx)) <= 2,
+	      format("re-ask: the three buttons in one row, evenly spaced (%d, %d, %d at y %d)", ox, nx, yx, yy));
 	check(privacy::sheetAccessibleName() == CL_STATS_ASK_TITLE, "re-ask: its accessible name is its title (\"" + privacy::sheetAccessibleName() + "\")");
 	pump(2800);   // (the card's glow, all the way through)
 	if (sheet && privacy::askWindow() == sheet) gtk_window_get_size(GTK_WINDOW(sheet), &w2, &h2);
 	check(w1 == w2 && h1 == h2, "re-ask: its size holds as it settles");
 
-	// The keyboard: Tab rings Yes, then Not now; Shift+Tab back; the accessible name follows.
+	// The keyboard: Tab rings No thanks, then Not now; Shift+Tab back; the accessible name follows.
 	pressKey(sheet, GDK_KEY_Tab);
-	const bool ringYes = privacy::reaskFocus() == privacy::CtlYes && privacy::sheetAccessibleName() == CL_STATS_ASK_YES;
+	const bool ringNo = privacy::reaskFocus() == privacy::CtlNo && privacy::sheetAccessibleName() == CL_STATS_ASK_NO_THANKS;
 	pressKey(sheet, GDK_KEY_Tab);
 	const bool ringNotNow = privacy::reaskFocus() == privacy::CtlNotNow && privacy::sheetAccessibleName() == CL_STATS_ASK_NOT_NOW;
 	pressKey(sheet, GDK_KEY_Tab);
-	const bool ringNo = privacy::reaskFocus() == privacy::CtlNo && privacy::sheetAccessibleName() == CL_STATS_ASK_NO_THANKS;
+	const bool ringYes = privacy::reaskFocus() == privacy::CtlYes && privacy::sheetAccessibleName() == CL_STATS_ASK_YES;
 	pressKey(sheet, GDK_KEY_ISO_Left_Tab);
 	const bool ringBack = privacy::reaskFocus() == privacy::CtlNotNow;
-	check(ringYes && ringNotNow && ringNo && ringBack && privacy::reaskOpen(),
-	      "re-ask: Tab rings Yes, Not now, No thanks in turn, Shift+Tab goes back; the accessible name follows the ring");
+	check(ringNo && ringNotNow && ringYes && ringBack && privacy::reaskOpen(),
+	      "re-ask: Tab rings No thanks, Not now, Yes in turn, Shift+Tab goes back; the accessible name follows the ring");
 
 	// ---- No thanks (the real pointer).
 	const bool noClick = clickControl(privacy::CtlNo, why);

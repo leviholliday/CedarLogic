@@ -447,8 +447,8 @@ bool panelClick(int id) {
 // ---- "A small favour": the privacy question ---------------------------------------
 // The welcome's page and the updaters' sheet (Privacy.h), as the Mac's
 // PrivacyAskView: the note in a quote card, the intro's lamp lit beside it
-// and the card's edge lighting once as it comes up; two equal buttons, Yes
-// and No thanks; under them "Choose what to send" (the two switches and
+// and the card's edge lighting once as it comes up; two equal buttons, No
+// thanks and Yes; under them "Choose what to send" (the two switches and
 // Continue with These) and "See exactly what's sent". Drawn with a null
 // target, it only measures (the sheet's height).
 
@@ -494,7 +494,7 @@ void askHit(Panel& panel, Ask& a, const D2D1_RECT_F& r, int id) {
 	a.drawn[id - kAskYes] = true;
 }
 
-// Yes and No: the same size, weight and colour (the Mac's PrivacyChoiceStyle).
+// No and Yes: the same size, weight and colour (the Mac's PrivacyChoiceStyle).
 void choiceButton(ID2D1RenderTarget* rt, const D2D1_RECT_F& r, const std::string& label, bool chosen, bool hot) {
 	const float rad = (r.bottom - r.top) / 2;
 	fillRound(rt, r, rad, D2D1::ColorF(1, 1, 1, hot ? 0.15f : 0.08f));
@@ -557,13 +557,13 @@ float paintAsk(ID2D1RenderTarget* rt, Panel& panel, Ask& a, float x, float y, fl
 
 	if (!a.choosing) {
 		const float bw = (w - 14) / 2;
-		const D2D1_RECT_F yes = D2D1::RectF(x, at, x + bw, at + 40), no = D2D1::RectF(x + bw + 14, at, x + w, at + 40);
+		const D2D1_RECT_F no = D2D1::RectF(x, at, x + bw, at + 40), yes = D2D1::RectF(x + bw + 14, at, x + w, at + 40);
 		if (rt) {
-			choiceButton(rt, yes, privacy::kYes, a.answered == privacy::Choice::Yes, panel.hot == kAskYes);
 			choiceButton(rt, no, privacy::kNo, a.answered == privacy::Choice::No, panel.hot == kAskNo);
+			choiceButton(rt, yes, privacy::kYes, a.answered == privacy::Choice::Yes, panel.hot == kAskYes);
 		}
-		askHit(panel, a, yes, kAskYes);
 		askHit(panel, a, no, kAskNo);
+		askHit(panel, a, yes, kAskYes);
 		at += 40;
 	} else {
 		// The two switches, then Continue with These.
@@ -634,13 +634,13 @@ bool askClick(Ask& a, int id, HWND owner, const std::function<void(privacy::Choi
 
 // ---- The usage stats question, after a normal update ----------------------------------
 // The sheet's other content (Privacy.h, CedarStatsAsk.h): the same eyebrow,
-// title and quote card in its own words; three equal buttons in a row (Yes,
-// Not now, No thanks); "See exactly what's sent"; and the line saying what
+// title and quote card in its own words; three equal buttons in a row (No
+// thanks, Not now, Yes); "See exactly what's sent"; and the line saying what
 // each does. No switches: it's only about usage stats. The control with the
 // keyboard has a ring round it.
 
 // Its controls in the keyboard's order, and their names.
-const int kStatsOrder[] = { kAskStatsYes, kAskNotNow, kAskNoThanks, kAskSent };
+const int kStatsOrder[] = { kAskNoThanks, kAskNotNow, kAskStatsYes, kAskSent };
 const char* statsControlName(int id) {
 	switch (id) {
 	case kAskStatsYes: return CL_STATS_ASK_YES;
@@ -659,9 +659,9 @@ float paintStatsAsk(ID2D1RenderTarget* rt, Panel& panel, Ask& a, float x, float 
 	const float gap = 14.0f;
 	float at = y + askHeader(rt, a, x, y, w, true, CL_STATS_ASK_EYEBROW, CL_STATS_ASK_TITLE, CL_STATS_ASK_NOTE, CL_STATS_ASK_SIGNATURE);
 
-	// Yes, Not now, No thanks: the same size, weight and colour.
+	// No thanks, Not now, Yes: the same size, weight and colour.
 	const float bw = (w - 2 * 14) / 3;
-	const int ids[] = { kAskStatsYes, kAskNotNow, kAskNoThanks };
+	const int ids[] = { kAskNoThanks, kAskNotNow, kAskStatsYes };
 	for (int i = 0; i < 3; i++) {
 		const float left = x + i * (bw + 14);
 		const D2D1_RECT_F r = D2D1::RectF(left, at, left + bw, at + 40);
@@ -2308,7 +2308,7 @@ void openSheet(CircuitWindow* over, bool reask) {
 	if (reask) {
 		SetWindowTextW(p.hwnd, W(CL_STATS_ASK_TITLE).c_str());
 		a11y::setDescription(p.hwnd, std::string(CL_STATS_ASK_TITLE) + " " + CL_STATS_ASK_NOTE + " " + CL_STATS_ASK_FOOT +
-		                                 " Tab or the arrow keys move between Yes, Not now, No thanks and See exactly what's sent; Enter or "
+		                                 " Tab or the arrow keys move between No thanks, Not now, Yes and See exactly what's sent; Enter or "
 		                                 "Space chooses; Escape is Not now.");
 		statsAskSay(g_sheet, false);
 	}

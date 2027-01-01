@@ -233,8 +233,8 @@ struct PrivacyAskView: View {
 
     private var buttons: some View {
         HStack(spacing: 14) {
-            Button { onAnswer(.yes, true, true) } label: { choiceLabel(PrivacyCopy.yes, chosen: answered == .yes) }
             Button { onAnswer(.no, CrashReports.allowed ?? false, false) } label: { choiceLabel(PrivacyCopy.no, chosen: answered == .no) }
+            Button { onAnswer(.yes, true, true) } label: { choiceLabel(PrivacyCopy.yes, chosen: answered == .yes) }
         }
         .buttonStyle(PrivacyChoiceStyle())
     }
@@ -396,8 +396,8 @@ enum StatsAsk {
     }
 }
 
-/// Asking again, over the circuit window: the owner's note, Yes / Not now /
-/// No thanks (the same size, weight and colour), and what's sent. Escape is
+/// Asking again, over the circuit window: the owner's note, No thanks / Not
+/// now / Yes (the same size, weight and colour), and what's sent. Escape is
 /// Not now; nothing is the default button, so a stray Return answers nothing.
 struct StatsAskSheet: View {
     static let width: CGFloat = 640
@@ -423,9 +423,9 @@ struct StatsAskSheet: View {
             }
             PrivacyNoteCard(text: CL_STATS_ASK_NOTE, signature: CL_STATS_ASK_SIGNATURE, compact: true)
             HStack(spacing: 14) {
-                answer(CL_STATS_ASK_YES, CL_STATS_ASK_ANSWER_YES)
-                answer(CL_STATS_ASK_NOT_NOW, CL_STATS_ASK_ANSWER_NOT_NOW)
                 answer(CL_STATS_ASK_NO_THANKS, CL_STATS_ASK_ANSWER_NO_THANKS)
+                answer(CL_STATS_ASK_NOT_NOW, CL_STATS_ASK_ANSWER_NOT_NOW)
+                answer(CL_STATS_ASK_YES, CL_STATS_ASK_ANSWER_YES)
             }
             .buttonStyle(PrivacyChoiceStyle())
             Button { showSent = true } label: { Label("See exactly what's sent", systemImage: "doc.text.magnifyingglass") }
