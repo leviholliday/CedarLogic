@@ -228,7 +228,7 @@ enum A11yCheck {
     }
 
     /// A view in a window far off screen, laid out and drawn once.
-    private static func host<V: View>(_ view: V, dark: Bool) -> (view: NSView, window: NSWindow) {
+    static func host<V: View>(_ view: V, dark: Bool) -> (view: NSView, window: NSWindow) {
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
@@ -272,7 +272,7 @@ enum A11yCheck {
     }
 
     /// The accessibility tree under `root`, as VoiceOver walks it.
-    private static func flatten(_ root: Any) -> [Node] {
+    static func flatten(_ root: Any) -> [Node] {
         var out: [Node] = []
         func walk(_ e: Any, _ depth: Int, _ inBar: Bool = false) {
             guard depth < 40 else { return }

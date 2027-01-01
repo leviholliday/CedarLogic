@@ -1,12 +1,12 @@
 // Help > Search Commands… (Ctrl+K): a box over the window to find any
-// menu command by typing part of its name ("tidy", "truth table"), as the
-// Mac's Help menu has macOS's own search field for. It lists what the menu
+// menu command by typing part of its name ("tidy", "truth table"), as on
+// the Mac and Windows. It lists what the menu
 // bar has (main.cpp's appMenubar(), read as it is, with the window's actions
 // brought up to date first, as when a menu opens): the name as its menu says
 // it, the menus it's in and its shortcut, greyed when its action can't run.
 // Up and Down (Tab, Page Up and Page Down too) choose, Enter or a click runs
-// it, Escape closes it. The matching is CommandMatch.h (the same file as the
-// Windows app's). A Sheet (Sheet.h), so it sits over the window until it's
+// it, Escape closes it. The matching is CommandMatch.h (mac/CedarCore, the
+// one copy all three apps use). A Sheet (Sheet.h), so it sits over the window until it's
 // closed, and fits a Raspberry Pi's 800 x 480 screen.
 //
 // The chosen command runs once the box has gone, as its menu item would

@@ -85,7 +85,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Codable {
     // Drawing and notes
     case draw, showDrawing, notes, present
     // App
-    case shortcuts, darkMode, feedback
+    case searchCommands, shortcuts, darkMode, feedback
 
     var id: String { rawValue }
 
@@ -98,7 +98,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Codable {
         case .simView, .step, .stepClock, .truthTable, .checkCircuit, .scope, .lock: "Simulation"
         case .newTab, .closeTab, .reopenTab, .splitView, .switchPane, .closeSplit, .nextTab, .previousTab: "Tabs and split view"
         case .draw, .showDrawing, .notes, .present: "Drawing and notes"
-        case .shortcuts, .darkMode, .feedback: "App"
+        case .searchCommands, .shortcuts, .darkMode, .feedback: "App"
         }
     }
 
@@ -156,6 +156,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Codable {
         case .showDrawing: "Show or hide the drawing"
         case .notes: "Notes for this circuit"
         case .present: "Present on another display (or stop)"
+        case .searchCommands: "Search the menus for a command"
         case .shortcuts: "Every shortcut (this list)"
         case .darkMode: "Dark mode"
         case .feedback: "Send feedback"
@@ -218,6 +219,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Codable {
         case .showDrawing: return KeyCombo(key: "h", mods: c | s)
         case .notes: return KeyCombo(key: "n", mods: c | o)
         case .present: return KeyCombo(key: "p", mods: c | s)
+        case .searchCommands: return KeyCombo(key: "k", mods: c)   // Ctrl+K on Windows and Linux; plain K is Step Clock
         case .shortcuts: return KeyCombo(key: "/", mods: s)
         case .darkMode: return KeyCombo(key: "d", mods: c | s)
         case .feedback: return nil
@@ -254,7 +256,10 @@ final class ShortcutStore: ObservableObject {
 
     func combo(_ a: ShortcutAction) -> KeyCombo? {
         if let o = overrides[a.rawValue] { return o }
-        return a.defaultCombo
+        // A default gives way to a combo you've given another command (one
+        // from before this command, or its default, was there): theirs keeps it.
+        guard let d = a.defaultCombo, !overrides.contains(where: { $0.key != a.rawValue && $0.value == d }) else { return nil }
+        return d
     }
     func menu(_ a: ShortcutAction) -> KeyboardShortcut? { combo(a)?.swiftUI }
     func isCustom(_ a: ShortcutAction) -> Bool { overrides[a.rawValue] != nil }
@@ -265,7 +270,8 @@ final class ShortcutStore: ObservableObject {
         overrides[a.rawValue] = .some(c)
         if c == a.defaultCombo { overrides[a.rawValue] = nil }
     }
-    func reset(_ a: ShortcutAction) { overrides[a.rawValue] = nil }
+    /// Back to its default, taken back from a command that was given it since.
+    func reset(_ a: ShortcutAction) { if let d = a.defaultCombo { set(a, d) } else { overrides[a.rawValue] = nil } }
     func resetAll() { overrides = [:] }
 
     /// The command that already uses a combo, for the Settings warning.

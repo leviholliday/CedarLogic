@@ -869,6 +869,19 @@ void cl_tour_status(CLDocument *doc, int page, CLTourStatus *out);
 // anything else). ReleaseNotes.h's versionNotesLink. malloc'd: free() it.
 char *cl_release_notes_link(const char *version);
 
+// ---- Help > Search Commands ----------------------------------------------------------
+// Which commands a few typed words find, best first: CommandMatch.h's rules, the
+// same for all three apps. Any of the strings may be NULL or "".
+typedef struct {
+	const char *title;   // as its menu says it ("Export as Image…")
+	const char *path;    // the menus it's in ("View ▸ Side Panel")
+	const char *keys;    // its shortcut in words ("Cmd+Shift+S")
+	const char *id;      // its action's id, for the other words people use for it
+	bool enabled;
+} CLCommandCandidate;
+// Writes the found ones' indexes to `out` (room for `count`); returns how many.
+int cl_command_rank(const CLCommandCandidate *all, int count, const char *query, int *out);
+
 // ---- Self-check -------------------------------------------------------------------
 // True when the document's gates and wires agree with each other (each pin a wire
 // holds is the gate's record too, and is recorded on the segment that reaches

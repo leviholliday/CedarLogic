@@ -1,10 +1,11 @@
-// Headless check of Search Commands' matching (Windows and Linux,
+// Headless check of Search Commands' matching (all three apps,
 // CommandMatch.h): every typed word has to be found, the name counts most,
 // menus, shortcuts and other words count too, and of two equal matches the
 // one that can't run now comes second. The apps' --command-search-check runs the same
 // code against their real menus.
 //   command_match_check
 #include "CommandMatch.h"
+#include "CedarCore.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -49,6 +50,29 @@ int main() {
 
 	const std::vector<Candidate> greyed = { { "Zoom In", "View", "", "", false }, { "Zoom In", "Window", "", "", true } };
 	CHECK(cmdmatch::rank(greyed, "zoom") == std::vector<int>({ 1, 0 }), "a command that can't run now comes after an equal one that can");
+
+	// The Mac's keys, in words.
+	const std::vector<Candidate> mac = {
+		{ "Share Link\xE2\x80\xA6", "File", "", "shareLink", true },
+		{ "Export as CedarLogic File\xE2\x80\xA6", "File", "Cmd+Shift+E", "exportFile", true },
+		{ "Notes", "View", "Cmd+Option+N", "notes", true },
+	};
+	CHECK(cmdmatch::rank(mac, "cmd shift e")[0] == 1 && cmdmatch::rank(mac, "command shift e")[0] == 1, "the Mac's keys: cmd or command");
+	CHECK(cmdmatch::rank(mac, "command option n")[0] == 2 && cmdmatch::rank(mac, "cmd alt n")[0] == 2, "the Mac's keys: option or alt");
+
+	// The C interface (cl_command_rank) gives what rank() does.
+	std::vector<CLCommandCandidate> c;
+	for (const Candidate& a : all) c.push_back({ a.title.c_str(), a.path.c_str(), a.keys.c_str(), a.id.c_str(), a.enabled });
+	bool same = true;
+	for (const char* q : { "", "tidy", "save", "ctrl shift s", "delete", "colour", "karnaugh", "s", "zzzz" }) {
+		std::vector<int> got(c.size(), -1);
+		got.resize((size_t)cl_command_rank(c.data(), (int)c.size(), q, got.data()));
+		same = same && got == cmdmatch::rank(all, q);
+	}
+	CHECK(same, "cl_command_rank finds the same, in the same order");
+	int one = -1;
+	const CLCommandCandidate none = { nullptr, nullptr, nullptr, nullptr, true };
+	CHECK(cl_command_rank(&none, 1, "x", &one) == 0 && cl_command_rank(nullptr, 0, nullptr, nullptr) == 0, "nothing in, nothing found");
 
 	printf(fails ? "command match check: %d FAILED\n" : "command match check: all passed\n", fails);
 	return fails ? 1 : 0;

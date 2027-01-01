@@ -1148,8 +1148,8 @@ GMenuModel* buildMenubar() {
 	gWindowMenu = section(window);
 
 	GMenu* help = submenu(bar, "_Help");
-	// Any menu command, found by typing (CommandSearch.h), where the Mac's
-	// Help menu has its search field.
+	// Any menu command, found by typing (CommandSearch.h), as on the other
+	// two.
 	add(section(help), "Search _Commands…", "win.search-commands");
 	s = section(help);
 	add(s, "CedarLogic _Help", "win.help");

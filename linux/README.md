@@ -99,7 +99,7 @@ without the website: `python3 linux/Tools/sync_mock.py`, then
   right edge (`Actions`, `Rail`; below), Help > Show Me Around (`ShowMeAround`; below), the Mac's seven-page
   Settings and changeable shortcuts (`Settings`, `Shortcuts`,
   `ShortcutsSheet`), Help > Search Commands… (Ctrl+K, `CommandSearch`, its
-  matching in `CommandMatch.h`, the same file as the Windows app's: any menu
+  matching in `mac/CedarCore/CommandMatch.h`, which all three apps use: any menu
   bar command found by typing part of its name, menus or shortcut, with its
   menus and keys, greyed when its action can't run; Enter or a click runs it
   as its menu item would, after the box has gone; it fits an 800 x 480

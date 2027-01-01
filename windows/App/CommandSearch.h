@@ -1,6 +1,6 @@
 // Help > Search Commands… (Ctrl+K): a box over the window to find any
-// menu command by typing part of its name ("tidy", "truth table"), as the
-// Mac's Help menu has macOS's own search field for. It lists what the menu
+// menu command by typing part of its name ("tidy", "truth table"), as on
+// the Mac (mac/App/CommandSearch.swift) and Linux. It lists what the menu
 // bar has now (CircuitWindow::menuBarMenus(), each menu brought up to date
 // first, as it is when it opens): the name as its menu says it, the menus
 // it's in and its shortcut, greyed when its menu item is. Up and Down (Tab,

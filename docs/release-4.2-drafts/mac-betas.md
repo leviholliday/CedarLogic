@@ -42,6 +42,7 @@ Release Notes from #61, ApiGuard from #63).
   and Linux Search Commands), which no Mac beta carries, so cherry-picking them conflicted in
   about 30 Windows and Linux files. No Mac file depends on #57. These branches' Windows and
   Linux code stays at 4.1.3 + #55; nothing for Windows or Linux is released from them.
+- Search Commands on the Mac (⌘K, `mac/App/CommandSearch.swift`): added after these betas, from main.
 - cc482cfd (#68: names every Settings control for VoiceOver, darker hints). It's
   Settings-wide, not one feature's fix.
 - The Windows- and Linux-only fixes in #65, #68 and #69.
