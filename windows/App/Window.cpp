@@ -129,11 +129,13 @@ struct FocusSlide {
 	// How it went (--focus-frames).
 	int frames = 0;
 	double lastFrame = -1, longestGap = 0;
+	double viewTime = 0, pictureTime = 0, waitTime = 0;   // drawing the circuit, moving the pictures, waiting for the screen
 
 	bool live(Canvas* c, const std::vector<Canvas*>& all) const { return c && std::find(all.begin(), all.end(), c) != all.end(); }
 
 	// The bars `in` of the way in (1: in their places, 0: away).
 	void apply(double in, const std::vector<Canvas*>& all) {
+		const double began = nowSeconds();
 		for (int i = 0; i < 2; i++) {
 			if (!live(views[i], all)) continue;
 			const double x = shiftX[i] * in, y = shiftY[i] * in;
@@ -142,6 +144,7 @@ struct FocusSlide {
 			doneY[i] = y;
 			UpdateWindow(views[i]->widget());
 		}
+		const double drawn = nowSeconds();
 		const double out = 1 - in;
 		// Focus mode's own tab row (more tabs, the window's buttons) shows
 		// through at the last of the way up.
@@ -158,6 +161,8 @@ struct FocusSlide {
 			pics->place(m.piece, dx, dy, &clip);
 		}
 		const double now = nowSeconds();
+		viewTime += drawn - began;
+		pictureTime += now - drawn;
 		if (lastFrame >= 0) longestGap = std::max(longestGap, now - lastFrame);
 		lastFrame = now;
 		frames++;
@@ -180,6 +185,7 @@ bool gFocusSlideAlways = false;   // even with Windows' animations off
 // between two (seconds), and how long it took to start.
 int gLastSlideFrames = 0;
 double gLastSlideGap = 0, gLastSlideSetup = 0;
+std::string gLastSlideTimes, gLastSlideStages;
 }  // namespace
 
 void registerWindowClasses() {
@@ -1297,6 +1303,13 @@ CircuitWindow::FocusLayout CircuitWindow::focusLayoutNow() const {
 // it, away (`entering`) or in.
 void CircuitWindow::startFocusSlide(bool entering) {
 	const double began = nowSeconds();
+	double stageAt = began;
+	std::string stages;   // how long each part of starting took (--focus-frames)
+	auto stage = [&](const char* name) {
+		const double now = nowSeconds();
+		stages += strf("%s%s %.1f", stages.empty() ? "" : ", ", name, (now - stageAt) * 1000);
+		stageAt = now;
+	};
 	auto paintNow = [&] { RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW); };
 	RECT client;
 	GetClientRect(hwnd, &client);
@@ -1317,7 +1330,9 @@ void CircuitWindow::startFocusSlide(bool entering) {
 		bars = focusLayoutNow();
 		stillPiece = s->pics->add(client);
 		s->pics->place(stillPiece, 0, 0);
+		stage("picture");
 		DwmFlush();
+		stage("still shown");
 	} else {
 		// Laid out with the bars for their pictures, under a still of focus
 		// mode, then back in focus mode's shape for them to slide in over.
@@ -1326,14 +1341,18 @@ void CircuitWindow::startFocusSlide(bool entering) {
 			still->place(still->add(client), 0, 0);
 			DwmFlush();
 		}
+		stage("still shown");
 		setFocusShape(false);
 		paintNow();
+		stage("laid out with the bars");
 		s->pics.reset(new slide::Pictures(hwnd));
+		stage("picture");
 		if (!s->pics->ok()) return;   // no slide: it's back as it is
 		bars = focusLayoutNow();
 	}
 	setFocusShape(true);
 	const FocusLayout away = focusLayoutNow();
+	stage("laid out");
 
 	auto add = [&](const RECT& src, POINT to) {
 		FocusSlide::Move m;
@@ -1402,13 +1421,17 @@ void CircuitWindow::startFocusSlide(bool entering) {
 	// The first frame, drawn, then the still out of the way.
 	s->apply(entering ? 1 : 0, canvases);
 	RedrawWindow(hwnd, nullptr, nullptr, RDW_ALLCHILDREN | RDW_UPDATENOW);   // what the layout left to draw
+	stage("first frame");
 	DwmFlush();
+	stage("shown");
 	if (stillPiece >= 0) s->pics->hide(stillPiece);
 	still.reset();
 	s->start = nowSeconds();
 	s->frames = 0;
 	s->lastFrame = -1;
 	s->longestGap = 0;
+	s->viewTime = s->pictureTime = s->waitTime = 0;
+	gLastSlideStages = stages;
 	gLastSlideSetup = s->start - began;
 	focusSlide = s.release();
 	PostMessageW(hwnd, kSlideFrame, 0, 0);
@@ -1429,6 +1452,8 @@ void CircuitWindow::stepFocusSlide(bool finish) {
 	focusSlide = nullptr;
 	gLastSlideFrames = s->frames;
 	gLastSlideGap = s->longestGap;
+	const double each = 1000.0 / std::max(1, s->frames);
+	gLastSlideTimes = strf("circuit %.1f, pictures %.1f, waiting %.1f", s->viewTime * each, s->pictureTime * each, s->waitTime * each);
 	s->unshift(canvases);
 	if (!s->entering) setFocusShape(false);
 	RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -2003,7 +2028,9 @@ LRESULT CircuitWindow::handle(UINT msg, WPARAM wp, LPARAM lp) {
 		if (focusSlide == nullptr) return 0;
 		tick();
 		if (focusSlide) {
+			const double before = nowSeconds();
 			DwmFlush();   // until the next refresh
+			focusSlide->waitTime += nowSeconds() - before;
 			PostMessageW(hwnd, kSlideFrame, 0, 0);
 		}
 		return 0;
@@ -2989,6 +3016,7 @@ bool CircuitWindow::focusFrames(const std::string& dir, std::string& report) {
 		pumpUntil(nowSeconds() + kSlideTime + 0.3);
 		report += strf("%s focus mode at full speed: %d frames over %.0f ms, the longest gap %.1f ms; %.1f ms to set up\n", in ? "into" : "out of",
 		               gLastSlideFrames, kSlideTime * 1000, gLastSlideGap * 1000, gLastSlideSetup * 1000);
+		report += "  a frame (ms): " + gLastSlideTimes + "; setting up (ms): " + gLastSlideStages + "\n";
 	}
 	shot("1-after-full-speed");
 	// Ten times slower, pictures a fifth of the way at a time.
