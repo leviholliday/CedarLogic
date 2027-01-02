@@ -142,7 +142,8 @@ struct Prefs {
 	// "classic" or "none"; settled once from 0.3's "Play the intro every time
 	// CedarLogic opens" (intro::settleAtLaunch).
 	int introAtLaunch = 0;
-	std::string seenWhatsNew;
+	std::string seenWhatsNew;         // the 0.4 tour's key, seen (whatsnew::kTourVersion)
+	std::string seenWhatsNewScreen;   // What's New's screen last shown (whatsnew::kVersion)
 	// Export as Image: the grid, the name-and-result strip, the style and size.
 	bool exportGrid = false, exportInfo = true, exportWorks = true, exportColor = true;
 	int exportLook = -1;          // Export as Image's look: 0 Match Window, 1 Light, 2 Black & White (-1: from exportColor)
@@ -151,7 +152,7 @@ struct Prefs {
 	// The oscilloscope's timing diagrams: the whole recording or what's on screen; colour or black and white.
 	// Export Lab Report: what goes in, and colour or black and white.
 	bool reportCircuit = true, reportTable = true, reportFormulas = true, reportTiming = true, reportColor = true;
-	bool timingWhole = false, timingInColor = false;                     // the What's New last shown (whatsnew::kVersion)
+	bool timingWhole = false, timingInColor = false;
 	// The Actions panel (Actions.h, the "rail" in the code), as the Mac's
 	// cl.actions.*: Settings > Actions > Show the Actions panel (on, or none:
 	// everything is still in the menus), the panel folded to its tab as it

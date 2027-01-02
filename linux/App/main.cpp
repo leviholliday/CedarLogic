@@ -70,10 +70,10 @@ int gExitCode = 0;
 int gTheme = -1;
 bool gSimView = false;
 // --show <what>: for the screenshot runs, a window to open and picture
-// instead of the circuit's (welcome:N, whatsnew:N, help, truth, feedback,
+// instead of the circuit's (welcome:N, whatsnew, whatsnew:N with the keyboard on its Nth button, help, truth, feedback,
 // templates, tour, find; walk:N Show Me Around at stop N, walksmall:N the
 // same in a 1024x600 window, walkoff:N with the Actions panel off;
-// whatsnewpanel What's New's Actions card; settingsoff Settings > Actions
+// settingsoff Settings > Actions
 // with the panel off; privacy the updaters' "A small favour" sheet,
 // privacy:1 with its two switches; whatssent "See exactly what's sent").
 std::string gShow;
@@ -233,7 +233,7 @@ gboolean showCaptureCb(gpointer) {
 	GtkWidget* top = nullptr;
 	const std::string what = gShow.substr(0, gShow.find(':'));
 	if (what == "welcome") top = welcome::window();
-	else if (what == "whatsnew" || what == "whatsnewpanel") top = whatsnew::window();
+	else if (what == "whatsnew") top = whatsnew::window();
 	else if (what == "help") top = help::window();
 	else if (what == "truth") {
 		// A page with no truth table to make -- a clocked circuit with more
@@ -464,8 +464,6 @@ gboolean showCb(gpointer) {
 	g_timeout_add(1800, showCaptureCb, nullptr);
 	if (what == "welcome") { prefs().hasSeenWelcome = false; welcome::offer(w); welcome::pageForScreenshot(page); }
 	else if (what == "whatsnew") whatsnew::show(w, page);
-	// What's New's Actions chapter, its "Show or Hide It" card open.
-	else if (what == "whatsnewpanel") whatsnew::show(w, 4, true);
 	else if (what == "settingsoff") { prefs().actionsOn = false; actions::changed(); settings::show(w, settings::kActionsPage); }
 	// Show Me Around at a stop (ShowMeAround.h): in this window, in a small one, or with the panel off.
 	else if (what == "walk" || what == "walksmall" || what == "walkoff") {

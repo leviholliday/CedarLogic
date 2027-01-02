@@ -146,7 +146,7 @@ enum RenderActions {
             around.stop()
             prefs.actionsOn = true
         }
-        // The welcome and What's New are the brand look either way: once, dark.
+        // The welcome is the brand look either way: once, dark.
         prefs.dark = true
         prefs.actionsOn = true
         snap(dir, "welcome-actions-on", WelcomeView(page: 2).frame(width: 780, height: 580))
@@ -156,9 +156,6 @@ enum RenderActions {
         prefs.actionsOn = false
         snap(dir, "welcome-actions-off", WelcomeView(page: 2).frame(width: 780, height: 580))
         prefs.actionsOn = true
-        snap(dir, "whatsnew-panel-card", WhatsNewView(page: 1, panelChoice: true).frame(width: 820, height: 600))
-        snap(dir, "whatsnew-chapter-1", WhatsNewView(page: 1).frame(width: 820, height: 600))
-        snap(dir, "whatsnew-finale", WhatsNewView(page: WhatsNewView.pageCount - 1).frame(width: 820, height: 600))
         (prefs.dark, prefs.toolbarStyle, prefs.actionsOn, prefs.actionsCollapsed, prefs.toolbarHidden, prefs.actionsHoverOpen) = saved
     }
 

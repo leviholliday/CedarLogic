@@ -169,7 +169,8 @@ struct Prefs {
 	int feedbackPriority = 1;                     // low, normal, high, blocking
 	bool feedbackContact = true;
 	bool confirmQuit = true;                      // Ctrl+Q asks first
-	std::string seenWhatsNew;                     // the version What's New was last shown for
+	std::string seenWhatsNew;                     // the 0.4 tour's key, seen (whatsnew::kTourVersion)
+	std::string seenWhatsNewScreen;               // What's New's screen last shown (whatsnew::kVersion)
 	int startMenu = 0;                            // a copy from the zip: 0 not asked, 1 added to Start, 2 not wanted
 	// Crash reports and usage stats (Privacy.h, docs/PRIVACY.md), asked once,
 	// as the Mac's cl.crashReports, cl.usageStats, cl.privacyAsked and

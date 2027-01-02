@@ -185,7 +185,9 @@ void showRamEditor(CircuitWindow* w, long gate);
 // Settings (Settings.cpp): General, Appearance, Canvas, Toolbar, Actions, Shortcuts, Sync.
 void showPreferencesDialog(HWND parent);
 void setPreferencesPage(int page);   // the page Settings opens on
-void setPreferencesSidePanel();      // it opens scrolled to Appearance's side panel rows (CI's pictures)
+// It opens, once, scrolled to one of Appearance's rows (What's New's Try It, CI's pictures).
+enum class SettingsRow { None, WireColours, SidePanel };
+void setPreferencesScroll(SettingsRow row);
 void setActionsSearch(const std::string& query);   // what Settings > Actions' search (and the Customize sheet's) has as it opens (CI's pictures)
 const std::string& actionsSearch();
 // Every shortcut, searchable; a row runs its command (ShortcutsSheet.cpp).

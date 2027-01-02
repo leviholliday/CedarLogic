@@ -12,12 +12,16 @@
 class CircuitWindow;
 
 namespace settings {
-// The Actions page and the Sync page, for show().
+// The Appearance, Actions and Sync pages, for show().
+constexpr int kAppearancePage = 1;
 constexpr int kActionsPage = 4;
 constexpr int kSyncPage = 6;
 // Privacy: crash reports and usage stats (Privacy.h), the last of the eight.
 constexpr int kPrivacyPage = 7;
 void show(CircuitWindow* from, int page = -1);
+// The page just shown scrolled, in a moment, to the row with this label
+// ("Sort gates"), when the screen is too short for all of it.
+void scrollToRow(const char* label);
 // The pages' parts, shared with Settings > Actions and Sync: a setting's name
 // in the label column (right-aligned, the column's 150 points, wrapping
 // rather than widening it), and a line of help under its control (small,

@@ -4,6 +4,7 @@
 
 #include "PrivacyCheck.h"
 #include "App.h"
+#include "CommandSearch.h"
 #include "Privacy.h"
 #include "Settings.h"
 #include "ShowMeAround.h"
@@ -13,6 +14,7 @@
 #include "Welcome.h"
 #include "Window.h"
 
+#include "CedarCore.h"
 #include "CedarStatsAsk.h"
 
 #include <glib/gstdio.h>
@@ -119,6 +121,16 @@ std::string ini() {
 	g_free(t);
 	g_free(path);
 	return s;
+}
+// The first line that isn't the same in both, "" when they're the same.
+std::string firstChange(const std::string& a, const std::string& b) {
+	if (a == b) return "";
+	size_t at = 0;
+	while (at < a.size() && at < b.size() && a[at] == b[at]) at++;
+	const size_t from = at == 0 ? std::string::npos : a.rfind('\n', at - 1);
+	const size_t start = from == std::string::npos ? 0 : from + 1;
+	auto line = [start](const std::string& s) { return s.substr(start, std::min<size_t>(s.find('\n', start) - start, 120)); };
+	return " (\"" + line(a) + "\" became \"" + line(b) + "\")";
 }
 bool iniHas(const std::string& line) { return ("\n" + ini()).find("\n" + line + "\n") != std::string::npos; }
 
@@ -266,6 +278,92 @@ void reaskChecks(CircuitWindow* w) {
 	check(!privacy::sheetOpen() && prefs().privacyAsked && prefs().statsAskDone == version,
 	      "re-ask: the first-run sheet's answer (record) keeps this version as asked at (statsAskDone)");
 	check(!privacy::statsAskDue(), "re-ask: so it isn't due on that launch too");
+
+	// ---- What's New in CedarLogic 4.2: once, and the re-ask after it, never both.
+	auto news = [](bool used, const char* tour, const char* screen) {
+		prefs().hasSeenWelcome = used;
+		prefs().seenWhatsNew = tour;
+		prefs().seenWhatsNewScreen = screen;
+		prefs().save();
+	};
+	prefs().showMeAroundSeen = true;
+	news(false, "", "");
+	check(!whatsnew::offer(w) && whatsnew::window() == nullptr, "what's new: never on a new install (the welcome's shown)");
+	reaskState(false, 0, "1.0");
+	news(true, "0.3", "");
+	check(whatsnew::offer(w) && whatsnew::window() != nullptr, "what's new: shown after an update from before 0.4");
+	check(iniHas(std::string("seenWhatsNewScreen=") + whatsnew::kVersion) && iniHas(std::string("seenWhatsNew=") + whatsnew::kTourVersion),
+	      "what's new: saved as seen, the 0.4 tour's key with it");
+	privacy::askWhenReady();
+	pump(1600);
+	check(whatsnew::window() != nullptr && privacy::statsAskDue() && privacy::watching() && !privacy::sheetOpen(), "what's new: the re-ask is due, and waits for it");
+	check(onScreen(whatsnew::window(), why), "what's new: it fits the screen (" + why + ")");
+	check(whatsnew::accessibleName() == "Start Building", "what's new: a screen reader hears \"" + whatsnew::accessibleName() + "\"");
+	pressKey(whatsnew::window(), GDK_KEY_Tab);
+	check(whatsnew::accessibleName() == "Try It: Your own wire colours", "what's new: Tab goes to the first Try It (" + whatsnew::accessibleName() + ")");
+	pressKey(whatsnew::window(), GDK_KEY_ISO_Left_Tab);
+	check(whatsnew::accessibleName() == "Start Building", "what's new: and Shift+Tab back round to Start Building");
+	pressKey(whatsnew::window(), GDK_KEY_Return);
+	check(whatsnew::window() == nullptr, "what's new: Enter there closes it");
+	check(waitFor([] { return privacy::reaskOpen(); }, 5000), "what's new: and then the re-ask comes up");
+	pressKey(privacy::askWindow(), GDK_KEY_Escape);
+	pump(600);
+	check(!whatsnew::offer(w) && whatsnew::window() == nullptr, "what's new: not shown twice, nor an older one after it");
+	news(true, whatsnew::kTourVersion, "");
+	const bool again = whatsnew::offer(w);
+	pressKey(whatsnew::window(), GDK_KEY_Escape);
+	check(again && whatsnew::window() == nullptr && !whatsnew::offer(w), "what's new: shown once after an update from 0.4 or later, Escape closes it");
+	// What each Try It opens (Tab to it, Enter), then put away; the circuit and the settings as they were.
+	const struct { int tabs; const char* opens; const char* row; } tries[] = {
+		{ 1, "Appearance", "Wire colours:" }, { 2, "New from Template", "" }, { 3, "Search Commands", "" }, { 4, "Appearance", "Sort gates:" } };
+	// (Paused: a counter on a clock saves the count it's at.)
+	const bool wasRunning = w->running();
+	w->setRunning(false);
+	for (const auto& t : tries) {
+		whatsnew::show(w);
+		pump(300);
+		const std::string circuit = cl_document_save_text_ex(w->document(), 0), settingsWere = ini();
+		for (int i = 0; i < t.tabs; i++) pressKey(whatsnew::window(), GDK_KEY_Tab);
+		// (The template chooser runs a loop of its own: looked at, and closed, from a timer.)
+		static std::string opened;
+		static bool inView;
+		static std::string row;
+		opened.clear();
+		inView = false;
+		row = t.row;
+		g_timeout_add(1200, [](gpointer) -> gboolean {
+			if (GtkWidget* box = cmdsearch::window()) { opened = "Search Commands"; pressKey(box, GDK_KEY_Escape); return G_SOURCE_REMOVE; }
+			if (GtkWidget* s = settings::window()) {
+				opened = settings::pageTitle(settings::kAppearancePage);
+				walk(settings::currentPage(), [](GtkWidget* l) {
+					int x = 0, y = 0;
+					if (GTK_IS_LABEL(l) && row == gtk_label_get_text(GTK_LABEL(l)) && gtk_widget_translate_coordinates(l, settings::pageScroller(), 0, 0, &x, &y))
+						inView = y >= 0 && y + gtk_widget_get_allocated_height(l) <= gtk_widget_get_allocated_height(settings::pageScroller());
+				});
+				gtk_widget_destroy(s);
+				return G_SOURCE_REMOVE;
+			}
+			GList* all = gtk_window_list_toplevels();
+			for (GList* l = all; l; l = l->next) {
+				const gchar* title = gtk_window_get_title(GTK_WINDOW(l->data));
+				if (gtk_widget_get_visible(GTK_WIDGET(l->data)) && title && strcmp(title, "New from Template") == 0) {
+					opened = title;
+					pressKey(GTK_WIDGET(l->data), GDK_KEY_Escape);
+					break;
+				}
+			}
+			g_list_free(all);
+			return G_SOURCE_REMOVE;
+		}, nullptr);
+		pressKey(whatsnew::window(), GDK_KEY_Return);
+		pump(1800);
+		check(opened == t.opens && whatsnew::window() == nullptr, format("what's new: Try It %d closes it and opens %s (%s)", t.tabs, t.opens, opened.c_str()));
+		if (*t.row) check(inView, format("what's new: ...with %s on screen", t.row));
+		const std::string circuitChanged = firstChange(circuit, cl_document_save_text_ex(w->document(), 0)), settingsChanged = firstChange(settingsWere, ini());
+		check(circuitChanged.empty(), "what's new: ...the circuit as it was" + circuitChanged);
+		check(settingsChanged.empty(), "what's new: ...and the settings" + settingsChanged);
+	}
+	w->setRunning(wasRunning);
 
 	// ---- In a real launch's order: after Show Me Around, never holding it back.
 	reaskState(false, 0, "1.0");

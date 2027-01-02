@@ -385,6 +385,7 @@ void Prefs::loadFrom(const std::string& path, const std::string* marker) {
 	feedbackPriority = r.i("feedbackPriority", feedbackPriority, 0, 3);
 	feedbackContact = r.b("feedbackContact", feedbackContact);
 	seenWhatsNew = r.s("seenWhatsNew", seenWhatsNew);
+	seenWhatsNewScreen = r.s("seenWhatsNewScreen", seenWhatsNewScreen);
 	confirmQuit = r.b("confirmQuit", confirmQuit);
 	startMenu = r.i("startMenu", startMenu, 0, 2);
 	crashReports = r.i("crashReports", crashReports, -1, 1);
@@ -586,6 +587,7 @@ std::string Prefs::text() const {
 	o << "feedbackPriority=" << feedbackPriority << "\n";
 	o << "feedbackContact=" << b(feedbackContact) << "\n";
 	o << "seenWhatsNew=" << seenWhatsNew << "\n";
+	o << "seenWhatsNewScreen=" << seenWhatsNewScreen << "\n";
 	o << "confirmQuit=" << b(confirmQuit) << "\n";
 	o << "startMenu=" << startMenu << "\n";
 	o << "crashReports=" << crashReports << "\n";

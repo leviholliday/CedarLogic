@@ -10,7 +10,8 @@ Push only to `private`, never `origin`.
 Proposed: **4.2**. 4.1.1 was fixes and neater layouts; this adds features people will notice
 (colours, NAND only, command search, side panel options), so it isn't a 4.1.x point release.
 Nothing needs a bigger number: files stay at format version 3 and older apps open them.
-It also sits above every beta (4.1.2, 4.1.3, ...). The What's New tour key stays "0.4".
+It also sits above every beta (4.1.2, 4.1.3, ...). The apps' What's New screen has its own key,
+"4.2" (`CL_WHATS_NEW_KEY`); the old tour's stays "0.4".
 
 To pick another number, set `V` below and rename it in the drafts:
 `sed -i '' 's/4\.2/X.Y/g' docs/release-4.2-drafts/*.md docs/RELEASE-4.2.md`
@@ -56,7 +57,9 @@ one item for it with a valid signature.
 - `cp docs/release-4.2-drafts/notes-CedarLogic-Releases.md docs/RELEASE-4.2-public-notes.md`
 - `SUPPORT.md`, if it names a version
 
-Leave `WhatsNew.version` / `kVersion` at "0.4". Merge and wait for `main` to be green. `C` is
+Leave `CL_WHATS_NEW_KEY` ("4.2") and `CL_WHATS_NEW_TOUR_KEY` ("0.4") in `CedarWhatsNew.h` alone: changing
+either shows What's New, or the full intro, again. If the release gets another number, change
+`CL_WHATS_NEW_TITLE` there too. Merge and wait for `main` to be green. `C` is
 that commit; its commit count must beat the newest build in the Mac beta feed.
 
 ## 3. One Windows beta and one Linux beta
@@ -146,6 +149,7 @@ npm run deploy
 ## 6. After
 
 - Source repo pointer release: `docs/release-4.2-drafts/notes-CedarLogic-source.md`.
-- `message.json`: `docs/release-4.2-drafts/whats-new.md`.
+- `message.json`: nothing to add for 4.2, the apps say it themselves (`docs/release-4.2-drafts/whats-new.md`).
+  Drop the expired `whats-new-4-1-1`.
 - Check both repos' descriptions and READMEs.
 - Moza's thank-you: `docs/release-4.2-drafts/moza-email.md` (owner decides when).

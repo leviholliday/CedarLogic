@@ -115,7 +115,9 @@ enum LaunchSelfTest {
         if state != "first" {
             d.set(true, forKey: "cl.hasSeenWelcome")
             d.set(true, forKey: "cl.firstLaunchPlayed")
-            d.set(state == "updated" ? "0.2" : WhatsNew.version, forKey: "cl.whatsNewSeen")
+            // "updated": from before 0.4; "updated04": from 0.4 or 4.1, its tour seen and not 4.2's screen.
+            d.set(state == "updated" ? "0.2" : WhatsNew.tourVersion, forKey: WhatsNew.tourKey)
+            if !["updated", "updated04"].contains(state) { d.set(CL_WHATS_NEW_KEY, forKey: WhatsNew.key) }
             d.set(state == "offline" || state == "privacy", forKey: "cl.crashReports")
             // Asked already, but in an update from before the one consent (and its own state).
             if !["updated", "privacy"].contains(state) { d.set(true, forKey: PrivacyConsent.askedKey) }
@@ -356,6 +358,61 @@ enum LaunchSelfTest {
             check(!UsageStats.shared.on && UsageStats.shared.engine.id == nil, "...usage stats off, the id forgotten")
         }
         statsAskChecks(state, check: check, turn: turn)
+    }
+
+    /// What's New in CedarLogic 4.2 (WhatsNew.swift), on a real window off
+    /// screen: what its points open, the question about usage stats (and Show
+    /// Me Around) held while it's owed and while it's up, Escape closing it,
+    /// both keys marked so it's shown once and no older What's New after it.
+    /// Leaves it owed, as the launch found it.
+    static func whatsNewChecks(_ state: String, check: (Bool, String) -> Void, turn: (Double) -> Void) {
+        _ = NSApplication.shared   // this runs before the app has started: NSApp isn't there yet
+        let d = UserDefaults.standard
+        let keys = [WhatsNew.key, WhatsNew.tourKey, StatsAsk.doneKey, StatsAsk.laterKey, "testingGroup", PrivacyConsent.askedKey]
+        let saved = keys.map { d.object(forKey: $0) }
+        let savedShown = StatsAsk.shownThisLaunch
+        defer {
+            for (k, v) in zip(keys, saved) { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } }
+            StatsAsk.shownThisLaunch = savedShown
+        }
+        let owed = ["updated", "updated04"].contains(state)
+        check(Greeting.holds == owed, "What's New \(owed ? "owed: the stats question and Show Me Around wait" : "not owed: nothing waits for it")")
+        guard owed else { return }
+        check(WhatsNew.points.map { $0.tryIt } == [.appearance, nil, .templates, .search, .appearance], "What's New: five points, what Try It opens for each")
+        let keyLabel = ShortcutStore.shared.combo(.searchCommands)?.label ?? "?"
+        check(WhatsNew.points[3].line.hasPrefix("Press \(keyLabel) "), "...Search Commands with its own key (\(keyLabel))")
+        // Usage stats' question due at this launch as well.
+        if !UsageStats.shared.on && !UsageStats.shared.policyOff {
+            d.set(true, forKey: PrivacyConsent.askedKey)
+            d.set("4.0", forKey: StatsAsk.doneKey)
+            d.removeObject(forKey: StatsAsk.laterKey)
+            d.set("normal", forKey: "testingGroup")
+            StatsAsk.shownThisLaunch = false
+            check(StatsAsk.due && Greeting.holds, "...the stats question is due too, and held")
+        }
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let win = NSWindow(contentRect: NSRect(origin: NSPoint(x: screen.minX + 40, y: screen.minY + 40), size: WhatsNewView.size),
+                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.identifier = NSUserInterfaceItemIdentifier("whatsnew")
+        win.alphaValue = 0
+        win.ignoresMouseEvents = true
+        win.contentView = NSHostingView(rootView: WhatsNewView())
+        win.orderFront(nil)
+        turn(0.6)
+        check(!WhatsNew.shouldShow && !WhatsNew.beforeTour, "...once it's up it's seen, and so is the 0.4 tour: one What's New, never another")
+        check(Greeting.due == nil && Greeting.holds, "...and still holds the stats question while it's up")
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                    windowNumber: win.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                    isARepeat: false, keyCode: 53) {
+            NSApp.sendEvent(e)
+        }
+        turn(0.4)
+        check(!win.isVisible, "...Escape closes it")
+        win.close()
+        check(!Greeting.holds, "...and then the stats question can come up")
+        if !UsageStats.shared.on && !UsageStats.shared.policyOff { check(StatsAsk.due, "...still due") }
+        check(Greeting.due == nil, "...and the next launch shows neither")
     }
 
     /// Asking again about usage stats after a normal update (StatsAsk,
@@ -881,7 +938,7 @@ enum LaunchSelfTest {
         // The greeting, and the launch screen's first-launch version.
         let welcome = !Prefs.shared.hasSeenWelcome, whatsNew = WhatsNew.shouldShow
         check(welcome == (state == "first"), "the welcome \(welcome ? "shows" : "doesn't show")")
-        check(whatsNew == (state == "updated"), "What's New \(whatsNew ? "shows" : "doesn't show")")
+        check(whatsNew == ["updated", "updated04"].contains(state), "What's New \(whatsNew ? "shows" : "doesn't show")")
         check(!(welcome && whatsNew), "never the welcome and What's New together")
         let firstLaunch = !UserDefaults.standard.bool(forKey: "cl.hasSeenWelcome") && !UserDefaults.standard.bool(forKey: "cl.firstLaunchPlayed")
         check(firstLaunch == (state == "first"), "the launch screen is \(firstLaunch ? "the first launch's" : "the usual one")")
@@ -890,6 +947,7 @@ enum LaunchSelfTest {
         let owed = Intro.owed()
         check(owed == (state == "first" ? .firstLaunch : state == "updated" ? .update : nil),
               "the intro owed: \(owed?.rawValue ?? "none")")
+        if state != "first" { whatsNewChecks(state, check: check, turn: turn) }
         // The sound: the first launch's intro and an update's, never any other.
         if let owed { check(owed.hasSound, "the \(owed.rawValue) intro has the sound") }
         check(Intro.pending() == nil, "no intro plays in a self-test")
@@ -1245,7 +1303,7 @@ enum LaunchFocusCheck {
         }
         let greeting = greetings.first
         // Only the one owed: none brought back from the last session.
-        let expected = ["first": "welcome", "updated": "whatsnew"][state]
+        let expected = ["first": "welcome", "updated": "whatsnew", "updated04": "whatsnew"][state]
         check(state, expected.map { e in greetings.count == 1 && greeting?.identifier?.rawValue.contains(e) == true } ?? greetings.isEmpty,
               "\(expected ?? "no greeting") is up (\(greetings.isEmpty ? "none" : greetings.map(name).joined(separator: ", ")))")
         if let greeting {

@@ -1,4 +1,4 @@
-// `CedarLogic --render-whatsnew <dir>` draws just the What's New tour.
+// `CedarLogic --render-whatsnew <dir>` draws just What's New.
 // `CedarLogic --render-ui <dir> [circuit.cdl]`: draws the CedarLogic
 // interface's panels (toolbar styles, tabs, side panel, quick add, the
 // shortcut list, Settings pages, the memory editor, the welcome) to PNGs,
@@ -238,16 +238,17 @@ enum RenderUI {
             SyncRender.run(URL(fileURLWithPath: args[j + 1], isDirectory: true))
             exit(0)
         }
-        // `--render-whatsnew <dir>`: every page of the What's New tour.
+        // `--render-whatsnew <dir>`: What's New, as it opens and with the keyboard's ring.
         if let j = args.firstIndex(of: "--render-whatsnew"), j + 1 < args.count {
             let dir = URL(fileURLWithPath: args[j + 1], isDirectory: true)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            for pg in 0..<WhatsNewView.pageCount {
-                let r = ImageRenderer(content: WhatsNewView(page: pg).frame(width: 820, height: 600))
+            for (name, ring) in [("whatsnew", nil), ("whatsnew-ring-try", .tryIt(2)), ("whatsnew-ring-notes", .notes), ("whatsnew-ring-done", .done)]
+                as [(String, WhatsNewView.Control?)] {
+                let r = ImageRenderer(content: WhatsNewView(ring: ring))
                 r.scale = 2
                 guard let img = r.cgImage else { continue }
                 try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
-                    .write(to: dir.appendingPathComponent("whatsnew-\(pg).png"))
+                    .write(to: dir.appendingPathComponent(name + ".png"))
             }
             exit(0)
         }
@@ -372,7 +373,7 @@ enum RenderUI {
             save("settings-shortcuts-\(t)", CLShortcutSettings().padding(28), width: 640, height: 520)
             if !dark {   // the welcome and tour are the brand look either way
                 for pg in 0..<WelcomeView.pages { save("welcome-\(pg)", WelcomeView(page: pg), width: 780, height: 580) }
-                for pg in 0..<WhatsNewView.pageCount { save("whatsnew-\(pg)", WhatsNewView(page: pg), width: 820, height: 600) }
+                save("whatsnew", WhatsNewView(), width: WhatsNewView.size.width, height: WhatsNewView.size.height)
                 save("message", MessageView(message: MessageView.preview, animate: false), width: MessageView.size.width, height: MessageView.size.height)
                 for st in [0, 8, 10] {
                     TourModel.shared.step = st

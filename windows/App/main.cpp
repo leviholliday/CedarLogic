@@ -97,7 +97,7 @@ std::string gHelpPage;  // --help-page: Help opens on it (--dialog help)
 // sync-code, sync-link, sync-pair, sync-pair-expired, sync-remove (Remove's question): sync's screens, for the pictures.
 std::string gSyncDialog;
 const int kSyncPage = 6;
-int gPage = 0;          // --page: What's New opens on it (--dialog whatsnew)
+int gPage = 0;          // --page: the welcome or Settings opens on it; What's New's keyboard ring (1 the first button)
 std::string gNote;      // --note: a note in the status bar, as Saved or Copied are
 bool gWireTag = false;  // --wire-tag: the pointer resting on a wire, its value showing
 std::string gFind;      // --find: the find bar open, looking for this (then --run findNext steps along)
@@ -370,12 +370,6 @@ void CALLBACK commandSearchTimer(HWND, UINT, UINT_PTR id, DWORD) {
 	KillTimer(nullptr, id);
 	const int n = (int)(sizeof kSearchShots / sizeof kSearchShots[0]);
 	if (!circuitWindows().empty()) cmdsearch::show(circuitWindows().back(), kSearchShots[std::max(0, std::min(n - 1, gPage))]);
-}
-
-// --dialog whatsnew-panel [--page N]: What's New with the Actions panel's card open.
-void CALLBACK panelCardTimer(HWND, UINT, UINT_PTR id, DWORD) {
-	KillTimer(nullptr, id);
-	whatsnew::showPanelCard();
 }
 
 void CALLBACK screenshotTimer(HWND, UINT, UINT_PTR id, DWORD) {
@@ -1328,7 +1322,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		}
 		if (a == "--side-menu") { gSideMenu = true; continue; }
 		if (a == "--parts-note-focus") { gNoteFocus = true; continue; }
-		if (a == "--settings-side-panel") { setPreferencesSidePanel(); continue; }
+		if (a == "--settings-side-panel") { setPreferencesScroll(SettingsRow::SidePanel); continue; }
 		if (a == "--palette-sort" && i + 1 < argc) {
 			const std::string v = U(argv[++i]);
 			gPaletteSort = v == "name" ? CL_PALETTE_SORT_NAME : v == "inputs" ? CL_PALETTE_SORT_INPUTS : CL_PALETTE_SORT_DEFAULT;
@@ -1437,7 +1431,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 			        : d == "feedback" ? CMD_FEEDBACK : d == "help" ? -3 : d == "quit" ? CMD_QUIT : d == "gate-settings" ? CMD_GATE_SETTINGS
 			        : d == "rename" ? -6 : d == "alert" ? -5 : d == "about" ? CMD_ABOUT : d == "start-menu" ? -7 : d == "bad-link" ? -8
 			        : d == "welcome" ? -1 : d == "whatsnew" ? -2 : d == "tour" ? -4 : d == "switcher" ? -10
-			        : d == "customize-actions" ? CMD_CUSTOMIZE_ACTIONS : d == "show-me-around" ? -12 : d == "whatsnew-panel" ? -13
+			        : d == "customize-actions" ? CMD_CUSTOMIZE_ACTIONS : d == "show-me-around" ? -12
 			        : d == "privacy-sheet" ? -14 : d == "whats-sent" ? -15 : d == "command-search" ? -16 : 0;
 			if (d == "feedback-sending" || d == "feedback-failed" || d == "feedback-sent" || d == "feedback-capped" || d == "feedback-summary") {
 				gDialog = -11;
@@ -1682,9 +1676,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 	if (gDialog == -15) SetTimer(nullptr, 0, 400, whatsSentTimer);
 	if (gDialog == -4 && !circuitWindows().empty()) welcome::startTour(circuitWindows().back());
 	if (gDialog == -12) SetTimer(nullptr, 0, 900, showMeAroundTimer);
-	if (gDialog == -13) SetTimer(nullptr, 0, 900, panelCardTimer);
 	if (gDialog == -2 && !circuitWindows().empty()) whatsnew::show(circuitWindows().back(), gPage);
-	if (gDialog == -13 && !circuitWindows().empty()) whatsnew::show(circuitWindows().back(), gPage);
 	if (gDialog == -3 && !circuitWindows().empty()) help::show(circuitWindows().back(), gHelpPage);
 	if (gDialog == -5) SetTimer(nullptr, 0, 400, alertTimer);
 	if (gDialog == -6) SetTimer(nullptr, 0, 400, renameTimer);
@@ -1732,8 +1724,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 		splash::hideSoon([syncLinks] {
 			for (CircuitWindow* w : circuitWindows()) w->present();
 			CircuitWindow* front = circuitWindows().empty() ? nullptr : circuitWindows().front();
-			if (!welcome::offer(front) && !whatsnew::offer(front))
-				SetTimer(nullptr, 0, 300, recoveryTimer);
+			// (What's New closed without opening anything: that work is offered then.)
+			auto recover = [] { SetTimer(nullptr, 0, 300, recoveryTimer); };
+			if (!welcome::offer(front) && !whatsnew::offer(front, recover)) recover();
 			// Crash reports and usage stats, asked once (Privacy.h): for anyone
 			// past the welcome who hasn't been, as a sheet over the circuit once
 			// it has the keys (after What's New, before Show Me Around).

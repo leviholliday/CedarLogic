@@ -575,8 +575,6 @@ jobs:
           timeout 90 "$A" --dark --dialog bad-link --screenshot "$PWD/renders/link-bad-dark.png" res/samples/practice.cdl || true
           timeout 90 "$A" --dialog about --screenshot "$PWD/renders/about.png" || true
           timeout 90 "$A" --dark --dialog about --screenshot "$PWD/renders/about-dark.png" || true
-          # What's New's Actions panel card ("Show or Hide It..." on the Also new page).
-          timeout 90 "$A" --dialog whatsnew-panel --page 6 --screenshot "$PWD/renders/whatsnew-panel-card.png" || true
           # A wire's value, shown where the pointer rests on it (and the whole
           # wire lit, in Simulation View).
           timeout 90 "$A" --wire-tag --screenshot "$PWD/renders/wire-tag.png" res/samples/practice.cdl || true
@@ -597,10 +595,11 @@ jobs:
           timeout 90 "$A" --dialog feedback-capped --screenshot "$PWD/renders/feedback-capped.png" res/samples/practice.cdl || true
           timeout 90 "$A" --dialog feedback-summary --screenshot "$PWD/renders/feedback-summary.png" res/samples/practice.cdl || true
           timeout 90 "$A" --dark --dialog feedback-sent --screenshot "$PWD/renders/feedback-sent-dark.png" res/samples/practice.cdl || true
-          # The 0.4 tour: the intro, six chapters and the last page. (It's drawn in the
-          # brand's own look, so the dark run is the same pictures, kept to show it.)
-          for p in 0 1 2 3 4 5 6 7; do timeout 90 "$A" --dialog whatsnew --page $p --screenshot "$PWD/renders/whatsnew-$p.png" || true; done
-          for p in 0 1 4 7; do timeout 90 "$A" --dark --dialog whatsnew --page $p --screenshot "$PWD/renders/whatsnew-$p-dark.png" || true; done
+          # What's New in CedarLogic 4.2, as it opens and with the keyboard's ring on a Try It,
+          # Release Notes and Start Building. (It's drawn in the brand's own look, so the
+          # dark run is the same picture, kept to show it.)
+          for p in 0 1 5 6; do timeout 90 "$A" --dialog whatsnew --page $p --screenshot "$PWD/renders/whatsnew-$p.png" || true; done
+          timeout 90 "$A" --dark --dialog whatsnew --screenshot "$PWD/renders/whatsnew-0-dark.png" || true
           timeout 90 "$A" --dialog help --screenshot "$PWD/renders/help.png" || true
           timeout 90 "$A" --dark --dialog help --help-page editing --screenshot "$PWD/renders/help-editing-dark.png" || true
           timeout 90 "$A" --dialog help --help-page first --screenshot "$PWD/renders/help-first.png" || true
@@ -748,7 +747,7 @@ jobs:
                       "each of the four choices sticks" "updates only" "a first launch plays the full intro, with the sound, whatever the choice" \
                       "by default a later launch plays the short intro, silently" "Full intro: a later launch plays the full intro, with no sound" \
                       "Classic launch screen: a later launch plays no intro" "None: a later launch has no launch screen at all" \
-                      "after an update plays the update's intro, with the sound, whatever the choice" "None never skips an intro that's owed" \
+                      "after an update from before 0.4 plays the update's intro, with the sound, whatever the choice" "None never skips an intro that's owed" \
                       "Play the Intro is among the actions" "Help > Play the Intro is in the menu bar" "Play the Intro plays" \
                       "the once-only keys are left" "the short intro plays"; do
             grep "^PASS intro: .*$want" rail-check.log > /dev/null || { echo "::error::intro check missing or failed: $want"; exit 1; }
@@ -785,7 +784,11 @@ jobs:
                       "after it closes by Learn Logic it starts" "after it closes by a template it starts" \
                       "after it closes by Just Start / a blank canvas it starts" "after it closes by the shortcuts it starts" \
                       "after it closes by Skip / Escape it starts" "show me around: and starts right after it" \
-                      "never over What's New; after it closes it starts" "about: \"Questions? cedarlogic@proton.me\", a mailto link" \
+                      "never over What's New; after it closes it starts" \
+                      "what's new: never on a new install" "what's new: shown once after an update from 0.4 or later" \
+                      "what's new: not shown twice" "what's new: Escape closes it, and no older What's New comes after it" \
+                      "what's new: Try It 4 closes it and opens Settings at Appearance" \
+                      "about: \"Questions? cedarlogic@proton.me\", a mailto link" \
                       "settings: the wheel over a closed choice leaves its value"; do
             grep -F "PASS " rail-check.log | grep -F -- "$want" > /dev/null || { echo "::error::panel/tour check missing or failed: $want"; exit 1; }
           done

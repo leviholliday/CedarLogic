@@ -252,6 +252,7 @@ void Prefs::load() {
 			introAtLaunch = saved >= 0 ? saved : intro::settleAtLaunch(hadOld, hadOld && readBool(k, "introEveryLaunch", false));
 		}
 		seenWhatsNew = readString(k, "seenWhatsNew", seenWhatsNew);
+		seenWhatsNewScreen = readString(k, "seenWhatsNewScreen", seenWhatsNewScreen);
 		exportGrid = readBool(k, "exportGrid", exportGrid);
 		exportInfo = readBool(k, "exportInfo", exportInfo);
 		exportWorks = readBool(k, "exportWorks", exportWorks);
@@ -408,6 +409,7 @@ void Prefs::saveTo(const std::string& path) const {
 	g_key_file_set_string(k, kGroup, "introUpdatePlayed", introUpdatePlayed.c_str());
 	g_key_file_set_string(k, kGroup, "introAtLaunch", intro::atLaunchKey(introAtLaunch));
 	g_key_file_set_string(k, kGroup, "seenWhatsNew", seenWhatsNew.c_str());
+	g_key_file_set_string(k, kGroup, "seenWhatsNewScreen", seenWhatsNewScreen.c_str());
 	g_key_file_set_boolean(k, kGroup, "exportGrid", exportGrid);
 	g_key_file_set_boolean(k, kGroup, "exportInfo", exportInfo);
 	g_key_file_set_boolean(k, kGroup, "exportWorks", exportWorks);

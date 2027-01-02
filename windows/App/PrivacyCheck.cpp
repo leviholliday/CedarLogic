@@ -758,6 +758,29 @@ void statsAskChecks(CircuitWindow* w) {
 	pump(1.2);
 	check(!privacy::sheetOpen() && !privacy::statsAskDue(), "stats ask: so it doesn't follow the first-run question");
 
+	// ---- After a normal update from before 0.4: one What's New, then the question, never both.
+	updatedFrom(older.c_str());
+	prefs().hasSeenWelcome = true;
+	prefs().seenWhatsNew = "0.3";
+	prefs().seenWhatsNewScreen.clear();
+	const bool offered = whatsnew::offer(w);
+	privacy::askWhenReady();
+	pump(1.6);
+	check(offered && whatsnew::isOpen() && privacy::statsAskDue() && privacy::watching() && !privacy::sheetOpen(),
+	      "stats ask: due with What's New up -- it waits");
+	if (whatsnew::window()) bringToFront(whatsnew::window());
+	pressKey(VK_ESCAPE);
+	pump(0.2);
+	const bool newsGone = !whatsnew::isOpen();
+	const bool afterNews = waitFor([] { return privacy::statsAskOpen() && privacy::askWindow() != nullptr; }, 5);
+	check(newsGone && afterNews && !whatsnew::isOpen(), "stats ask: Escape closes What's New, and then the question comes up");
+	check(iniHas(std::string("seenWhatsNewScreen=") + whatsnew::kVersion) && iniHas(std::string("seenWhatsNew=") + whatsnew::kTourVersion),
+	      "stats ask: What's New saved as seen, the 0.4 tour's key with it");
+	if (privacy::askWindow()) bringToFront(privacy::askWindow());
+	pressKey(VK_ESCAPE);
+	pump(0.6);
+	check(!whatsnew::offer(w) && !privacy::sheetOpen(), "stats ask: ...and the next launch shows neither again");
+
 	// ---- It waits for Show Me Around (pending or on), never holding it back.
 	updatedFrom(older.c_str());
 	prefs().showMeAroundSeen = false;

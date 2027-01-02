@@ -1162,11 +1162,11 @@ RECT windowArea(HMONITOR splashScreen, float& scale, CircuitWindow* over) {
 // ---- What it says ------------------------------------------------------------------
 
 // Which intro the saved settings say a launch is owed (none in the usual
-// case). The same tests as the launch screen's first-launch look and What's
-// New, so it can't disagree with them.
+// case): the first launch's, or an update's from before 0.4 (the 0.4 tour's
+// key; later updates get What's New without the full intro).
 Trigger owed(const Prefs& p) {
 	if (!p.hasSeenWelcome && !p.firstLaunchPlayed && !p.introFirstLaunchPlayed) return Trigger::First;
-	if (p.hasSeenWelcome && p.seenWhatsNew != whatsnew::kVersion && p.introUpdatePlayed != whatsnew::kVersion) return Trigger::Update;
+	if (p.hasSeenWelcome && p.seenWhatsNew != whatsnew::kTourVersion && p.introUpdatePlayed != whatsnew::kTourVersion) return Trigger::Update;
 	return Trigger::None;
 }
 
@@ -1232,7 +1232,7 @@ std::string atLaunchHint(int c) {
 
 void markPlayed(Trigger t) {
 	if (t == Trigger::First) prefs().introFirstLaunchPlayed = true;
-	else if (t == Trigger::Update) prefs().introUpdatePlayed = whatsnew::kVersion;
+	else if (t == Trigger::Update) prefs().introUpdatePlayed = whatsnew::kTourVersion;
 	else return;   // every launch's, or a short one: nothing to keep
 	prefs().save();
 }
