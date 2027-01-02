@@ -226,7 +226,8 @@ private struct QuitView: View {
     }
 }
 
-private struct VisualEffectBlur: NSViewRepresentable {
+/// What's behind the window, blurred (the Search Commands box has it too).
+struct VisualEffectBlur: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
         v.material = .hudWindow

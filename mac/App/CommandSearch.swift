@@ -251,7 +251,6 @@ final class CommandSearchModel: ObservableObject {
     var maxRows = 9
     var chose: (CommandSearch.Entry) -> Void = { _ in }
     var cancelled: () -> Void = {}
-    var resized: () -> Void = {}
     var say: (String) -> Void = { _ in }
 
     init(_ all: [CommandSearch.Entry], query: String) {
@@ -275,7 +274,6 @@ final class CommandSearchModel: ObservableObject {
     private func refilter() {
         shown = CommandSearch.search(all, query)
         selected = 0
-        resized()
         say(spoken)
     }
 
@@ -315,13 +313,16 @@ struct CommandSearchView: View {
     @State private var hover: Int?
 
     static let fieldHeight: CGFloat = 54, rowHeight: CGFloat = 38, footHeight: CGFloat = 32, pad: CGFloat = 8, messageHeight: CGFloat = 64
-    static let radius: CGFloat = 12
+    static let radius: CGFloat = 16
 
     /// The dimmer text (a command's menus, the footer): ink at these, 4.5:1 or
     /// more on the box and on the chosen row, for every app colour, light and
     /// dark (--command-search-check works it out).
     static let secondary = 0.7, secondaryOnSelected = 0.85
-    static func paper(_ dark: Bool) -> Contrast.RGB { dark ? rgb(28, 31, 37) : rgb(250, 250, 252) }
+    /// The canvas's own near-black (CLChrome.canvas), or near-white, over a
+    /// blur of what's behind, as the Quit question's card is.
+    static func paper(_ dark: Bool) -> Contrast.RGB { dark ? rgb(19, 21, 25) : rgb(250, 250, 252) }
+    static let paperOpacity = 0.9
     static func ink(_ dark: Bool) -> Contrast.RGB { dark ? rgb(226, 230, 238) : rgb(30, 33, 40) }
     private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Contrast.RGB { (r / 255, g / 255, b / 255) }
     static func selection(_ dark: Bool) -> Double { dark ? 0.26 : 0.16 }
@@ -337,7 +338,7 @@ struct CommandSearchView: View {
         let accent = prefs.accentColor(dark: dark)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(ink.opacity(0.5))
+                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(accent)
                     .accessibilityHidden(true)
                 TextField("", text: $model.query)
                     .textFieldStyle(.plain)
@@ -354,7 +355,10 @@ struct CommandSearchView: View {
             }
             .padding(.horizontal, 18)
             .frame(height: Self.fieldHeight)
-            Rectangle().fill(ink.opacity(0.1)).frame(height: 1)
+            // The wire under the field: lit in the app colour, fading along it
+            // (CommandSearchBox sends a pulse down it as the box opens).
+            Rectangle().fill(LinearGradient(colors: [accent.opacity(0.7), ink.opacity(0.12)], startPoint: .leading, endPoint: .trailing)).frame(height: 1)
+            Group {
             if model.shown.isEmpty {
                 Text(model.message).font(.system(size: 13)).foregroundStyle(ink.opacity(Self.secondary))
                     .lineLimit(2).multilineTextAlignment(.center)
@@ -363,6 +367,11 @@ struct CommandSearchView: View {
             } else {
                 results(accent)
             }
+            }
+            // The list changes at once; only the card's edge glides to it.
+            .transaction(value: model.visibleRows) { $0.animation = nil }
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .clipped()
             Rectangle().fill(ink.opacity(0.08)).frame(height: 1)
             HStack {
                 Text("\u{2191}\u{2193} choose    \u{21A9} runs it    esc closes").accessibilityHidden(true)
@@ -373,10 +382,15 @@ struct CommandSearchView: View {
             .padding(.horizontal, 18)
             .frame(height: Self.footHeight)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Contrast.color(Self.paper(dark)))
+        .background {
+            ZStack {
+                VisualEffectBlur()
+                Contrast.color(Self.paper(dark)).opacity(Self.paperOpacity)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(ink.opacity(dark ? 0.18 : 0.14)))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(LinearGradient(colors: dark ? [.white.opacity(0.24), .white.opacity(0.09)] : [.black.opacity(0.08), .black.opacity(0.16)],
+                                                                                                                startPoint: .top, endPoint: .bottom)))
         .tint(accent)
         .environment(\.colorScheme, dark ? .dark : .light)
         .accessibilityElement(children: .contain)
@@ -424,7 +438,15 @@ struct CommandSearchView: View {
         .opacity(e.enabled ? 1 : 0.45)
         .padding(.leading, 6).padding(.trailing, 10)
         .frame(height: Self.rowHeight)
-        .background(RoundedRectangle(cornerRadius: 8).fill(on ? accent.opacity(Self.selection(dark)) : ink.opacity(hover == k ? 0.05 : 0)))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+            if on {
+                shape.fill(LinearGradient(colors: [accent.opacity(Self.selection(dark)), accent.opacity(Self.selection(dark) * 0.55)], startPoint: .leading, endPoint: .trailing))
+                    .overlay(shape.strokeBorder(accent.opacity(0.45)))
+            } else if hover == k {
+                shape.fill(ink.opacity(0.06))
+            }
+        }
         .contentShape(Rectangle())
         .onHover { h in hover = h ? k : (hover == k ? nil : hover) }
         .onTapGesture { model.choose(k) }
@@ -432,6 +454,30 @@ struct CommandSearchView: View {
         .accessibilityLabel(e.spoken)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.choose(k) }
+    }
+}
+
+/// The card in its window, which stays one size, with room round it for the
+/// shadow: the card alone grows and shrinks with the results.
+struct CommandSearchStage: View {
+    @ObservedObject var model: CommandSearchModel
+    let width: CGFloat
+    /// Room round the card for its shadow.
+    static let margin: CGFloat = 56
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: CommandSearchView.radius, style: .continuous)
+        CommandSearchView(model: model)
+            .frame(width: width, height: CommandSearchView.height(rows: model.visibleRows))
+            // Only round the card: under it, it would darken the blur.
+            .background {
+                shape.fill(.black).shadow(color: .black.opacity(Prefs.shared.dark ? 0.55 : 0.28), radius: 20, y: 10)
+                    .overlay(shape.fill(.black).blendMode(.destinationOut))
+                    .compositingGroup()
+            }
+            .animation(Splash.reduceMotion ? nil : .easeOut(duration: 0.14), value: model.visibleRows)
+            .padding(Self.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -455,6 +501,12 @@ final class CommandSearchPanel: NSPanel {
     /// The menus' shortcuts wait while it's up (⌘W would close the circuit's
     /// tab behind it): only the ones for editing text work, in the field.
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        // Its own shortcut (⌘K, or what it's been changed to) again: closed.
+        // Not the key still held down from opening it.
+        if let own = ShortcutStore.shared.combo(.searchCommands), own.isMenuShortcut, KeyCombo(event: e) == own {
+            if !e.isARepeat { model?.cancelled() }
+            return true
+        }
         let f = e.modifierFlags.intersection([.command, .option, .control, .shift])
         guard f.contains(.command) else { return super.performKeyEquivalent(with: e) }
         if [123, 124, 125, 126, 51, 117].contains(e.keyCode), !f.contains(.option), !f.contains(.control) { return false }
@@ -480,6 +532,10 @@ final class CommandSearchBox {
     private var clicks: Any?
     private var observers: [NSObjectProtocol] = []
     private var isClosed = false
+    /// What moves as it opens and closes: the card with its shadow, and the pulse.
+    private let stage = NSView()
+    private let wire = CALayer()
+    private let cardWidth: CGFloat
 
     private static let width: CGFloat = 600, minWidth: CGFloat = 340, belowTop: CGFloat = 62, minRows = 3, mostRows = 9
 
@@ -488,6 +544,7 @@ final class CommandSearchBox {
         hadWindow = parent != nil
         model = CommandSearchModel(all, query: query)
         let area = Self.area(parent)
+        cardWidth = max(Self.minWidth, min(Self.width, area.width - 32)).rounded()
         let room = area.height - Self.belowTop - CommandSearchView.height(rows: 1) + CommandSearchView.rowHeight - 16
         model.maxRows = max(Self.minRows, min(Self.mostRows, Int(room / CommandSearchView.rowHeight)))
         panel = CommandSearchPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -495,17 +552,27 @@ final class CommandSearchBox {
         panel.model = model
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false   // the card draws its own, which moves with it
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.appearance = NSAppearance(named: Prefs.shared.dark ? .darkAqua : .aqua)
-        let host = NSHostingView(rootView: CommandSearchView(model: model))
+        // At the top of the window, in the middle, with room for the longest list.
+        let m = CommandSearchStage.margin
+        let size = NSSize(width: cardWidth + 2 * m, height: CommandSearchView.height(rows: model.maxRows) + 2 * m)
+        panel.setFrame(NSRect(x: (area.midX - size.width / 2).rounded(), y: (area.maxY - Self.belowTop + m - size.height).rounded(),
+                              width: size.width, height: size.height), display: false)
+        let root = NSView(frame: NSRect(origin: .zero, size: size))
+        root.wantsLayer = true
+        stage.frame = root.bounds
+        stage.wantsLayer = true
+        let host = NSHostingView(rootView: CommandSearchStage(model: model, width: cardWidth))
         host.sizingOptions = []
-        panel.contentView = host
-        place()
-        model.resized = { [weak self] in self?.place() }
+        host.frame = stage.bounds
+        stage.addSubview(host)
+        root.addSubview(stage)
+        panel.contentView = root
         model.cancelled = { [weak self] in self?.close() }
         model.chose = { [weak self] e in self?.close(running: e) }
         model.say = { announce($0) }
@@ -516,24 +583,105 @@ final class CommandSearchBox {
         parent?.frame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
     }
 
-    /// At the top of the window, in the middle, its size for what it lists.
-    private func place() {
-        let a = Self.area(parent)
-        let w = max(Self.minWidth, min(Self.width, a.width - 32)).rounded(), h = CommandSearchView.height(rows: model.visibleRows)
-        panel.setFrame(NSRect(x: (a.midX - w / 2).rounded(), y: (a.maxY - Self.belowTop - h).rounded(), width: w, height: h), display: true)
-        panel.invalidateShadow()
+    /// The card in its window, and on the screen.
+    private var cardInWindow: NSRect {
+        let m = CommandSearchStage.margin, h = CommandSearchView.height(rows: model.visibleRows)
+        return NSRect(x: m, y: panel.frame.height - m - h, width: cardWidth, height: h)
+    }
+    var cardFrame: NSRect { cardInWindow.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY) }
+
+    // MARK: Opening and closing
+
+    /// Both are Core Animation's, which macOS draws apart from the app: work
+    /// here (reading the menus, running the command) can't make them stutter.
+    /// Neither is waited for: the keyboard is in the field from the first frame.
+    static let openTime = 0.2, fadeInTime = 0.1, closeTime = 0.11, pulseTime = 0.42
+
+    /// Smaller by `scale` about the card's top middle, and `up` points higher.
+    private func small(_ scale: CGFloat, up: CGFloat) -> CATransform3D {
+        let x = stage.bounds.midX, y = stage.bounds.height - CommandSearchStage.margin
+        var t = CATransform3DMakeTranslation(x, y + up, 0)
+        t = CATransform3DScale(t, scale, scale, 1)
+        return CATransform3DTranslate(t, -x, -y, 0)
+    }
+
+    private func animateOpen() {
+        guard let layer = stage.layer else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = Self.fadeInTime
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(fade, forKey: "fade")
+        guard !Splash.reduceMotion else { return }
+        let grow = CABasicAnimation(keyPath: "transform")
+        grow.fromValue = small(0.965, up: 10)
+        grow.toValue = CATransform3DIdentity
+        grow.duration = Self.openTime
+        grow.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+        layer.add(grow, forKey: "grow")
+        pulse(on: layer)
+    }
+
+    /// A signal down the wire under the field, once.
+    private func pulse(on layer: CALayer) {
+        let m = CommandSearchStage.margin, length: CGFloat = 170
+        wire.frame = CGRect(x: m, y: stage.bounds.height - m - CommandSearchView.fieldHeight - 1.5, width: cardWidth, height: 2)
+        wire.masksToBounds = true
+        let spark = CAGradientLayer()
+        let c = NSColor(Prefs.shared.accentColor(dark: Prefs.shared.dark))
+        spark.colors = [c.withAlphaComponent(0).cgColor, c.cgColor, c.withAlphaComponent(0).cgColor]
+        spark.locations = [0, 0.8, 1]
+        spark.startPoint = CGPoint(x: 0, y: 0.5)
+        spark.endPoint = CGPoint(x: 1, y: 0.5)
+        spark.frame = CGRect(x: cardWidth, y: 0, width: length, height: 2)   // where it ends: past the edge, unseen
+        wire.addSublayer(spark)
+        layer.addSublayer(wire)
+        let run = CABasicAnimation(keyPath: "position.x")
+        run.fromValue = -length / 2
+        run.toValue = cardWidth + length / 2
+        run.duration = Self.pulseTime
+        run.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        spark.add(run, forKey: "run")
+    }
+
+    private func animateClose(then done: @escaping @MainActor () -> Void) {
+        guard let layer = stage.layer else { done(); return }
+        // From wherever it is, if it's still opening.
+        let now = layer.presentation()
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = now?.opacity ?? 1
+        fade.toValue = 0
+        let shrink = CABasicAnimation(keyPath: "transform")
+        shrink.fromValue = now?.transform ?? CATransform3DIdentity
+        shrink.toValue = small(0.98, up: 5)
+        let both = CAAnimationGroup()
+        both.animations = Splash.reduceMotion ? [fade] : [fade, shrink]
+        both.duration = Self.closeTime
+        both.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        both.fillMode = .forwards
+        both.isRemovedOnCompletion = false
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { done() } }
+        layer.removeAnimation(forKey: "fade")
+        layer.removeAnimation(forKey: "grow")
+        layer.add(both, forKey: "close")
+        CATransaction.commit()
     }
 
     func open() {
-        panel.alphaValue = Splash.reduceMotion ? 1 : 0
+        // Laid out first, so its first frame is the whole card.
+        panel.contentView?.layoutSubtreeIfNeeded()
         parent?.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
-        if !Splash.reduceMotion {
-            NSAnimationContext.runAnimationGroup { c in c.duration = 0.12; panel.animator().alphaValue = 1 }
-        }
+        focusField()
+        animateOpen()
         // A click on the window behind closes it, and does nothing else.
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] e in
-            guard let self, let parent = self.parent, e.window === parent else { return e }
+            guard let self else { return e }
+            // The window behind, or the card's shadow over it.
+            let outside = e.window === self.panel && !self.cardInWindow.contains(e.locationInWindow)
+            guard outside || (self.parent != nil && e.window === self.parent) else { return e }
             self.close()
             return nil
         }
@@ -579,12 +727,8 @@ final class CommandSearchBox {
         parent?.removeChildWindow(panel)
         if !leftFor { parent?.makeKeyAndOrderFront(nil) }
         let p = panel
-        if Splash.reduceMotion {
-            p.orderOut(nil)
-        } else {
-            NSAnimationContext.runAnimationGroup({ c in c.duration = 0.1; p.animator().alphaValue = 0 },
-                                                 completionHandler: { MainActor.assumeIsolated { p.orderOut(nil) } })
-        }
+        p.ignoresMouseEvents = true   // on its way out
+        animateClose { p.orderOut(nil) }
         closed(e, parent)
     }
 }
