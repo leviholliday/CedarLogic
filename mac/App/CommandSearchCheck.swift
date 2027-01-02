@@ -177,9 +177,9 @@ enum CommandSearchCheck {
         check(m.shown.isEmpty && m.message.hasPrefix("Type part of"), "it opens empty, saying what to type")
         press(36)
         check(ran.isEmpty, "Return with nothing listed does nothing")
-        let top = b.panel.frame.maxY
+        let top = b.cardFrame.maxY, short = b.cardFrame.height, window = b.panel.frame
         m.query = "tab"
-        check(m.shown.count >= 3 && m.selected == 0 && b.panel.frame.maxY == top && abs(b.panel.frame.midX - w.frame.midX) <= 1, "typing lists what matches, the first chosen; the box grows down from its place")
+        check(m.shown.count >= 3 && m.selected == 0 && b.cardFrame.maxY == top && b.cardFrame.height > short && b.panel.frame == window && abs(b.cardFrame.midX - w.frame.midX) <= 1, "typing lists what matches, the first chosen; the card grows down from its place, its window staying the same size")
         press(125); press(125); press(126)
         check(m.selected == 1, "↓ ↓ ↑: the second")
         press(48); press(48, .shift)
@@ -203,24 +203,27 @@ enum CommandSearchCheck {
         for (code, ch) in [(17, "t"), (34, "i"), (2, "d"), (16, "y")] as [(UInt16, String)] { b.panel.sendEvent(key(code, ch, in: b.panel)) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         check(m.query == "tidy" && m.entry?.title.hasPrefix("Tidy Up") == true, "letters go in it (\"\(m.query)\")")
-        check(b.panel.performKeyEquivalent(with: key(17, "t", .command, in: b.panel)) && b.panel.performKeyEquivalent(with: key(40, "k", .command, in: b.panel)) && cancelled == 1,
+        check(b.panel.performKeyEquivalent(with: key(17, "t", .command, in: b.panel)) && b.panel.performKeyEquivalent(with: key(2, "d", .command, in: b.panel)) && cancelled == 1,
               "the menus' shortcuts wait while it's up")
         _ = b.panel.performKeyEquivalent(with: key(13, "w", .command, in: b.panel))
         check(cancelled == 2, "⌘W closes the box, not the tab behind it")
+        check(b.panel.performKeyEquivalent(with: key(40, "k", .command, in: b.panel)) && cancelled == 3, "⌘K again closes it")
         check(b.panel.canBecomeKey && !b.panel.canBecomeMain, "it takes the keyboard; the circuit's window stays the main one")
         for (size, rows) in [(NSSize(width: 1280, height: 800), 9), (NSSize(width: 700, height: 480), 7), (NSSize(width: 360, height: 220), 3)] {
             let small = NSWindow(contentRect: NSRect(origin: NSPoint(x: -6000, y: -6000), size: size), styleMask: [.borderless], backing: .buffered, defer: true)
             small.isReleasedWhenClosed = false
             let s = CommandSearchBox(CommandSearch.collect(sampleBar()), over: small, query: "e")
-            check(s.model.maxRows == rows && s.panel.frame.width <= size.width - 20, "over a \(Int(size.width)) by \(Int(size.height)) window: \(s.model.maxRows) rows at most, \(Int(s.panel.frame.width)) wide")
+            check(s.model.maxRows == rows && s.cardFrame.width <= size.width - 20, "over a \(Int(size.width)) by \(Int(size.height)) window: \(s.model.maxRows) rows at most, \(Int(s.cardFrame.width)) wide")
         }
     }
 
     private static func looks() {
         var worst = (99.0, "")
         for dark in [false, true] {
-            let paper = CommandSearchView.paper(dark), ink = CommandSearchView.ink(dark)
-            for a in 0..<7 {
+            let ink = CommandSearchView.ink(dark)
+            // Whatever is behind the card's blur, black to white.
+            for (behind, a) in [0.0, 1.0].flatMap({ b in (0..<7).map { (b, $0) } }) {
+                let paper = Contrast.over(CommandSearchView.paper(dark), CommandSearchView.paperOpacity, (behind, behind, behind))
                 var r = 0.0, g = 0.0, b = 0.0
                 cl_accent_color(Int32(a), dark, &r, &g, &b)
                 let chosen = Contrast.over((r, g, b), CommandSearchView.selection(dark), paper)
@@ -366,6 +369,13 @@ enum CommandSearchCheck {
         check(b?.model.entry?.title == "Close Split", "Close Split found")
         post(53, "\u{1b}")
         check(await until { CommandSearch.box == nil && w.isKeyWindow } && doc.pageCount == pages + 1, "Escape closes it, running nothing")
+
+        b = await open()
+        check(b != nil, "⌘K opens it again")
+        post(40, "k", .command)
+        check(await until { CommandSearch.box == nil && w.isKeyWindow }, "⌘K with it open closes it")
+        await wait(0.3)
+        check(CommandSearch.box == nil, "and it stays closed")
 
         b = await open()
         await type("unlock all parts")
