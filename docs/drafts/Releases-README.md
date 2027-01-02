@@ -54,7 +54,7 @@ scoop bucket add cedarlogic https://github.com/leviholliday/scoop-cedarlogic
 scoop install cedarlogic/cedarlogic
 ```
 
-Or download the installer from the [newest release](../../releases/latest): **`CedarLogic-<version>-Windows-Setup-x64.exe`** for most PCs and laptops, or **`-ARM64.exe`** for Windows on ARM (Snapdragon). If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The commands above don't show that warning. To run it without installing, take the portable zip, `CedarLogic-<version>-Windows-x64.zip` (or `-ARM64.zip`).
+Or download the installer from the [newest release](../../releases/latest): **`CedarLogic-<version>-Windows-Setup-x64.exe`** for most PCs and laptops, or **`-ARM64.exe`** for Windows on ARM (Snapdragon). It's signed, but Windows may still say "Windows protected your PC" while the signature is new: click **More info**, then **Run anyway**. The commands above don't show that warning. To run it without installing, take the portable zip, `CedarLogic-<version>-Windows-x64.zip` (or `-ARM64.zip`).
 
 It installs just for you, in the Start menu. `.cdl` files open in it, and Settings › Apps removes it. It keeps itself up to date.
 
@@ -101,7 +101,8 @@ Switching back from Beta to Normal never takes you back to an older version; you
 - **Every release has a signed list of its files.** `SHA256SUMS` gives each file's size and SHA-256, and `SHA256SUMS.sig` is its Ed25519 signature, made with CedarLogic's update key. The list names its own release, so it can't be passed off as another one. The Windows and Linux one-line installs refuse a file that doesn't match it.
 - **Homebrew** checks the disk image against the SHA-256 written in the cask.
 - **The apps' own updates are signed too.** The Mac app takes an update only if its EdDSA signature matches the key built into the app (`appcast-native.xml` and `appcast-native-beta.xml` here are the update feeds it reads). The Windows and Linux apps check each update against the signed list.
-- **Not signed by Apple or Microsoft yet.** The Mac app isn't notarized and the Windows installer has no code-signing certificate. Both cost money every year, and CedarLogic is a free project. That's why macOS asks for Open Anyway and Windows shows SmartScreen the first time.
+- **The Windows app and its installers are signed** from 4.2 on, with a certificate Windows trusts. SmartScreen may still warn for a while: it takes time to get to know a new signature.
+- **The Mac app isn't notarized by Apple yet.** That costs money every year, and CedarLogic is a free project. It's why macOS asks for Open Anyway the first time.
 
 To check a download yourself (OpenSSL 3), save this as `cedarlogic-update-key.pem`:
 
