@@ -1,6 +1,6 @@
 cask "cedarlogic" do
-  version "4.1.1"
-  sha256 "f1cb55267b6e447c0f31c152f695f1c3b31766b312fe33141cb85c251fbc70c3"
+  version "4.2"
+  sha256 "db5282420dacd994828920d26a6a4e1e4404226da107212de7f42c65d2ea3e40"
 
   url "https://github.com/leviholliday/CedarLogic-Releases/releases/download/v#{version}/CedarLogic-#{version}-Mac.dmg"
   name "CedarLogic"
