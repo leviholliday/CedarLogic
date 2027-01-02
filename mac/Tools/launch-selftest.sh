@@ -61,6 +61,9 @@ STATES=(first normal updated updated04 nolibrary missinglast corruptlast emptyla
 # STATES_ONLY="damaged" mac/Tools/launch-selftest.sh 40: only those states.
 [ -n "${STATES_ONLY:-}" ] && read -ra STATES <<<"$STATES_ONLY"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cl-launch-selftest.XXXXXX")
+# The real path: with a home folder reached through a link (/var), macOS's Open
+# and Save Panel helper climbs its path forever, 10 GB in 30 seconds.
+WORK=$(cd "$WORK" && pwd -P)
 APP="$WORK/CedarLogicLaunchSelfTest.app"
 ID=com.leviholliday.cedarlogic.native.launchselftest
 ditto "$SRC" "$APP"

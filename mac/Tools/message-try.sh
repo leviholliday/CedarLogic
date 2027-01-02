@@ -11,6 +11,9 @@ SRC=mac/build/CedarLogic.app
 [ -d "$SRC" ] || { echo "Build first: mac/build.sh"; exit 1; }
 FILE=${1:-docs/message.json}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cl-message-try.XXXXXX")
+# The real path: with a home folder reached through a link (/var), macOS's Open
+# and Save Panel helper climbs its path forever, 10 GB in 30 seconds.
+WORK=$(cd "$WORK" && pwd -P)
 APP="$WORK/CedarLogicMessageTry.app"
 ditto "$SRC" "$APP"
 P="$APP/Contents/Info.plist"
