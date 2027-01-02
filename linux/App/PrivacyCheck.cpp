@@ -316,6 +316,9 @@ void reaskChecks(CircuitWindow* w) {
 	// What each Try It opens (Tab to it, Enter), then put away; the circuit and the settings as they were.
 	const struct { int tabs; const char* opens; const char* row; } tries[] = {
 		{ 1, "Appearance", "Wire colours:" }, { 2, "New from Template", "" }, { 3, "Search Commands", "" }, { 4, "Appearance", "Sort gates:" } };
+	// (Paused: a counter on a clock saves the count it's at.)
+	const bool wasRunning = w->running();
+	w->setRunning(false);
 	for (const auto& t : tries) {
 		whatsnew::show(w);
 		pump(300);
@@ -360,6 +363,7 @@ void reaskChecks(CircuitWindow* w) {
 		check(circuitChanged.empty(), "what's new: ...the circuit as it was" + circuitChanged);
 		check(settingsChanged.empty(), "what's new: ...and the settings" + settingsChanged);
 	}
+	w->setRunning(wasRunning);
 
 	// ---- In a real launch's order: after Show Me Around, never holding it back.
 	reaskState(false, 0, "1.0");

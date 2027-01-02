@@ -728,7 +728,7 @@ void CALLBACK closeOpened(HWND, UINT, UINT_PTR id, DWORD) {
 	KillTimer(nullptr, id);
 	if (cmdsearch::window()) {
 		g_opened = "Search Commands";
-		PostMessageW(cmdsearch::window(), WM_KEYDOWN, VK_ESCAPE, 0);
+		PostMessageW(cmdsearch::window(), WM_CLOSE, 0, 0);
 		return;
 	}
 	wchar_t title[200] = L"";
@@ -737,7 +737,7 @@ void CALLBACK closeOpened(HWND, UINT, UINT_PTR id, DWORD) {
 	if (Form* f = openPagedForm()) {
 		if (f->page == 1) g_opened += " at Appearance";
 		for (const FormField& x : f->fields) {
-			if (x.label != g_row || x.hwnd == nullptr) continue;
+			if ((x.label != g_row && x.side != g_row) || x.hwnd == nullptr) continue;   // (a picture's label is its side)
 			RECT r, client;
 			GetWindowRect(x.hwnd, &r);
 			MapWindowPoints(nullptr, f->dialog, (POINT*)&r, 2);
