@@ -258,7 +258,7 @@ void glyph(ID2D1RenderTarget* rt, wchar_t g, float x, float y, float size, D2D1_
 }
 
 // ---- The Actions panel's two switches ----------------------------------------------
-// The welcome's page and What's New's "Show or Hide It" card (the Mac's
+// The welcome's page (the Mac's
 // ActionsPanelChoice): the switches beside a small picture of a window with
 // the panel in it. They change the real setting as they're flipped.
 

@@ -15,7 +15,7 @@ An update for **Mac, Windows and Linux**: your own colours for wires, gates and 
 - **NAND only or NOR only: build every other gate yourself.** Choose it in View › Side Panel, then save what you build as parts. New NAND and NOR exercises are in File › New from Template.
 - **Search Commands finds any menu command as you type.** Help › Search Commands (Ctrl+K, or ⌘K on the Mac).
 - **Sort the side panel, reorder its categories or put it on the right.** It's in View › Side Panel. On Linux you can now drag its edge to make it wider, as on Windows.
-- **Help › Release Notes opens what changed in your version.**
+- **Help › Release Notes opens what changed in your version**, and What's New shows once after the update, with buttons to try things.
 - **Windows and Linux: the update question now says what the update does.** You'll see it from the next update on.
 
 ## Fixed

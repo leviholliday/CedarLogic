@@ -125,8 +125,8 @@ it compiles without a Windows machine:
   cedarlogic.netlify.app, with screenshots and a recording of the window:
   `FeedbackCapture`, Media Foundation's H.264 MP4), and Help with search (`Help`); the launch screen with the first launch's sound
   (`Splash`), the first-run welcome (with its Actions panel page: the two
-  switches beside a picture of the window), What's New (its panel card's
-  "Show or Hide It..." opens the same switches) and "Learn Logic: Guided
+  switches beside a picture of the window), What's New (one screen after an
+  update, `CedarWhatsNew.h`) and "Learn Logic: Guided
   Tour", the lesson that builds a circuit with you (`Welcome`), all in the
   brand's look (`Brand`); About, with "Questions? cedarlogic@proton.me" as a
   mailto link; updates from the test
@@ -269,10 +269,10 @@ Direct2D here. And:
   With `--dark` or `--light` for that run, `--sim-view`, `--split` (split
   view), `--focus` (focus mode), `--rename-tab`, or `--dialog
   preferences|shortcuts|truth-table|check|add-gate|library|versions|templates|
-  formula|scope|export|lab-report|feedback|help|welcome|whatsnew|whatsnew-panel|quit|alert|rename|about|
+  formula|scope|export|lab-report|feedback|help|welcome|whatsnew|quit|alert|rename|about|
   start-menu|bad-link|sync|sync-on|sync-code|sync-link|sync-remove|show-me-around` to capture that instead
   (`--truth-tab N`, `--formula "..."`, `--check "..."` for what Check compares
-  with, `--page N` for the welcome, What's New, Show Me Around's stop (0 to 6)
+  with, `--page N` for the welcome, What's New's keyboard ring (1 its first button), Show Me Around's stop (0 to 6)
   or Settings (0 General ... 5 Sync), `--select <text>` or `--place <gate>` for gate settings, `--help-page id`, and
   `--timing out.png [--timing-color]` with the oscilloscope); `--run a,b`
   runs commands by their Shortcuts id first (`draw`, `notes`, `stepClock`, `findNext`, and the

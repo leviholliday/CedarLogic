@@ -1,30 +1,16 @@
 # What's New text for 4.2 (draft)
 
-The apps' What's New **tour** stays at its "0.4" key, so nothing replays; nothing to write there.
+All three apps say it themselves: **What's New in CedarLogic 4.2**, one screen shown once after
+the update (and from Help > What's New in CedarLogic). Its words are in
+`mac/CedarCore/include/CedarWhatsNew.h`, the same for each app. Its key is "4.2"; the 0.4 tour
+it replaces keeps its "0.4" key, so nobody gets the update's full intro again.
 
-## Message for Windows and Linux after updating
+## No message after updating
 
-4.1.1 on Windows and Linux can't say what an update does (that arrived after it), so this
-one-time message does, as `whats-new-4-1-1` did. Add it **first** in `message.json` in
-CedarLogic-Releases (and `docs/message.json`), drop the expired `whats-new-4-1-1`, set `from`
-to release day and `until` about six weeks later, then check it:
-`message_check docs/message.json` (mac/Tools/message_check.cpp).
-
-```json
-{
-  "id": "whats-new-4-2",
-  "from": "YYYY-MM-DD",
-  "until": "YYYY-MM-DD",
-  "platforms": ["linux", "windows"],
-  "eyebrow": "CedarLogic 4.2",
-  "title": "What's new in this update",
-  "text": "Pick your own wire colours, give gates and labels colours, and try NAND only or NOR only in View > Side Panel, with new exercises in File > New from Template. The side panel can be sorted, moved to the right or (on Linux) dragged wider, and Help > Search Commands (Ctrl+K) finds any menu command.",
-  "note": "The full notes are on the website.",
-  "button": "Read the Notes",
-  "later": 3,
-  "url": "https://cedarlogic.netlify.app/whats-new/"
-}
-```
+The one-time `whats-new-4-2` message once drafted here for `message.json` isn't needed: the
+screen above shows on Windows and Linux too. Don't add it, or people would be told twice.
+Drop the expired `whats-new-4-1-1` from `message.json` in CedarLogic-Releases (and
+`docs/message.json`) when convenient, and check it: `message_check docs/message.json`.
 
 ## Website
 

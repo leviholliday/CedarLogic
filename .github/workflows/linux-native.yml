@@ -465,7 +465,7 @@ jobs:
           }
           again window-practice.png --light
           # The Mac's windows, as ported: one picture each.
-          for show in welcome:0 whatsnew:0 whatsnew:1 whatsnew:2 whatsnew:3 whatsnew:4 whatsnew:5 whatsnew:6 whatsnew:7 help truth feedback feedback:1 feedback:2 feedback:3 feedback:4 feedback:5 switcher templates templates:1 tour find find:1 export report scope focus split quit settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 settings:7 welcome:5 privacy privacy:1 whatssent synccode synclink syncpair:0 syncpair:1 syncpair:2 syncpair:3 syncpair:4 syncpair:5 syncconfirm toolbar:0 toolbar:2 toolbar:3 shortcuts quickadd lock about gatesettings rename ram menu menu:1 menu:2 menu:3 menu:4 primary predict:0 predict:1 stepclock:0 stepclock:1 lockinplace:0 lockinplace:1 tidy:0 tidy:1 pagelinks draw:0 draw:1 draw:2 projector:0 projector:1; do
+          for show in welcome:0 whatsnew whatsnew:1 whatsnew:5 whatsnew:6 help truth feedback feedback:1 feedback:2 feedback:3 feedback:4 feedback:5 switcher templates templates:1 tour find find:1 export report scope focus split quit settings:0 settings:1 settings:2 settings:3 settings:4 settings:5 settings:6 settings:7 welcome:5 privacy privacy:1 whatssent synccode synclink syncpair:0 syncpair:1 syncpair:2 syncpair:3 syncpair:4 syncpair:5 syncconfirm toolbar:0 toolbar:2 toolbar:3 shortcuts quickadd lock about gatesettings rename ram menu menu:1 menu:2 menu:3 menu:4 primary predict:0 predict:1 stepclock:0 stepclock:1 lockinplace:0 lockinplace:1 tidy:0 tidy:1 pagelinks draw:0 draw:1 draw:2 projector:0 projector:1; do
             name=$(echo "$show" | tr ':' '-')
             xvfb-run -a -s "-screen 0 1600x1000x24" \
               timeout 60 "$APPIMAGE" --show "$show" --screenshot "renders/show-$name.png" res/samples/practice.cdl || echo "no $show"
@@ -565,12 +565,12 @@ jobs:
           # check to fit in its time; the pictures are the same), light and dark, from a new install's
           # settings: each of its seven stops (walk:N), the first with the Actions panel off
           # (walkoff:0, six stops), each in a 1024x600 window (walksmall:N); and the welcome's
-          # Actions panel page (welcome:2), What's New's card for it (whatsnewpanel),
+          # Actions panel page (welcome:2), What's New,
           # Settings > Actions on and off, and About.
           mkdir -p renders/tour
           [ "$(uname -m)" = x86_64 ] && looks= || looks="light dark"
           for look in $looks; do
-            for show in walk:0 walk:1 walk:2 walk:3 walk:4 walk:5 walk:6 walkoff:0 walksmall:0 walksmall:1 walksmall:2 walksmall:3 walksmall:4 walksmall:5 walksmall:6 welcome:2 whatsnewpanel whatsnew:4 whatsnew:7 settings:4 settingsoff about; do
+            for show in walk:0 walk:1 walk:2 walk:3 walk:4 walk:5 walk:6 walkoff:0 walksmall:0 walksmall:1 walksmall:2 walksmall:3 walksmall:4 walksmall:5 walksmall:6 welcome:2 whatsnew settings:4 settingsoff about; do
               name=$(echo "$show" | tr ':' '-')
               home=$(mktemp -d)
               XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" xvfb-run -a -s "-screen 0 1600x1000x24" \
@@ -793,7 +793,7 @@ jobs:
             ini="$home/config/CedarLogic/native.ini"
             # (Show Me Around seen and the privacy question answered too: these launches are about
             # the intro, and either would come up over the window and take the keys meant for its menu.)
-            printf '[CedarLogic]\nhasSeenWelcome=true\nseenWhatsNew=0.4\nlastSeenVersion=0.4\ncheckUpdates=false\nshowMeAroundSeen=true\nprivacyAsked=true\nprivacyChoice=no\n' > "$ini"
+            printf '[CedarLogic]\nhasSeenWelcome=true\nseenWhatsNew=0.4\nseenWhatsNewScreen=4.2\nlastSeenVersion=0.4\ncheckUpdates=false\nshowMeAroundSeen=true\nprivacyAsked=true\nprivacyChoice=no\n' > "$ini"
             forced=update
             case $how in
               short) forced=; printf 'introUpdatePlayed=0.4\nintroEveryLaunch=true\n' >> "$ini" ;;

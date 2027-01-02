@@ -1417,6 +1417,33 @@ void show(CircuitWindow* from, int page) {
 	fitPage(s);   // now it's on a screen: that screen's room
 }
 
+// Once the window has settled (show's 150 ms) and the page is laid out.
+void scrollToRow(const char* label) {
+	static std::string wanted;
+	wanted = std::string(label) + ":";
+	g_timeout_add(300, [](gpointer) -> gboolean {
+		SettingsWindow* s = g_settings;
+		if (s == nullptr || s->pageWidget == nullptr) return G_SOURCE_REMOVE;
+		std::function<GtkWidget*(GtkWidget*)> find = [&](GtkWidget* w) -> GtkWidget* {
+			if (GTK_IS_LABEL(w) && wanted == gtk_label_get_text(GTK_LABEL(w))) return w;
+			GtkWidget* found = nullptr;
+			if (GTK_IS_CONTAINER(w)) {
+				GList* kids = gtk_container_get_children(GTK_CONTAINER(w));
+				for (GList* l = kids; l && !found; l = l->next) found = find(GTK_WIDGET(l->data));
+				g_list_free(kids);
+			}
+			return found;
+		};
+		GtkWidget* row = find(s->pageWidget);
+		int x = 0, y = 0;
+		if (row && gtk_widget_translate_coordinates(row, s->pageWidget, 0, 0, &x, &y)) {
+			GtkAdjustment* a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(s->scroll));
+			gtk_adjustment_set_value(a, std::max(0.0, std::min((double)y - 24, gtk_adjustment_get_upper(a) - gtk_adjustment_get_page_size(a))));
+		}
+		return G_SOURCE_REMOVE;
+	}, nullptr);
+}
+
 GtkWidget* window() { return g_settings ? g_settings->win : nullptr; }
 
 void pageChanged() {

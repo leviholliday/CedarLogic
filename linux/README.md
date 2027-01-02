@@ -176,8 +176,7 @@ it, each once (`actionsOn04`, `actionsOpen04`, as the Mac's
 `cl.actions.on04` and `cl.actions.open04`); after that, on or off and
 folded are the person's own and stay as they're left. The welcome has a
 page for it ("The Actions panel": the two switches beside a picture of the
-window), and What's New's card for it a "Show or Hide It…" button that
-opens the same switches over the page. Hover and slides draw nothing new
+window). Hover and slides draw nothing new
 each frame (the sliding panel is drawn once and moved), and none of it moves
 when the desktop's animations are off or the frames are slow. Saved as
 `actionsOn`, `actionsCollapsed`, `actionsHoverOpen`, `actionsOrder`,
@@ -234,7 +233,7 @@ every shape and gate style and checks each circuit's truth table. And:
 - `cedarlogic --screenshot out.png [circuit.cdl]` -- opens the window, draws
   it to a PNG and quits (CI runs it against the AppImage)
 - `cedarlogic --show <window> --screenshot out.png [circuit.cdl]` -- the same
-  for one of the app's windows: `welcome:N`, `whatsnew:N`, `help`, `truth`,
+  for one of the app's windows: `welcome:N`, `whatsnew` (`whatsnew:N` with the keyboard's ring on its Nth button), `help`, `truth`,
   `feedback`, `templates`, `tour`, `find`, `find:1` (Find Next and Previous), `export`, `scope`, `focus`,
   `split`, `quit`, `settings:N`, `toolbar:N`, `shortcuts`, `quickadd`,
   `lock`, `about`, `gatesettings`, `rename`, `ram`, `menu`, `primary` (the ☰ menu), `stepclock:N`, `lockinplace:N`, `tidy:N` (its preview: 0 my layout, 1 the full rearrange), `pagelinks`, `draw:N`, `projector:N`, `checkclocked:N` (on a counter),
@@ -245,7 +244,7 @@ every shape and gate style and checks each circuit's truth table. And:
   `walksmall:N` (the same in a 1024x600 window), `search:N` (Search Commands
   with 0 nothing, 1 "tidy", 2 "truth table", 3 nothing found, 4 "split"
   typed), `searchpi:N` (the same in an 800x480 window), `walkoff:N` (with the panel
-  off), `whatsnewpanel` (What's New's Actions panel card), `settingsoff`
+  off), `settingsoff`
   (Settings > Actions with the panel off)
 - `cedarlogic --actions-check` -- the Actions panel without a window: on and
   open for a new install and for every earlier setting (before the panel,

@@ -36,19 +36,27 @@ GtkWidget* window();
 void closeForCheck(int choice);
 }  // namespace welcome
 
-// What's New: after an update, a walk through what's new since the old app,
-// a page a theme, each with a way to try it (the Mac's WhatsNew.swift).
-// Shown once per kVersion to someone who's seen the welcome; Help > What's
-// New brings it back.
+// What's New in CedarLogic 4.2: one screen after the update, five points and
+// a Try It for each that has something to open (the Mac's WhatsNew.swift;
+// the words and when it's due are CedarWhatsNew.h's). Shown once to someone
+// who's seen the welcome; Help > What's New brings it back.
 namespace whatsnew {
+// This screen's key, prefs().seenWhatsNewScreen (never shown).
 extern const char* const kVersion;
+// The 0.4 tour's, prefs().seenWhatsNew: the tour is gone, and its key stays
+// so that only someone from before 0.4 is owed an update's full intro.
+extern const char* const kTourVersion;
 // The version as people see it, CL_VERSION without a last ".0" ("4.1.0" -> "4.1"): the
-// intro's lit digits and the launch screen's title. (kVersion is a key, never shown.)
+// intro's lit digits and the launch screen's title.
 std::string shownVersion();
+// Both keys (not saved).
+void markSeen();
 bool offer(CircuitWindow* window);
-// `panelCard`: with the Actions panel's switches open over the page.
-void show(CircuitWindow* window, int page = 0, bool panelCard = false);
+// `ring`, for pictures: the keyboard's ring on that button (1 the first).
+void show(CircuitWindow* window, int ring = 0);
 GtkWidget* window();
+// What a screen reader is told has the keyboard (for --privacy-check).
+std::string accessibleName();
 }  // namespace whatsnew
 
 // Older names, for main.cpp.

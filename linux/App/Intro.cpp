@@ -378,12 +378,12 @@ void noteArgs(int argc, char** argv) {
 		if (argv[i] && strncmp(argv[i], "--", 2) == 0) gDashArg = true;
 }
 
-// The same test as the launch screen's first-launch look and What's New, so
-// it can't disagree with them.
+// The first launch's, or an update's from before 0.4 (the 0.4 tour's key;
+// later updates get What's New without the full intro).
 Trigger owed(const Prefs& p) {
 	if (!p.hasSeenWelcome && !p.firstLaunchPlayed && !p.introFirstLaunchPlayed) return Trigger::First;
-	const bool whatsNew = p.hasSeenWelcome && p.seenWhatsNew != whatsnew::kVersion;
-	if (whatsNew && p.introUpdatePlayed != whatsnew::kVersion) return Trigger::Update;
+	const bool beforeTour = p.hasSeenWelcome && p.seenWhatsNew != whatsnew::kTourVersion;
+	if (beforeTour && p.introUpdatePlayed != whatsnew::kTourVersion) return Trigger::Update;
 	return Trigger::None;
 }
 Trigger owed() { return owed(prefs()); }
@@ -449,7 +449,7 @@ bool straightIn() {
 // (Every launch's and the short one aren't owed, so there's nothing to keep.)
 void markPlayed(Trigger t) {
 	if (t == Trigger::First) prefs().introFirstLaunchPlayed = true;
-	if (t == Trigger::Update) prefs().introUpdatePlayed = whatsnew::kVersion;
+	if (t == Trigger::Update) prefs().introUpdatePlayed = whatsnew::kTourVersion;
 }
 
 double freezeAt() {
@@ -1572,7 +1572,7 @@ Trigger parse(const char* s) {
 
 int check(GMenuModel* menubar) {
 	setvbuf(stdout, nullptr, _IOLBF, 0);
-	const std::string v = whatsnew::kVersion;
+	const std::string v = whatsnew::kTourVersion;
 
 	// ---- The timeline ----
 	expect(std::fabs(kTotal - 6.07) < 0.005 && std::fabs(kDissolveAt - 5.52) < 0.005,
@@ -1639,7 +1639,7 @@ int check(GMenuModel* menubar) {
 	}
 	const std::string seen = "[CedarLogic]\nhasSeenWelcome=true\nfirstLaunchPlayed=true\nintroFirstLaunchPlayed=true\n";
 	launchWith((seen + "seenWhatsNew=0.3\n").c_str());
-	expect(forLaunch(prefs()) == Trigger::Update, format("the first launch after an update plays the update intro (%s)", name(forLaunch(prefs()))));
+	expect(forLaunch(prefs()) == Trigger::Update, format("the first launch after an update from before 0.4 plays the update intro (%s)", name(forLaunch(prefs()))));
 	expect(hasSound(forLaunch(prefs())), "and it has the sound");
 	bool updateAlways = true;
 	for (int c = 0; c < kAtCount; c++) {

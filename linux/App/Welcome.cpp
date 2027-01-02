@@ -17,6 +17,7 @@
 #include "Window.h"
 
 #include "CedarStatsAsk.h"
+#include "CedarWhatsNew.h"
 
 #include <algorithm>
 #include <cctype>
@@ -303,19 +304,6 @@ void glyph(cairo_t* cr, const char* icon, float x, float y, float size, Color c 
 	drawIcon(cr, icon, rectF(x, y, x + size * 1.6f, y + size * 1.6f), size, c);
 }
 
-// A card with an icon, a title and a line (the Mac's BrandCard rows).
-float pointCard(cairo_t* cr, float x, float y, float w, const char* icon, const std::string& title, const std::string& line, float minH = 0,
-                float extra = 0) {
-	const float textW = w - 66 - 18;
-	const float lh = text(nullptr, line, 0, 0, 12.5f, Normal, kSecondary, textW + 18);
-	const float h = std::max(minH, 16 + 20 + 4 + lh + 16 + extra);
-	card(cr, rectF(x, y, x + w, y + h));
-	glyph(cr, icon, x + 14, y + 13, 15);
-	text(cr, title, x + 48, y + 14, 14, Bold, kPrimary, textW + 18);
-	text(cr, line, x + 48, y + 36, 12.5f, Normal, kSecondary, textW + 18);
-	return h;
-}
-
 void runAction(CircuitWindow* w, const char* action) {
 	if (windowAlive(w)) w->runAction(action);
 }
@@ -323,7 +311,7 @@ void runAction(CircuitWindow* w, const char* action) {
 RectF inflate(const RectF& r, float d) { return rectF(r.left - d, r.top - d, r.right + d, r.bottom + d); }
 
 // ---- The Actions panel's switches and picture ----------------------------------------
-// The welcome's page and What's New's "Show or Hide It" card (the Mac's
+// The welcome's page (the Mac's
 // ActionsPanelChoice): "Show the Actions panel" and "Open on hover" beside a
 // small picture of a window with the panel in it. They change the real
 // setting as they're flipped.
@@ -774,7 +762,7 @@ void finish(showme::WelcomeExit exit, const char* then = nullptr) {
 	if (w == nullptr) return;
 	g_welcome = nullptr;
 	prefs().hasSeenWelcome = true;
-	prefs().seenWhatsNew = whatsnew::kVersion;   // new to it all: nothing to catch up on
+	whatsnew::markSeen();   // new to it all: nothing to catch up on
 	prefs().save();
 	CircuitWindow* window = windowAlive(w->window) ? w->window : nullptr;
 	if (w->askNext) g_source_remove(w->askNext);
@@ -1495,10 +1483,15 @@ std::string tourStepText(int step) { return step >= 0 && step < (int)steps().siz
 }  // namespace welcome
 
 // ---- What's New ------------------------------------------------------------------
+// One screen after an update (Welcome.h), the Mac's WhatsNew.swift: its words,
+// and when it's due, are CedarWhatsNew.h's. Tab, Shift+Tab and the arrows move
+// a ring round its buttons (its name given to a screen reader), Enter or Space
+// presses the one it's on (Enter alone: Start Building), Escape closes.
 
 namespace whatsnew {
 
-const char* const kVersion = "0.4";   // the tour's own, through 4.1 and on: nobody sees it or the full intro again
+const char* const kVersion = CL_WHATS_NEW_KEY;
+const char* const kTourVersion = CL_WHATS_NEW_TOUR_KEY;
 
 std::string shownVersion() {
 	std::string v = CL_VERSION;
@@ -1506,64 +1499,59 @@ std::string shownVersion() {
 	return v;
 }
 
+void markSeen() {
+	prefs().seenWhatsNewScreen = kVersion;
+	prefs().seenWhatsNew = kTourVersion;   // one What's New, whichever version it was before
+}
+
 namespace {
 
-enum { kSkip = 1, kBack, kNext, kTry, kPanelLink, kCardDim, kCardBody, kCardDone, kShowSwitch, kHoverSwitch, kLine0 = 10, kTile0 = 20 };
-const float kNW = 820, kNH = 600;
+const float kNW = 760, kPad = 44, kFoot = 74;
+enum { kNotes = 1, kDone, kTry0 = 10 };
 
-struct Point { const char* icon; const char* title; const char* line; };
-struct Chapter {
-	const char* eyebrow; const char* title; const char* line;
-	Point points[3];
-	const char* tryTitle;
-	const char* tryAction;
-};
+// What a Try It opens (it only opens it: nothing is changed).
+enum class Try { None, WireColours, Templates, Search, SidePanel };
+enum class Sign { Palette, Gate, Nand, Find, Panel };
+struct Point { Sign sign; const char* title; std::string line; Try tryIt; };
 
-const Chapter kChapters[] = {
-	{ "Sync", "Your circuits, on every device", "Turn on sync and a circuit you save here is waiting on your other devices. There's no account.",
-	  { { "emblem-synchronizing-symbolic", "Settings \xE2\x96\xB8 Sync \xE2\x96\xB8 Turn On Sync", "It makes a sync code, and a QR code for it. Your other devices join with it." },
-	    { "dialog-password-symbolic", "Locked before it leaves", "Circuits are encrypted on your computer. The website keeps them, but it can't read them." },
-	    { "network-workgroup-symbolic", "Every kind of device", "Macs, Windows PCs, Raspberry Pis and other Linux PCs, CedarLogic Online and the phone app." } },
-	  "Open Sync Settings", "sync" },
-	{ "Add a device", "Scan it, don't type it", "A new device doesn't need a long code typed in.",
-	  { { "view-grid-symbolic", "Show a QR code", "On the new device, Settings \xE2\x96\xB8 Sync \xE2\x96\xB8 I Have a Code. Typing or pasting the code still works." },
-	    { "camera-photo-symbolic", "Scan it with your phone", "On a phone that syncs: Your Circuits \xE2\x96\xB8 Sync \xE2\x96\xB8 Add a Device. The new device gets the code." },
-	    { "document-open-recent-symbolic", "Nothing gets lost", "If two devices change a circuit, the other edit goes to Version History. A circuit you delete goes to Recently Deleted on the others." } },
-	  nullptr, nullptr },
-	{ "Hand it in", "Check, report, share", "Three new ways to finish a lab.",
-	  { { "emblem-ok-symbolic", "Check My Circuit (Shift+T)", "Type the formula or minterms you were given, or paste the truth table. It marks the rows your circuit gets wrong." },
-	    { "x-office-document-symbolic", "Export Lab Report", "File \xE2\x96\xB8 Export Lab Report makes one PDF to hand in. You pick what goes in: the circuit, truth table, K-maps, timing." },
-	    { "insert-link-symbolic", "Share Link", "File \xE2\x96\xB8 Share Link copies a link. Anyone can open it in CedarLogic Online, in any browser. CedarLogic opens cedarlogic:// links too." } },
-	  "Check My Circuit", "win.check-circuit" },
-	{ "Actions", "One click away", "A strip of buttons down the window's right edge, the side panel's mirror.",
-	  { { Icon::Rail, "The Actions panel", "The buttons you use most, down the right edge of the window, one click each. Drag them into your order; right-click to choose your own." },
-	    { "view-conceal-symbolic", "Folds out of the way", "Click its edge to fold it to a thin tab. Move the pointer to the window's right edge and it slides out. F9 shows or hides it." },
-	    { "preferences-system-symbolic", "Yours to choose", "Settings \xE2\x96\xB8 Actions: anything from any menu, in your order. One switch there turns the panel off." } },
-	  "Show the Actions", "win.show-actions" },
-	{ "Tidy Up", "Rebuilt for cleaner layouts", "Tidy Up: Full Rearrange lays a page out again, and it's quick.",
-	  { { "view-sort-ascending-symbolic", "Cleaner results", "Groups you drew stay together, labels keep their order, and straight wires stay straight." },
-	    { "media-seek-forward-symbolic", "Fast on big pages", "A page with hundreds of parts takes a second or two." },
-	    { "edit-undo-symbolic", "Still a preview", "It shows you first: Enter keeps it, Escape puts it back, Tab tries the other way." } },
-	  "Tidy Up: Full Rearrange", "win.tidy-flow" },
-	{ "Fixes", "And the small things", "Fixed since the last version.",
-	  { { "emblem-ok-symbolic", "Truth tables with FROM labels", "A FROM label or a ground no longer makes the truth table say the page has clocks or flip-flops." },
-	    { "emblem-ok-symbolic", "Lab reports read better", "A heading stays with what's under it, and a truth table's note stays with its table." },
-	    { "emblem-ok-symbolic", "Build from a Formula", "With NOR only, a formula like (AB)' now builds the right circuit." } },
-	  nullptr, nullptr },
-};
-const int kChapterCount = 6;
-const int kPages = kChapterCount + 2;
+// Search Commands' keys as they're set now.
+std::vector<Point> points() {
+	const shortcuts::Action* a = shortcuts::find("searchCommands");
+	const std::string accel = a ? shortcuts::keys(*a) : std::string();
+	const std::string keys = accel.empty() ? std::string() : shortcuts::label(accel);
+	return {
+		{ Sign::Palette, CL_WHATS_NEW_WIRES_TITLE, CL_WHATS_NEW_WIRES, Try::WireColours },
+		// (A part's right-click menu: there's nothing to open for it.)
+		{ Sign::Gate, CL_WHATS_NEW_PARTS_TITLE, CL_WHATS_NEW_PARTS, Try::None },
+		{ Sign::Nand, CL_WHATS_NEW_NAND_TITLE, CL_WHATS_NEW_NAND, Try::Templates },
+		{ Sign::Find, CL_WHATS_NEW_SEARCH_TITLE,
+		  keys.empty() ? std::string(CL_WHATS_NEW_SEARCH_NO_KEYS) : CL_WHATS_NEW_SEARCH_BEFORE + keys + CL_WHATS_NEW_SEARCH_AFTER, Try::Search },
+		{ Sign::Panel, CL_WHATS_NEW_PANEL_TITLE, CL_WHATS_NEW_PANEL_LINUX, Try::SidePanel },
+	};
+}
 
 struct WhatsNew {
 	Panel panel;
-	Pager pager;
 	CircuitWindow* window = nullptr;
-	double opened = nowSeconds();
-	bool panelCard = false;   // the Actions panel's switches, over the page
+	std::vector<Point> points = whatsnew::points();
+	int focus = kDone;        // the button Enter presses
+	bool ring = false;        // drawn round it once the keyboard's used
+	// Its buttons in the keyboard's order.
+	std::vector<int> order() const {
+		std::vector<int> o;
+		for (size_t i = 0; i < points.size(); i++) if (points[i].tryIt != Try::None) o.push_back(kTry0 + (int)i);
+		o.push_back(kNotes);
+		o.push_back(kDone);
+		return o;
+	}
+	std::string name(int id) const {
+		return id == kDone ? std::string(CL_WHATS_NEW_DONE) : id == kNotes ? std::string(CL_WHATS_NEW_NOTES)
+		                   : std::string(CL_WHATS_NEW_TRY ": ") + points[(size_t)(id - kTry0)].title;
+	}
 };
 WhatsNew* g_new = nullptr;
 
-void close(const char* action) {
+void close(Try then) {
 	WhatsNew* w = g_new;
 	if (w == nullptr) return;
 	g_new = nullptr;
@@ -1572,349 +1560,221 @@ void close(const char* action) {
 	delete w;
 	if (window == nullptr) return;
 	gtk_window_present(window->window());
-	const std::string a = action ? action : "";
-	if (a == "showme") {
-		// The finale's Show Me Around, once What's New has gone.
-		g_timeout_add(300, [](gpointer data) -> gboolean {
-			CircuitWindow* cw = static_cast<CircuitWindow*>(data);
-			if (windowAlive(cw)) guarded("Show Me Around", [&] { showme::start(cw); });
-			return G_SOURCE_REMOVE;
-		}, window);
-		return;
+	switch (then) {
+	case Try::None: break;
+	case Try::WireColours:
+	case Try::SidePanel:
+		settings::show(window, settings::kAppearancePage);
+		settings::scrollToRow(then == Try::WireColours ? "Wire colours" : "Sort gates");
+		break;
+	case Try::Templates: runAction(window, "win.new-template"); break;
+	case Try::Search: runAction(window, "win.search-commands"); break;
 	}
-	if (a == "tour") welcome::startTourOn(window);
-	else if (a == "sync") settings::show(window, settings::kSyncPage);
-	else if (action) runAction(window, action);
-	// Show Me Around follows, the first time (ShowMeAround.h).
+	// Closed: Show Me Around follows, the first time (ShowMeAround.h; it waits
+	// for whatever opened), then the usage stats question, if that's due.
 	showme::startWhenReady();
 }
 
-void go(int d) {
-	WhatsNew* w = g_new;
-	if (w == nullptr) return;
-	if (w->pager.page + d > kPages - 1) { close(nullptr); return; }
-	w->pager.go(std::max(0, w->pager.page + d));
-	w->panel.redraw();
-}
-
-// The art beside each chapter.
-void art(cairo_t* cr, int chapter, float x, float y, double) {
-	switch (chapter) {
-	case 0: {
-		struct Dev { const char* icon; const char* name; const char* meta; };
-		const Dev devs[] = { { "computer-symbolic", "Laptop", "Lab 5: Traffic Light" }, { "computer-symbolic", "Raspberry Pi", "Lab 5: Traffic Light" },
-		                     { "computer-symbolic", "Windows PC", "Lab 5: Traffic Light" }, { "phone-symbolic", "Phone", "Lab 5: Traffic Light" } };
-		for (int i = 0; i < 4; i++) {
-			const RectF r = rectF(x, y + i * 56, x + 290, y + i * 56 + 46);
-			card(cr, r, i == 0, 12);
-			fillRound(cr, rectF(r.left + 10, r.top + 8, r.left + 40, r.top + 38), 8, alpha(kNeon, 0.12f));
-			glyph(cr, devs[i].icon, r.left + 13, r.top + 11, 15);
-			text(cr, devs[i].name, r.left + 52, r.top + 6, 12.5f, Bold, kPrimary);
-			text(cr, devs[i].meta, r.left + 52, r.top + 25, 10.5f, Normal, kFaint);
-			glyph(cr, "emblem-ok-symbolic", r.right - 32, r.top + 11, 12);
-		}
-		const RectF lock = rectF(x, y + 236, x + 290, y + 282);
-		fillRound(cr, lock, 12, alpha(kNeon, 0.08f));
-		glyph(cr, "changes-prevent-symbolic", lock.left + 14, lock.top + 11, 13);
-		text(cr, "Locked on your device first", lock.left + 52, lock.top + 14, 12, SemiBold, kPrimary);
-		break;
-	}
-	case 1: {
-		// A QR code (a real one, of the website's sync page), as I Have a Code shows.
-		const char* const sample = "https://cedarlogic.netlify.app/sync/";
-		int n = 0;
-		const std::vector<bool> bits = clsync::qr(sample, n);
-		const float box = 180;
-		const RectF r = rectF(x + 55, y + 6, x + 55 + box, y + 6 + box);
-		fillRound(cr, r, 10, colorF(1, 1, 1));
-		if (n > 0) {
-			const float m = box / (n + 6);
-			setColor(cr, colorF(0, 0, 0));
-			for (int row = 0; row < n; row++)
-				for (int col = 0; col < n; col++)
-					if (bits[(size_t)row * n + col]) cairo_rectangle(cr, r.left + (col + 3) * m, r.top + (row + 3) * m, m, m);
-			cairo_fill(cr);
-		}
-		text(cr, "Scan with your phone", x, y + 206, 14, Bold, kPrimary, 290, TextAlign::Center);
-		text(cr, "Your Circuits \xE2\x96\xB8 Sync \xE2\x96\xB8 Add a Device", x, y + 230, 11, Normal, kFaint, 290, TextAlign::Center);
-		break;
-	}
-	case 2: {
-		const RectF r = rectF(x, y, x + 290, y + 214);
-		card(cr, r, false, 12);
-		text(cr, "A formula or a table", r.left + 16, r.top + 12, 10.5f, SemiBold, kFaint);
-		text(cr, "F = A'B + AB'", r.left + 16, r.top + 30, 15, Bold, kPrimary);
-		const char* head[] = { "A", "B", "Should be", "Yours" };
-		const float cx[] = { 24, 66, 112, 206 };
-		for (int c = 0; c < 4; c++) text(cr, head[c], r.left + cx[c], r.top + 66, 10.5f, SemiBold, kFaint);
-		const int rows[4][4] = { { 0, 0, 0, 0 }, { 0, 1, 1, 1 }, { 1, 0, 1, 0 }, { 1, 1, 0, 0 } };
-		for (int i = 0; i < 4; i++) {
-			const float ry = r.top + 88 + i * 24;
-			const bool wrong = rows[i][2] != rows[i][3];
-			if (wrong) fillRound(cr, rectF(r.left + 12, ry - 3, r.right - 12, ry + 19), 6, colorF(1, 0.35f, 0.35f, 0.16f));
-			for (int c = 0; c < 4; c++)
-				text(cr, rows[i][c] ? "1" : "0", r.left + cx[c], ry, 12, Bold,
-				     c == 3 && wrong ? colorF(1, 0.5f, 0.5f) : c >= 2 ? kNeon : kSecondary);
-		}
-		text(cr, "Doesn't match: F.", x, y + 232, 13, Bold, colorF(1, 0.5f, 0.5f), 290, TextAlign::Center);
-		break;
-	}
-	case 3: {
-		// A window's edge with the rail on it, one action named.
-		const RectF r = rectF(x, y, x + 290, y + 282);
-		card(cr, r, false, 12);
-		const RectF strip = rectF(r.right - 52, r.top + 10, r.right - 10, r.bottom - 10);
-		fillRound(cr, strip, 9, colorF(1, 1, 1, 0.05f));
-		const char* const icons[] = { "emblem-ok-symbolic", Icon::Predict, Icon::Wand, Icon::Link, "image-x-generic-symbolic",
-		                              "x-office-document-symbolic" };
-		for (int i = 0; i < 6; i++) {
-			const RectF b = rectF(strip.left + 4, strip.top + 8 + i * 40, strip.right - 4, strip.top + 8 + i * 40 + 34);
-			if (i == 0) {
-				fillRound(cr, b, 7, alpha(kNeon, 0.14f));
-				strokeRound(cr, b, 7, alpha(kNeon, 0.8f), 1.5f);
-			}
-			drawIcon(cr, icons[i], b, 16, i == 0 ? kNeon : colorF(1, 1, 1, 0.75f));
-		}
-		const float nameW = textWidth("Check My Circuit", 12, Bold), keyW = textWidth("Shift+T", 11, Normal);
-		const RectF tip = rectF(strip.left - 10 - (10 + nameW + 10 + keyW + 10), strip.top + 12, strip.left - 10, strip.top + 38);
-		card(cr, tip, true, 7);
-		text(cr, "Check My Circuit", tip.left + 10, tip.top + 5, 12, Bold, kPrimary);
-		text(cr, "Shift+T", tip.left + 20 + nameW, tip.top + 6, 11, Normal, kFaint);
-		text(cr, "Drag one up or down", r.left + 18, r.bottom - 64, 12.5f, SemiBold, kSecondary);
-		text(cr, "to put them in your order.", r.left + 18, r.bottom - 44, 12.5f, Normal, kFaint);
-		break;
-	}
-	case 4: {
-		// A page before Tidy Up and after: the same gates and wires.
-		const char* const labels[] = { "Before", "After" };
-		const float jitter[2][6] = { { 0, 22, -14, 30, -6, 16 }, { 0, 0, 0, 0, 0, 0 } };
-		for (int side = 0; side < 2; side++) {
-			const RectF r = rectF(x, y + side * 130, x + 290, y + side * 130 + 116);
-			card(cr, r, side == 1, 12);
-			text(cr, labels[side], r.left + 14, r.top + 8, 10.5f, SemiBold, side == 1 ? kNeon : kFaint);
-			const float cx[3] = { r.left + 36, r.left + 126, r.left + 216 };
-			const float cy[2] = { r.top + 44, r.top + 82 };
-			for (int c = 0; c < 3; c++)
-				for (int k = 0; k < 2; k++) {
-					const float gy = cy[k] + jitter[side][c * 2 + k] * 0.6f + (side == 0 ? (c == 1 ? 6.0f : 0.0f) : 0.0f);
-					const RectF g = rectF(cx[c], gy - 10, cx[c] + 38, gy + 10);
-					fillRound(cr, g, 5, colorF(1, 1, 1, 0.1f));
-					strokeRound(cr, g, 5, colorF(1, 1, 1, 0.45f), 1.2f);
-					if (c < 2) {
-						const float ny = cy[k] + jitter[side][(c + 1) * 2 + k] * 0.6f + (side == 0 ? (c + 1 == 1 ? 6.0f : 0.0f) : 0.0f);
-						const float mx = side == 0 ? cx[c] + 38 + 22 + 4 * k : cx[c] + 38 + 25;
-						drawLine(cr, pointF(g.right, gy), pointF(mx, gy), side == 1 ? kNeon : colorF(1, 1, 1, 0.5f), 1.5f);
-						drawLine(cr, pointF(mx, gy), pointF(mx, ny), side == 1 ? kNeon : colorF(1, 1, 1, 0.5f), 1.5f);
-						drawLine(cr, pointF(mx, ny), pointF(cx[c + 1], ny), side == 1 ? kNeon : colorF(1, 1, 1, 0.5f), 1.5f);
-					}
-				}
-		}
-		break;
-	}
-	default: {
-		const char* const names[] = { "Truth tables", "Lab reports", "Build from a Formula" };
-		for (int i = 0; i < 3; i++) {
-			const RectF r = rectF(x, y + i * 56, x + 290, y + i * 56 + 46);
-			card(cr, r, false, 12);
-			fillRound(cr, rectF(r.left + 10, r.top + 8, r.left + 40, r.top + 38), 8, alpha(kNeon, 0.12f));
-			glyph(cr, "emblem-ok-symbolic", r.left + 13, r.top + 11, 15);
-			text(cr, names[i], r.left + 52, r.top + 14, 12.5f, Bold, kPrimary);
-		}
-		break;
-	}
-	}
-}
-
-void pageIntro(cairo_t* cr, WhatsNew* wn, double t) {
-	const float x = 56, tw = 380;
-	text(cr, "WHAT'S NEW", x, 92, 11, Bold, kNeon, 0, TextAlign::Leading, 1.8f);
-	float y = 112 + text(cr, "CedarLogic 0.4", x, 112, 34, Bold, colorF(0.88f, 0.9f, 0.89f), tw + 40) + 14;
-	y += text(cr, "Sync your circuits between devices, check your work, hand in a lab report, share a link, keep what you use most on the right, and tidy a big page fast. Here's what's new, a minute's read.",
-	          x, y, 14, Normal, kSecondary, tw) + 20;
-	for (int i = 0; i < kChapterCount; i++) {
-		const RectF r = rectF(x - 8, y - 4, x + tw, y + 24);
-		if (wn->panel.hot == kLine0 + i) fillRound(cr, r, 8, colorF(1, 1, 1, 0.06f));
-		glyph(cr, kChapters[i].points[0].icon, x, y + 2, 12);
-		text(cr, kChapters[i].title, x + 28, y + 1, 13, SemiBold, kPrimary);
-		text(cr, kChapters[i].eyebrow, x + 28 + textWidth(kChapters[i].title, 13, SemiBold) + 10, y + 3, 11, Normal, kFaint);
-		wn->panel.addHit(r, kLine0 + i);
-		y += 24;
-	}
-	// The icon, large, glowing, gently floating.
-	const float cx = 640, cy = 210 + 6 * (float)std::sin(t * 1.4);
-	const float glowR = 170 * (float)(1 + 0.04 * std::sin(t * 1.4));
-	cairo_pattern_t* halo = cairo_pattern_create_radial(cx, cy, 0, cx, cy, glowR);
-	cairo_pattern_add_color_stop_rgba(halo, 0, kNeon.r, kNeon.g, kNeon.b, 0.28);
-	cairo_pattern_add_color_stop_rgba(halo, 10.0 / 170, kNeon.r, kNeon.g, kNeon.b, 0.28);
-	cairo_pattern_add_color_stop_rgba(halo, 1, kNeon.r, kNeon.g, kNeon.b, 0);
-	cairo_set_source(cr, halo);
-	cairo_arc(cr, cx, cy, glowR, 0, 2 * G_PI);
-	cairo_fill(cr);
-	cairo_pattern_destroy(halo);
-	icon(cr, cx - 105, cy - 105, 210, 0.6f);
-}
-
-void pageChapter(cairo_t* cr, WhatsNew* wn, int i, double t) {
-	const Chapter& c = kChapters[i];
-	const float x = 48, cw = 420;
-	float y = heading(cr, x, 34, cw, c.eyebrow, c.title, c.line) + 18;
-	for (const Point& p : c.points) {
-		// The panel's card: on or off, open on hover.
-		const bool panel = p.icon == Icon::Rail;
-		const float h = pointCard(cr, x, y, cw, p.icon, p.title, p.line, 0, panel ? 22 : 0);
-		if (panel) {
-			const char* link = "Show or Hide It\u2026";
-			const RectF r = rectF(x + 48, y + h - 34, x + 48 + textWidth(link, 11.5f, SemiBold), y + h - 16);
-			text(cr, link, r.left, r.top, 11.5f, SemiBold, wn->panel.hot == kPanelLink ? kPrimary : kNeon);
-			wn->panel.addHit(inflate(r, 4), kPanelLink);
-		}
-		y += h + 10;
-	}
-	if (c.tryTitle) {
-		const float bw = textWidth(c.tryTitle, 13, SemiBold) + 40;
-		const RectF r = rectF(x, y + 6, x + bw, y + 42);
-		button(cr, r, c.tryTitle, false, wn->panel.hot == kTry);
-		wn->panel.addHit(r, kTry);
-	}
-	art(cr, i, 500, 84, t);
-}
-
-void pageFinale(cairo_t* cr, WhatsNew* wn) {
-	float y = heading(cr, 56, 34, kNW - 112, "That's the tour", "Go build something", "It's under Help ▸ What's New in CedarLogic whenever you want it back.") + 22;
-	struct Tile { const char* title; const char* line; const char* icon; };
-	const Tile tiles[] = {
-		{ "Show me around", "A minute\u2019s walk round the window: where everything is.", "find-location-symbolic" },
-		{ "Learn logic: the Guided Tour", "Two switches, a gate and a light, on a circuit of its own.", "applications-science-symbolic" },
-		{ "Start from a template", "The Lab Page has your name on it already.", "document-new-symbolic" },
-		{ "Open CedarLogic Help", "Every feature, with its keys.", "help-browser-symbolic" },
-	};
-	for (int i = 0; i < 4; i++) {
-		const RectF r = rectF(56, y, kNW - 56, y + 66);
-		card(cr, r, wn->panel.hot == kTile0 + i, 13);
-		glyph(cr, tiles[i].icon, r.left + 20, r.top + 21, 15);
-		text(cr, tiles[i].title, r.left + 62, r.top + 14, 13.5f, Bold, kPrimary);
-		text(cr, tiles[i].line, r.left + 62, r.top + 36, 11.5f, Normal, kSecondary);
-		drawIcon(cr, "go-next-symbolic", rectF(r.right - 44, r.top, r.right - 14, r.bottom), 12, kFaint);
-		wn->panel.addHit(r, kTile0 + i);
-		y += 78;
-	}
-}
-
-void paint(cairo_t* cr, float w, float h) {
+void press(int id) {
 	WhatsNew* wn = g_new;
 	if (wn == nullptr) return;
-	const double t = nowSeconds() - wn->opened;
-	ground(cr, w, h);
-	const float footer = h - 74;
-	wn->pager.draw(cr, wn->panel, rectF(0, 0, w, footer - 1), [&](int pg) {
-		if (pg == 0) pageIntro(cr, wn, t);
-		else if (pg <= kChapterCount) pageChapter(cr, wn, pg - 1, t);
-		else pageFinale(cr, wn);
-	});
-	const int page = wn->pager.page;
-	const bool last = page == kPages - 1;
-	if (!last) {
-		const RectF skip = rectF(w - 26 - 44, 18, w - 26, 40);
-		text(cr, "Skip", skip.left, skip.top, 12.5f, Medium, wn->panel.hot == kSkip ? alpha(kPrimary, 0.7f) : kFaint, skip.right - skip.left,
-		     TextAlign::Trailing);
-		wn->panel.addHit(skip, kSkip);
+	// In the browser: this screen stays.
+	if (id == kNotes) openExternally(GTK_WINDOW(wn->panel.win), releaseNotesUrl());
+	else if (id == kDone) close(Try::None);
+	else if (id >= kTry0 && id < kTry0 + (int)wn->points.size()) close(wn->points[(size_t)(id - kTry0)].tryIt);
+}
+
+// The drawing's accessible name and role follow the keyboard; the screen's
+// words are its description.
+void accessible(WhatsNew* wn) {
+	AtkObject* acc = wn->panel.area ? gtk_widget_get_accessible(wn->panel.area) : nullptr;
+	if (acc == nullptr) return;
+	atk_object_set_role(acc, wn->focus == kNotes ? ATK_ROLE_LINK : ATK_ROLE_PUSH_BUTTON);
+	atk_object_set_name(acc, wn->name(wn->focus).c_str());
+	std::string words = CL_WHATS_NEW_TITLE ". " CL_WHATS_NEW_LINE;
+	for (const Point& p : wn->points) words += std::string(" ") + p.title + ": " + p.line;
+	atk_object_set_description(acc, words.c_str());
+}
+
+// The points' pictures, drawn (an icon theme may not have them), in a box 22 wide.
+void sign(cairo_t* cr, Sign s, float cx, float cy) {
+	if (s == Sign::Find) { drawIcon(cr, "edit-find-symbolic", rectF(cx - 11, cy - 11, cx + 11, cy + 11), 18, kNeon); return; }
+	cairo_save(cr);
+	cairo_set_source_rgba(cr, kNeon.r, kNeon.g, kNeon.b, 1);
+	cairo_set_line_width(cr, 1.8);
+	cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+	cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+	auto dot = [&](double x, double y, double r) { cairo_new_sub_path(cr); cairo_arc(cr, x, y, r, 0, 2 * G_PI); cairo_fill(cr); };
+	switch (s) {
+	case Sign::Palette:   // a painter's palette, its thumb notch at the lower right
+		cairo_arc(cr, cx, cy, 9.5, G_PI * 0.5, G_PI * 2.05);
+		cairo_curve_to(cr, cx + 8, cy + 5, cx + 1, cy + 1, cx + 1, cy + 5.5);
+		cairo_curve_to(cr, cx + 1, cy + 7.5, cx + 3, cy + 9.5, cx, cy + 9.5);
+		cairo_close_path(cr);
+		cairo_stroke(cr);
+		dot(cx - 5, cy + 0.5, 1.6);
+		dot(cx - 2.6, cy - 4.6, 1.6);
+		dot(cx + 3, cy - 4.6, 1.6);
+		break;
+	case Sign::Gate:   // an AND gate, filled in
+	case Sign::Nand: { // and a NAND, in outline, with its bubble
+		const double l = cx - 8, t = cy - 7.5, b = cy + 7.5, r = s == Sign::Nand ? cx - 2 : cx + 0.5;
+		cairo_move_to(cr, l, t);
+		cairo_line_to(cr, r, t);
+		cairo_arc(cr, r, cy, 7.5, -G_PI / 2, G_PI / 2);
+		cairo_line_to(cr, l, b);
+		cairo_close_path(cr);
+		if (s == Sign::Gate) {
+			cairo_set_source_rgba(cr, kNeon.r, kNeon.g, kNeon.b, 0.45);
+			cairo_fill_preserve(cr);
+			cairo_set_source_rgba(cr, kNeon.r, kNeon.g, kNeon.b, 1);
+		}
+		cairo_stroke(cr);
+		if (s == Sign::Nand) { cairo_arc(cr, cx + 8, cy, 2.3, 0, 2 * G_PI); cairo_stroke(cr); }
+		break;
 	}
-	fillRect(cr, rectF(0, footer - 1, w, footer), colorF(1, 1, 1, 0.07f));
-	dots(cr, 44, footer + 37, kPages, page);
-	const RectF next = rectF(w - 44 - (last ? 150 : 142), footer + 19, w - 44, footer + 55);
-	button(cr, next, page == 0 ? "Show Me" : last ? "Start Building" : "Next", true, wn->panel.hot == kNext);
-	wn->panel.addHit(next, kNext);
-	if (page > 0) {
-		const RectF back = rectF(next.left - 8 - 96, footer + 19, next.left - 8, footer + 55);
-		button(cr, back, "Back", false, wn->panel.hot == kBack);
-		wn->panel.addHit(back, kBack);
+	case Sign::Panel:   // a window with its left panel lit
+		strokeRound(cr, rectF(cx - 10, cy - 8, cx + 10, cy + 8), 3, kNeon, 1.8f);
+		fillRect(cr, rectF(cx - 9, cy - 7, cx - 3, cy + 7), alpha(kNeon, 0.45f));
+		cairo_move_to(cr, cx - 3, cy - 8);
+		cairo_line_to(cr, cx - 3, cy + 8);
+		cairo_stroke(cr);
+		break;
+	default: break;
 	}
-	if (wn->panelCard) {
-		// The Actions panel's switches, over the page: the setting itself.
-		// Nothing under it takes a click meanwhile.
-		wn->panel.hits.clear();
-		fillRect(cr, rectF(0, 0, w, h), colorF(0, 0, 0, 0.55f));
-		wn->panel.addHit(rectF(0, 0, w, h), kCardDim);
-		const RectF card = rectF(36, 70, w - 36, h - 70);
-		glow(cr, card, 18, colorF(0, 0, 0, 0.5f), 24);
-		cairo_save(cr);
-		roundedPath(cr, card, 18);
-		cairo_clip(cr);
-		cairo_translate(cr, card.left, card.top);
-		ground(cr, rectWidth(card), rectHeight(card), 0.2f, 0, 24);
-		cairo_restore(cr);
-		strokeRound(cr, rectF(card.left + 0.5f, card.top + 0.5f, card.right - 0.5f, card.bottom - 0.5f), 17.5f, colorF(1, 1, 1, 0.14f));
-		wn->panel.addHit(card, kCardBody);
-		const float y = heading(cr, card.left + 28, card.top + 28, rectWidth(card) - 56, "The Actions panel", "Yours to show or hide",
-		                        "It\u2019s on for everyone now. Flip these to suit you; they change it straight away.");
-		panelChoice(cr, wn->panel, card.left + 28, y + 18, kShowSwitch, kHoverSwitch);
-		const RectF done = rectF(card.right - 28 - 110, card.bottom - 28 - 36, card.right - 28, card.bottom - 28);
-		button(cr, done, "Done", true, wn->panel.hot == kCardDone);
-		wn->panel.addHit(done, kCardDone);
+	cairo_restore(cr);
+}
+
+// Draws it, and returns how tall it is (with no `cr`, only measures).
+float paint(cairo_t* cr, WhatsNew* wn, float h) {
+	Panel& panel = wn->panel;
+	auto ringed = [&](int id) { return wn->ring && wn->focus == id; };
+	if (cr) ground(cr, kNW, h);
+	float y = 38;
+	if (cr) icon(cr, kPad, y, 54, 0.35f);
+	const float tx = kPad + 54 + 16;
+	const float titleH = text(cr, CL_WHATS_NEW_TITLE, tx, y - 2, 27, Bold, kPrimary, kNW - tx - kPad);
+	const float lineH = text(cr, CL_WHATS_NEW_LINE, tx, y + titleH + 1, 13.5f, Normal, kSecondary, kNW - tx - kPad);
+	y += std::max(54.0f, titleH + 1 + lineH) + 20;
+	const float tryW = textWidth(CL_WHATS_NEW_TRY, 12, SemiBold) + 30;
+	for (size_t i = 0; i < wn->points.size(); i++) {
+		const Point& p = wn->points[i];
+		const int id = kTry0 + (int)i;
+		const float left = kPad + 58, w = kNW - kPad - 16 - left - (p.tryIt == Try::None ? 0 : tryW + 16);
+		const float th = text(nullptr, p.title, 0, 0, 13.5f, Bold, kPrimary, w), lh = text(nullptr, p.line, 0, 0, 12, Normal, kSecondary, w);
+		const float ch = std::max(66.0f, 11 + th + 2 + lh + 11);
+		if (cr) {
+			card(cr, rectF(kPad, y, kNW - kPad, y + ch));
+			sign(cr, p.sign, kPad + 30, y + ch / 2);
+			const float top = y + (ch - th - 2 - lh) / 2;
+			text(cr, p.title, left, top, 13.5f, Bold, kPrimary, w);
+			text(cr, p.line, left, top + th + 2, 12, Normal, kSecondary, w);
+			if (p.tryIt != Try::None) {
+				const RectF r = rectF(kNW - kPad - 16 - tryW, y + ch / 2 - 14, kNW - kPad - 16, y + ch / 2 + 14);
+				choiceButton(cr, r, CL_WHATS_NEW_TRY, false, panel.hot == id || ringed(id), 12);
+				if (ringed(id)) focusRing(cr, r, 14);
+				panel.addHit(r, id);
+			}
+		}
+		y += ch + 9;
+	}
+	y += 17;
+	if (cr == nullptr) return std::ceil(y + kFoot);
+	const float foot = h - kFoot;
+	fillRect(cr, rectF(0, foot - 1, kNW, foot), colorF(1, 1, 1, 0.07f));
+	// Release Notes: a link, opening in the browser (an arrow out of it).
+	const float nw = textWidth(CL_WHATS_NEW_NOTES, 13, SemiBold), nh = text(nullptr, CL_WHATS_NEW_NOTES, 0, 0, 13, SemiBold, kNeon);
+	const RectF notes = rectF(kPad - 8, foot + 37 - 14, kPad + nw + 24, foot + 37 + 14);
+	const Color link = panel.hot == kNotes || ringed(kNotes) ? colorF(0.55f, 1, 0.7f) : kNeon;
+	text(cr, CL_WHATS_NEW_NOTES, kPad, foot + 37 - nh / 2, 13, SemiBold, link);
+	cairo_save(cr);
+	cairo_set_source_rgba(cr, link.r, link.g, link.b, 1);
+	cairo_set_line_width(cr, 1.6);
+	const double ax = kPad + nw + 8, ay = foot + 37 + 4;
+	cairo_move_to(cr, ax, ay);
+	cairo_line_to(cr, ax + 8, ay - 8);
+	cairo_move_to(cr, ax + 2, ay - 8);
+	cairo_line_to(cr, ax + 8, ay - 8);
+	cairo_line_to(cr, ax + 8, ay - 2);
+	cairo_stroke(cr);
+	cairo_restore(cr);
+	if (ringed(kNotes)) focusRing(cr, notes, 8);
+	panel.addHit(notes, kNotes);
+	const RectF done = rectF(kNW - kPad - 160, foot + 19, kNW - kPad, foot + 55);
+	button(cr, done, CL_WHATS_NEW_DONE, true, panel.hot == kDone);
+	if (ringed(kDone)) focusRing(cr, done, 18);
+	panel.addHit(done, kDone);
+	return h;
+}
+
+bool move(WhatsNew* wn, int step) {
+	// The first press starts at an end: the first Try It, or Start Building.
+	const std::vector<int> o = wn->order();
+	const int n = (int)o.size(), at = (int)(std::find(o.begin(), o.end(), wn->focus) - o.begin());
+	wn->focus = !wn->ring ? (step > 0 ? o.front() : o.back()) : o[(size_t)((at + step + n) % n)];
+	wn->ring = true;
+	accessible(wn);
+	for (const Hit& hit : wn->panel.hits) if (hit.id == wn->focus) { wn->panel.reveal(inflate(hit.r, 6)); break; }
+	wn->panel.redraw();
+	return true;
+}
+
+bool key(guint k, guint state) {
+	WhatsNew* wn = g_new;
+	if (wn == nullptr) return false;
+	switch (k) {
+	case GDK_KEY_Escape: close(Try::None); return true;
+	case GDK_KEY_Tab:
+	case GDK_KEY_KP_Tab: return move(wn, (state & GDK_SHIFT_MASK) ? -1 : 1);
+	case GDK_KEY_ISO_Left_Tab:
+	case GDK_KEY_Left:
+	case GDK_KEY_Up: return move(wn, -1);
+	case GDK_KEY_Right:
+	case GDK_KEY_Down: return move(wn, 1);
+	case GDK_KEY_space:
+	case GDK_KEY_KP_Space: if (!wn->ring) return true;   // fall through
+	case GDK_KEY_Return:
+	case GDK_KEY_KP_Enter:
+	case GDK_KEY_ISO_Enter: press(wn->focus); return true;
+	default: return false;
 	}
 }
 
 }  // namespace
 
-void show(CircuitWindow* window, int page, bool panelCard) {
+void show(CircuitWindow* window, int ring) {
 	if (window == nullptr) return;
 	if (g_new) { gtk_window_present(GTK_WINDOW(g_new->panel.win)); return; }
-	prefs().seenWhatsNew = kVersion;
+	markSeen();
 	prefs().save();
 	g_new = new WhatsNew();
 	g_new->window = window;
-	g_new->pager.page = std::max(0, std::min(kPages - 1, page));
-	g_new->panelCard = panelCard;
+	const std::vector<int> o = g_new->order();
+	if (ring > 0) { g_new->ring = true; g_new->focus = o[(size_t)std::min((int)o.size(), ring) - 1]; }
 	Panel& p = g_new->panel;
-	p.paint = paint;
-	p.animating = [] { return g_new && (g_new->pager.sliding() || g_new->pager.page == 0); };
-	p.click = [](int id) {
-		WhatsNew* wn = g_new;
-		if (wn == nullptr) return;
-		if (wn->panelCard) {
-			if (id == kCardDim || id == kCardDone) wn->panelCard = false;
-			else choiceClick(id, kShowSwitch, kHoverSwitch);
-			wn->panel.redraw();
-			return;
-		}
-		if (id == kPanelLink) wn->panelCard = true;
-		else if (id == kSkip) close(nullptr);
-		else if (id == kBack) go(-1);
-		else if (id == kNext) go(1);
-		else if (id == kTry && wn->pager.page >= 1 && wn->pager.page <= kChapterCount) close(kChapters[wn->pager.page - 1].tryAction);
-		else if (id >= kLine0 && id < kLine0 + kChapterCount) go(id - kLine0 + 1 - wn->pager.page);
-		else if (id == kTile0) close("showme");
-		else if (id == kTile0 + 1) {
-			// Show Me Around first, if it hasn't been seen.
-			if (prefs().showMeAroundSeen) close("tour");
-			else { showme::setThen([](CircuitWindow* cw) { welcome::startTourOn(cw); }); close(nullptr); }
-		}
-		else if (id == kTile0 + 2) close("win.new-template");
-		else if (id == kTile0 + 3) close("win.help");
-		if (g_new) g_new->panel.redraw();
-	};
-	p.key = [](guint k, guint) {
-		if (g_new && g_new->panelCard) {
-			if (k == GDK_KEY_Escape || k == GDK_KEY_Return || k == GDK_KEY_KP_Enter) { g_new->panelCard = false; g_new->panel.redraw(); return true; }
-			return k == GDK_KEY_Left || k == GDK_KEY_Right;
-		}
-		if (k == GDK_KEY_Escape) close(nullptr);
-		else if (k == GDK_KEY_Return || k == GDK_KEY_KP_Enter || k == GDK_KEY_Right) go(1);
-		else if (k == GDK_KEY_Left) go(-1);
-		else return false;
-		return true;
-	};
-	p.create(window->window(), (int)kNW, (int)kNH);
+	p.paint = [](cairo_t* cr, float, float h) { if (g_new) paint(cr, g_new, h); };
+	p.click = press;
+	p.key = key;
+	// As tall as its words need in this desktop's fonts.
+	p.create(window->window(), (int)kNW, (int)paint(nullptr, g_new, 0));
+	gtk_widget_set_name(p.win, "whats-new");
+	gtk_window_set_title(GTK_WINDOW(p.win), CL_WHATS_NEW_TITLE);
+	accessible(g_new);
 	p.show();
 }
 
 bool offer(CircuitWindow* window) {
-	if (!prefs().hasSeenWelcome || prefs().seenWhatsNew == kVersion || window == nullptr) return false;
+	if (window == nullptr || !cl_whats_new_due(prefs().hasSeenWelcome, prefs().seenWhatsNewScreen.c_str())) return false;
 	show(window);
 	return true;
 }
 
 GtkWidget* window() { return g_new ? g_new->panel.win : nullptr; }
+std::string accessibleName() {
+	AtkObject* acc = g_new && g_new->panel.area ? gtk_widget_get_accessible(g_new->panel.area) : nullptr;
+	const char* n = acc ? atk_object_get_name(acc) : nullptr;
+	return n ? n : "";
+}
 
 }  // namespace whatsnew
 

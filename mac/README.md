@@ -186,7 +186,7 @@ Checks, all without opening the app (`Tools/build-tools.sh` builds them):
   searched), light and dark -- with `CedarLogic --render-actions <dir>` (part of `--render-ui` too),
   which also draws everything `CedarLogic --render-tour <dir>` does:
   Settings > Actions (its two switches, Show the Actions panel and Open on
-  hover), the welcome's Actions panel page, What's New's card for it, About,
+  hover), the welcome's Actions panel page, About,
   and each stop of Show Me Around (it starts by itself until it's been
   seen once, after the welcome or What's New)
   (`App/ShowMeAround.swift`), in a full-size and a small window and with
