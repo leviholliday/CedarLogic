@@ -4,7 +4,7 @@ What changed in each version of CedarLogic. The format follows [Keep a Changelog
 
 Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows and Linux together. Releases marked "beta" went to Beta testers first.
 
-## [4.2] - unreleased
+## [4.2] - 2027-01-02
 
 ### Added
 
@@ -16,6 +16,7 @@ Versions 0.2 to 0.3.19 were Mac only. 0.4 is the first version for Mac, Windows 
 - **Side panel options.** View > Side Panel sorts gates by name or number of inputs, moves a category up or down (Reset Category Order puts them back; Shift+1 to Shift+0 follow the new order) and puts the panel on the right. Right-click the panel or use Settings > Appearance for the same choices. They're never saved in a circuit. (Mac, Windows, Linux)
 - **Linux: drag the side panel wider or narrower.** Drag the line between the side panel and the canvas, as on Windows (it's on the panel's left when the panel is on the right). The width is kept for next time, and the gate size then changes only the tiles; double-click the line to go back to the gate size's width. (Linux)
 - **What's New in CedarLogic 4.2.** One screen, shown once after the update, with five things to try and a Try It button that opens most of them. Help > What's New in CedarLogic brings it back. It replaces the 0.4 tour. (Mac, Windows, Linux)
+- **The Windows app and its installers are signed**, with a certificate Windows trusts. SmartScreen may still warn while the signature is new. (Windows)
 - **Help > Release Notes** opens this version's notes on the website, in your browser. Help's search finds it too. (Mac, Windows, Linux)
 
 ### Changed

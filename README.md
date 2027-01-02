@@ -54,7 +54,7 @@ scoop bucket add cedarlogic https://github.com/leviholliday/scoop-cedarlogic
 scoop install cedarlogic/cedarlogic
 ```
 
-Or download the installer, `CedarLogic-<version>-Windows-Setup-x64.exe` (or `-ARM64.exe`), from the [download page](https://cedarlogic.netlify.app/download/windows/). If Windows says it protected your PC, click **More info**, then **Run anyway**. The commands above don't show that warning. There's also a portable zip, `CedarLogic-<version>-Windows-x64.zip`, to run without installing.
+Or download the installer, `CedarLogic-<version>-Windows-Setup-x64.exe` (or `-ARM64.exe`), from the [download page](https://cedarlogic.netlify.app/download/windows/). It's signed, but Windows may still say it protected your PC while the signature is new: click **More info**, then **Run anyway**. The commands above don't show that warning. There's also a portable zip, `CedarLogic-<version>-Windows-x64.zip`, to run without installing.
 
 Needs Windows 10 or 11, 64-bit.
 

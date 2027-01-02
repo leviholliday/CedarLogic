@@ -16,6 +16,7 @@ An update for **Mac, Windows and Linux**: your own colours for wires, gates and 
 - **Search Commands finds any menu command as you type.** Help › Search Commands (Ctrl+K, or ⌘K on the Mac).
 - **Sort the side panel, reorder its categories or put it on the right.** It's in View › Side Panel. On Linux you can now drag its edge to make it wider, as on Windows.
 - **Help › Release Notes opens what changed in your version**, and What's New shows once after the update, with buttons to try things.
+- **Windows: the app and its installer are now signed**, so Windows can check they're really CedarLogic's.
 - **Windows and Linux: the update question now says what the update does.** You'll see it from the next update on.
 
 ## Fixed
@@ -56,7 +57,7 @@ scoop bucket add cedarlogic https://github.com/leviholliday/scoop-cedarlogic
 scoop install cedarlogic/cedarlogic
 ```
 
-Or download the installer below: `CedarLogic-4.2-Windows-Setup-x64.exe` for most PCs, `-ARM64.exe` for Windows on ARM. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The `.zip` files run without installing. No administrator is needed.
+Or download the installer below: `CedarLogic-4.2-Windows-Setup-x64.exe` for most PCs, `-ARM64.exe` for Windows on ARM. It's signed, but Windows may still say "Windows protected your PC" while the signature is new: click **More info**, then **Run anyway**. The `.zip` files run without installing. No administrator is needed.
 
 **Linux** (Ubuntu 22.04, Debian 12, Raspberry Pi OS Bookworm 64-bit on a Pi 4 or 5, Fedora 36, or newer)
 

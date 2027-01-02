@@ -206,8 +206,8 @@ Circuits, as Import does (a link is the last argument the app reads: whatever
 follows it is ignored). A copy added before links existed, or an installed one
 updated from inside the app, registers the scheme the first time it starts.
 Updates from inside the app replace `CedarLogic.exe` and
-`res` where they are. Windows SmartScreen warns about both until they're
-signed: More info, then Run anyway.
+`res` where they are. Both are signed in CI (pushes to `windows/native`).
+SmartScreen may still warn while the signature is new: More info, then Run anyway.
 
 ## Crash reports and usage stats
 
