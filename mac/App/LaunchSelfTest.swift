@@ -366,6 +366,7 @@ enum LaunchSelfTest {
     /// both keys marked so it's shown once and no older What's New after it.
     /// Leaves it owed, as the launch found it.
     static func whatsNewChecks(_ state: String, check: (Bool, String) -> Void, turn: (Double) -> Void) {
+        _ = NSApplication.shared   // this runs before the app has started: NSApp isn't there yet
         let d = UserDefaults.standard
         let keys = [WhatsNew.key, WhatsNew.tourKey, StatsAsk.doneKey, StatsAsk.laterKey, "testingGroup", PrivacyConsent.askedKey]
         let saved = keys.map { d.object(forKey: $0) }

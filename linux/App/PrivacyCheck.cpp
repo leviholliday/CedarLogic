@@ -122,6 +122,16 @@ std::string ini() {
 	g_free(path);
 	return s;
 }
+// The first line that isn't the same in both, "" when they're the same.
+std::string firstChange(const std::string& a, const std::string& b) {
+	if (a == b) return "";
+	size_t at = 0;
+	while (at < a.size() && at < b.size() && a[at] == b[at]) at++;
+	const size_t from = at == 0 ? std::string::npos : a.rfind('\n', at - 1);
+	const size_t start = from == std::string::npos ? 0 : from + 1;
+	auto line = [start](const std::string& s) { return s.substr(start, std::min<size_t>(s.find('\n', start) - start, 120)); };
+	return " (\"" + line(a) + "\" became \"" + line(b) + "\")";
+}
 bool iniHas(const std::string& line) { return ("\n" + ini()).find("\n" + line + "\n") != std::string::npos; }
 
 void notAsked() {
@@ -346,7 +356,9 @@ void reaskChecks(CircuitWindow* w) {
 		pump(1800);
 		check(opened == t.opens && whatsnew::window() == nullptr, format("what's new: Try It %d closes it and opens %s (%s)", t.tabs, t.opens, opened.c_str()));
 		if (*t.row) check(inView, format("what's new: ...with %s on screen", t.row));
-		check(circuit == cl_document_save_text_ex(w->document(), 0) && settingsWere == ini(), "what's new: ...the circuit and the settings as they were");
+		const std::string circuitChanged = firstChange(circuit, cl_document_save_text_ex(w->document(), 0)), settingsChanged = firstChange(settingsWere, ini());
+		check(circuitChanged.empty(), "what's new: ...the circuit as it was" + circuitChanged);
+		check(settingsChanged.empty(), "what's new: ...and the settings" + settingsChanged);
 	}
 
 	// ---- In a real launch's order: after Show Me Around, never holding it back.
