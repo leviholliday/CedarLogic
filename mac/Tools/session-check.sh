@@ -27,6 +27,9 @@ shift || true
 SEEDS=("$@")
 [ ${#SEEDS[@]} -gt 0 ] || SEEDS=(1)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cl-session-check.XXXXXX")
+# The real path: with a home folder reached through a link (/var), macOS's Open
+# and Save Panel helper climbs its path forever, 10 GB in 30 seconds.
+WORK=$(cd "$WORK" && pwd -P)
 APP="$WORK/CedarLogicSessionCheck.app"
 ID=com.leviholliday.cedarlogic.native.sessioncheck${CHECK_TAG:+.$CHECK_TAG}
 ditto "$SRC" "$APP"
