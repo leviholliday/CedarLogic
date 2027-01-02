@@ -177,7 +177,7 @@ Checks, all without opening the app (`Tools/build-tools.sh` builds them):
   (`CL_SITE=<cedarlogic-site>` or found beside this checkout), the same over
   HTTP and two real engines linking two libraries through it. The app
   draws Settings > Sync and its sheets with `CedarLogic --render-sync <dir>`,
-  and the What's New tour's pages with `CedarLogic --render-whatsnew <dir>`,
+  and What's New with `CedarLogic --render-whatsnew <dir>`,
   and the Actions panel (`App/Actions.swift`, the "rail" in the code) in whole windows -- open with a
   label, mid-drag, folded, folded with its tab peeking (the pointer in the
   hot strip along the window's right edge, which slides it out), folded and

@@ -46,6 +46,11 @@ enum Greeting {
         !Prefs.shared.hasSeenWelcome ? "welcome" : WhatsNew.shouldShow ? "whatsnew" : nil
     }
 
+    /// One is owed or still up: Show Me Around and the privacy questions wait.
+    static var holds: Bool {
+        due != nil || NSApp.windows.contains { o in o.isVisible && ids.contains { o.identifier?.rawValue.contains($0) == true } }
+    }
+
     /// A greeting window up as the launch finishes can only be a restored
     /// one (the circuit window opens what's owed later): all but the owed one go.
     static func closeRestored(keeping due: String?) {

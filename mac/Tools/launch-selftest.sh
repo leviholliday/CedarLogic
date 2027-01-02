@@ -8,7 +8,9 @@
 # (your settings and Your Circuits are never touched; Classroom, the
 # updater and crash reports pointed at addresses nothing answers) is set up
 # in each saved state and then "launched" with --launch-selftest, `rounds`
-# times over (default 3, so 57 launches): the welcome / What's New choice,
+# times over (default 3, so 60 launches): the welcome / What's New choice
+# ("updated" from before 0.4, "updated04" from 0.4 or 4.1: one What's New,
+# once, the stats question after it),
 # which circuit reopens and that it opens, Your Circuits, versions, Sync and
 # Classroom starting offline, the updater and crash reports with no network
 # ("offline"), (the "damaged" state) damaged circuits, and the Actions
@@ -55,7 +57,7 @@ cd "$(dirname "$0")/../.."
 SRC=mac/build/CedarLogic.app
 [ -d "$SRC" ] || { echo "Build first: mac/build.sh"; exit 1; }
 ROUNDS=${1:-3}
-STATES=(first normal updated nolibrary missinglast corruptlast emptylast unsaved brokenlibrary damaged offline trash actions migrated paneloff owner introoff intronone privacy)
+STATES=(first normal updated updated04 nolibrary missinglast corruptlast emptylast unsaved brokenlibrary damaged offline trash actions migrated paneloff owner introoff intronone privacy)
 # STATES_ONLY="damaged" mac/Tools/launch-selftest.sh 40: only those states.
 [ -n "${STATES_ONLY:-}" ] && read -ra STATES <<<"$STATES_ONLY"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/cl-launch-selftest.XXXXXX")

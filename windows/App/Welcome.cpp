@@ -21,6 +21,7 @@
 #include <dwmapi.h>
 
 #include "CedarStatsAsk.h"
+#include "CedarWhatsNew.h"
 
 #include <algorithm>
 #include <cmath>
@@ -255,21 +256,6 @@ void dots(ID2D1RenderTarget* rt, float x, float cy, int count, int current) {
 void glyph(ID2D1RenderTarget* rt, wchar_t g, float x, float y, float size, D2D1_COLOR_F c = kNeon) {
 	drawIcon(rt, g, D2D1::RectF(x, y, x + size * 1.6f, y + size * 1.6f), size, c);
 }
-
-// A card with an icon, a title and a line (the Mac's BrandCard rows);
-// `extra` points under the line for a link.
-float pointCard(ID2D1RenderTarget* rt, float x, float y, float w, wchar_t icon, const std::string& title, const std::string& line,
-                float minH = 0, float extra = 0) {
-	const float textW = w - 66 - 18;
-	const float lh = text(nullptr, line, 0, 0, 12.5f, kNormal, kSecondary, textW);
-	const float h = std::max(minH, 16 + 20 + 4 + lh + 16 + extra);
-	card(rt, D2D1::RectF(x, y, x + w, y + h));
-	glyph(rt, icon, x + 14, y + 13, 15);
-	text(rt, title, x + 48, y + 14, 14, kBold, kPrimary, textW + 18);
-	text(rt, line, x + 48, y + 36, 12.5f, kNormal, kSecondary, textW + 18);
-	return h;
-}
-
 
 // ---- The Actions panel's two switches ----------------------------------------------
 // The welcome's page and What's New's "Show or Hide It" card (the Mac's
@@ -755,7 +741,7 @@ void finish(int then = 0, showme::WelcomeExit exit = showme::WelcomeExit::Skip) 
 	if (w == nullptr) return;
 	g_welcome = nullptr;
 	prefs().hasSeenWelcome = true;
-	prefs().seenWhatsNew = whatsnew::kVersion;   // new to it all: nothing to catch up on
+	whatsnew::markSeen();   // new to it all: nothing to catch up on
 	prefs().save();
 	CircuitWindow* window = windowAlive(w->window) ? w->window : nullptr;
 	if (window) EnableWindow(window->window(), TRUE);
@@ -1508,10 +1494,15 @@ void finishForTest(showme::WelcomeExit exit) { finish(exit == showme::WelcomeExi
 }  // namespace welcome
 
 // ---- What's New ------------------------------------------------------------------
+// One screen after an update (Welcome.h), the Mac's WhatsNew.swift: its words,
+// and when it's due, are CedarWhatsNew.h's. Tab, Shift+Tab and the arrows move
+// a ring round its buttons, Enter or Space presses the one it's on (Enter
+// alone: Start Building), Escape closes.
 
 namespace whatsnew {
 
-const char* const kVersion = "0.4";   // the tour's own, through 4.1 and on: nobody sees it or the full intro again
+const char* const kVersion = CL_WHATS_NEW_KEY;
+const char* const kTourVersion = CL_WHATS_NEW_TOUR_KEY;
 
 std::string shownVersion() {
 	std::string v = CL_VERSION;
@@ -1519,464 +1510,208 @@ std::string shownVersion() {
 	return v;
 }
 
+void markSeen() {
+	prefs().seenWhatsNewScreen = kVersion;
+	prefs().seenWhatsNew = kTourVersion;   // one What's New, whichever version it was before
+}
+
 namespace {
 
-enum { kSkip = 1, kBack, kNext, kTry, kPanelCard, kPanelDone, kPanelOutside, kLine0 = 10, kTile0 = 20 };
-const float kNW = 820, kNH = 600;
+const float kNW = 760, kPad = 44, kFoot = 74;
+enum { kNotes = 1, kDone, kTry0 = 10 };
 
-// A try button's "command" that isn't one: Settings, on its Sync page; and
-// the finale's Show me around.
-const int kOpenSync = -2, kShowMe = -3;
+// What a Try It opens (it only opens it: nothing is changed).
+enum class Try { None, WireColours, Templates, Search, SidePanel };
+struct Point { wchar_t icon; const char* title; std::string line; Try tryIt; };
 
-struct Point { wchar_t icon; const char* title; const char* line; };
-struct Chapter {
-	const char* eyebrow; const char* title; const char* line;
-	Point points[4];   // three, or four (an empty title: none)
-	const char* tryTitle;
-	int tryCommand;
-};
-
-const Chapter kChapters[] = {
-	{ "Sync", "Your circuits, on every device", "Turn it on once and Your Circuits follow you: other PCs and Macs, Raspberry Pis, CedarLogic Online and the phone app.",
-	  { { 0xE895, "Turn On Sync", "Settings ▸ Sync ▸ Turn On Sync makes a sync code. There's no account to make." },
-	    { 0xE72E, "Private by design", "Circuits are locked on this PC before they leave it. The website keeps them but can't read them." },
-	    { 0xE81C, "Nothing gets lost", "If two devices edit one circuit, the other edit goes to Version History. A delete goes to Recently Deleted." } },
-	  "Open Sync Settings", kOpenSync },
-	{ "Add a device", "Link a new device by scanning", "A phone that already syncs can give a new device the code: scan, and it's linked.",
-	  { { 0xE772, "I Have a Code", "On the new device, Settings ▸ Sync ▸ I Have a Code shows a QR code." },
-	    { 0xE722, "Scan it with your phone", "On a phone that syncs: Your Circuits ▸ Sync ▸ Add a Device, then point the camera at it." },
-	    { 0xE73E, "Typing still works", "Type or paste the code, or a sync link, into the same sheet." } },
-	  "Open Sync Settings", kOpenSync },
-	{ "Check your work", "Check My Circuit", "Say what the assignment asks for, and CedarLogic checks every row of your circuit against it.",
-	  { { 0xE73E, "Simulate ▸ Check My Circuit (Shift+T)", "Opens the truth table on its Check tab." },
-	    { 0xE943, "A formula or a truth table", "Type the formula or minterms you were given, or paste the table. Switches and lights match by name." },
-	    { 0xE7BA, "Shows what's wrong", "It says which lights are wrong, and on how many rows, and warns about floating or unknown values." } },
-	  "Check My Circuit", CMD_CHECK_CIRCUIT },
-	{ "Hand it in", "Lab reports and share links", "A PDF to hand in, and a link anyone can open.",
-	  { { 0xE8A5, "File ▸ Export Lab Report", "One PDF: your name, the circuit, and the truth table, K-maps, formulas and timing diagram you tick." },
-	    { 0xE72D, "File ▸ Share Link", "Copies a link that opens this circuit in CedarLogic Online or in the app. Nothing is uploaded." },
-	    { 0xE790, "Color or black and white", "Pick the style for the report. Headings stay with what's under them, so no page ends on a title." } },
-	  "Export Lab Report", CMD_EXPORT_REPORT },
-	{ "Tidy up", "Tidy Up, rebuilt", "Cleaner layouts, and fast on big pages.",
-	  { { 0xE80A, "Rearrange everything", "Circuit ▸ Tidy Up: Full Rearrange lays the whole page out by how the signals flow, with the wires rerouted." },
-	    { 0xE8F1, "Keeps what you drew", "Groups you drew stay together, labels keep their order, and straight wires stay straight." },
-	    { 0xE9D9, "Fast on big pages", "A page with hundreds of parts used to take half a minute. Now it takes a second or two." } },
-	  "Tidy Up: Full Rearrange", CMD_TIDY_FLOW },
-	{ "Also new", "Smaller things", "More that's changed since the last tour.",
-	  { { 0xE90D, "The Actions panel", "The buttons you use most, down the right edge of the window, one click each. Drag them into your order; right-click to choose your own." },
-	    { 0xE8A0, "Split view and focus mode", "Ctrl+Alt+S shows two tabs side by side. Ctrl+. slides the toolbar and side panel away." },
-	    { 0xE713, "Your toolbar, your keys", "Settings ▸ Toolbar has Seamless, Classic and Minimal. Settings ▸ Shortcuts changes any key." },
-	    { 0xE73E, "Fixed along the way", "Truth tables with TO and FROM labels, report headings that stay with their content, and NOR-only formulas." } },
-	  nullptr, 0 },
-};
-const int kChapterCount = 6;
-const int kPages = kChapterCount + 2;
+// Search Commands' keys as they're set now.
+std::vector<Point> points() {
+	const std::string keys = shortcuts::keysFor(CMD_SEARCH_COMMANDS, "");
+	return {
+		{ 0xE790, CL_WHATS_NEW_WIRES_TITLE, CL_WHATS_NEW_WIRES, Try::WireColours },
+		// (A part's right-click menu: there's nothing to open for it.)
+		{ 0xE771, CL_WHATS_NEW_PARTS_TITLE, CL_WHATS_NEW_PARTS, Try::None },
+		{ 0xEA86, CL_WHATS_NEW_NAND_TITLE, CL_WHATS_NEW_NAND, Try::Templates },
+		{ 0xE721, CL_WHATS_NEW_SEARCH_TITLE,
+		  keys.empty() ? std::string(CL_WHATS_NEW_SEARCH_NO_KEYS) : CL_WHATS_NEW_SEARCH_BEFORE + keys + CL_WHATS_NEW_SEARCH_AFTER, Try::Search },
+		{ 0xE90C, CL_WHATS_NEW_PANEL_TITLE, CL_WHATS_NEW_PANEL, Try::SidePanel },
+	};
+}
 
 struct WhatsNew {
 	Panel panel;
-	Pager pager;
 	CircuitWindow* window = nullptr;
-	double opened = nowSeconds();
-	bool panelCard = false;   // the Actions panel's switches, over the page ("Show or Hide It...")
+	std::vector<Point> points = whatsnew::points();
+	int focus = kDone;        // the button Enter presses
+	bool ring = false;        // drawn round it once the keyboard's used
+	std::function<void()> after;   // run once it's closed with nothing opened (offer)
+	// Its buttons in the keyboard's order.
+	std::vector<int> order() const {
+		std::vector<int> o;
+		for (size_t i = 0; i < points.size(); i++) if (points[i].tryIt != Try::None) o.push_back(kTry0 + (int)i);
+		o.push_back(kNotes);
+		o.push_back(kDone);
+		return o;
+	}
+	std::string name(int id) const {
+		return id == kDone ? std::string(CL_WHATS_NEW_DONE) : id == kNotes ? std::string(CL_WHATS_NEW_NOTES)
+		                   : std::string(CL_WHATS_NEW_TRY ": ") + points[(size_t)(id - kTry0)].title;
+	}
 };
 WhatsNew* g_new = nullptr;
 WhatsNew* g_newGone = nullptr;   // destroyed with its window: freed at the next show()
 
-void close(int command) {
+void close(Try then) {
 	WhatsNew* w = g_new;
 	if (w == nullptr) return;
 	g_new = nullptr;
 	CircuitWindow* window = windowAlive(w->window) ? w->window : nullptr;
+	const std::function<void()> after = w->after;
 	if (window) EnableWindow(window->window(), TRUE);
 	w->panel.destroy();
 	delete w;
 	if (window == nullptr) return;
 	SetForegroundWindow(window->window());
-	if (command == kShowMe) {
-		showme::start(window, 0.3);
-		return;
-	}
-	if (command == CMD_TOUR) {
-		// Show Me Around first, if it hasn't been seen.
-		if (showme::seen()) welcome::startTourOn(window);
-		else showme::setThen([](CircuitWindow* w) { welcome::startTourOn(w); });
-	} else if (command == kOpenSync) {
-		setPreferencesPage(6);   // Settings' Sync page
+	switch (then) {
+	case Try::None: if (after) after(); break;
+	case Try::WireColours:
+	case Try::SidePanel:
+		setPreferencesPage(1);   // Appearance
+		setPreferencesScroll(then == Try::WireColours ? SettingsRow::WireColours : SettingsRow::SidePanel);
 		PostMessageW(window->window(), WM_COMMAND, CMD_PREFERENCES, 0);
-	} else if (command) {
-		PostMessageW(window->window(), WM_COMMAND, command, 0);
+		break;
+	case Try::Templates: PostMessageW(window->window(), WM_COMMAND, CMD_NEW_TEMPLATE, 0); break;
+	case Try::Search: PostMessageW(window->window(), WM_COMMAND, CMD_SEARCH_COMMANDS, 0); break;
 	}
-	// Closed: Show Me Around follows, the first time (it waits for whatever opened).
+	// Closed: Show Me Around follows, the first time (it waits for whatever
+	// opened), then the usage stats question, if that's due.
 	showme::startWhenReady();
 }
 
-void go(int d) {
-	WhatsNew* w = g_new;
-	if (w == nullptr) return;
-	if (w->pager.page + d > kPages - 1) { close(0); return; }
-	w->pager.go(std::max(0, w->pager.page + d));
-	w->panel.redraw();
-}
-
-// The art beside each chapter.
-void art(ID2D1RenderTarget* rt, int chapter, float x, float y, double) {
-	const D2D1_COLOR_F wrong = D2D1::ColorF(1.0f, 0.45f, 0.42f);
-	switch (chapter) {
-	case 0: {   // a sync code, and the devices holding it
-		const D2D1_RECT_F code = D2D1::RectF(x, y, x + 290, y + 66);
-		card(rt, code, true, 12);
-		text(rt, "SYNC CODE", code.left, code.top + 11, 9.5f, kBold, kFaint, 290, DWRITE_TEXT_ALIGNMENT_CENTER, 1.4f);
-		text(rt, "••••-••••-••••-1YZ4", code.left, code.top + 30, 17, kSemi, kPrimary, 290, DWRITE_TEXT_ALIGNMENT_CENTER, 1.0f);
-		struct Dev { const char* name; const char* meta; };
-		const Dev devs[] = { { "This PC", "Synced just now" }, { "Lab Mac", "2 minutes ago" }, { "Raspberry Pi", "Yesterday" },
-		                     { "CedarLogic Online", "Today at 2:14 PM" } };
-		for (int i = 0; i < 4; i++) {
-			const D2D1_RECT_F r = D2D1::RectF(x, y + 80 + i * 56, x + 290, y + 80 + i * 56 + 48);
-			card(rt, r, false, 12);
-			fillRound(rt, D2D1::RectF(r.left + 10, r.top + 9, r.left + 40, r.top + 39), 8, alpha(kNeon, 0.12f));
-			glyph(rt, 0xE772, r.left + 13, r.top + 12, 15);
-			text(rt, devs[i].name, r.left + 52, r.top + 7, 12.5f, kBold, kPrimary);
-			text(rt, devs[i].meta, r.left + 52, r.top + 26, 10.5f, kNormal, kFaint);
-			fillCircle(rt, D2D1::Point2F(r.right - 22, r.top + 24), 4, kNeon);
-		}
-		break;
-	}
-	case 1: {   // the QR code a new device shows
-		const std::string sample = "https://cedarlogic.netlify.app/sync/#p=M2GT58X4MPKAFA59NANTSBDENX83";
-		int n = 0;
-		const std::vector<bool> modules = clsync::qr(sample, n);
-		const float mod = 4, total = (float)(n + 8) * mod, left = x + (290 - total) / 2;
-		if (n > 0) {
-			card(rt, D2D1::RectF(left - 14, y - 14, left + total + 14, y + total + 14), true, 16);
-			fillRound(rt, D2D1::RectF(left, y, left + total, y + total), 6, D2D1::ColorF(1, 1, 1));
-			ID2D1SolidColorBrush* b = nullptr;
-			if (SUCCEEDED(rt->CreateSolidColorBrush(D2D1::ColorF(0, 0, 0), &b))) {
-				const D2D1_ANTIALIAS_MODE was = rt->GetAntialiasMode();
-				rt->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
-				for (int r = 0; r < n; r++)
-					for (int c = 0; c < n; c++)
-						if (modules[(size_t)r * n + c]) {
-							const float mx = left + (c + 4) * mod, my = y + (r + 4) * mod;
-							rt->FillRectangle(D2D1::RectF(mx, my, mx + mod, my + mod), b);
-						}
-				rt->SetAntialiasMode(was);
-				b->Release();
-			}
-		}
-		const float below = y + total + 34;
-		text(rt, "Scan with your phone", x, below, 14, kBold, kPrimary, 290, DWRITE_TEXT_ALIGNMENT_CENTER);
-		text(rt, "Waiting for your phone…", x, below + 24, 12, kNormal, kFaint, 290, DWRITE_TEXT_ALIGNMENT_CENTER);
-		break;
-	}
-	case 2: {   // what Check says: a wrong row, and a match
-		const D2D1_RECT_F bad = D2D1::RectF(x, y, x + 290, y + 56);
-		card(rt, bad, false, 12);
-		fillCircle(rt, D2D1::Point2F(bad.left + 26, bad.top + 28), 13, alpha(wrong, 0.18f));
-		drawIcon(rt, 0xE711, D2D1::RectF(bad.left + 13, bad.top + 15, bad.left + 39, bad.top + 41), 11, wrong);
-		text(rt, "Doesn't match", bad.left + 52, bad.top + 9, 13, kBold, kPrimary);
-		text(rt, "S is wrong on 1 of 4 rows.", bad.left + 52, bad.top + 30, 11, kNormal, kSecondary);
-		const char* head[] = { "A", "B", "S", "Wanted" };
-		const float cx[] = { 14, 62, 110, 168 }, cw[] = { 40, 40, 50, 100 };
-		const D2D1_RECT_F table = D2D1::RectF(x, y + 68, x + 290, y + 68 + 30 + 4 * 30);
-		card(rt, table, false, 12);
-		for (int c = 0; c < 4; c++)
-			text(rt, head[c], table.left + cx[c], table.top + 8, 10.5f, kBold, kFaint, cw[c], DWRITE_TEXT_ALIGNMENT_CENTER, 0.6f);
-		const int rows[4][4] = { { 0, 0, 0, 0 }, { 0, 1, 1, 1 }, { 1, 0, 0, 1 }, { 1, 1, 0, 0 } };   // A, B, S, wanted S
-		for (int r = 0; r < 4; r++) {
-			const float top = table.top + 30 + r * 30;
-			const bool bad1 = rows[r][2] != rows[r][3];
-			if (bad1) fillRound(rt, D2D1::RectF(table.left + 8, top + 2, table.right - 8, top + 28), 7, alpha(wrong, 0.16f));
-			for (int c = 0; c < 4; c++)
-				text(rt, rows[r][c] ? "1" : "0", table.left + cx[c], top + 6, 13, kBold,
-				     bad1 && c == 2 ? wrong : (c == 3 ? kNeon : kPrimary), cw[c], DWRITE_TEXT_ALIGNMENT_CENTER);
-		}
-		const D2D1_RECT_F ok = D2D1::RectF(x, table.bottom + 14, x + 290, table.bottom + 14 + 48);
-		card(rt, ok, true, 12);
-		fillCircle(rt, D2D1::Point2F(ok.left + 26, ok.top + 24), 13, alpha(kNeon, 0.18f));
-		drawIcon(rt, 0xE73E, D2D1::RectF(ok.left + 13, ok.top + 11, ok.left + 39, ok.top + 37), 11, kNeon);
-		text(rt, "Matches: every row gives what was asked for.", ok.left + 52, ok.top + 8, 11.5f, kSemi, kPrimary, 226);
-		break;
-	}
-	case 3: {   // a lab report's first page, and a share link
-		const D2D1_RECT_F paper = D2D1::RectF(x + 52, y, x + 238, y + 214);
-		fillRound(rt, paper, 6, D2D1::ColorF(1, 1, 1));
-		const D2D1_COLOR_F ink = D2D1::ColorF(0.1f, 0.12f, 0.11f), grey = D2D1::ColorF(0.55f, 0.58f, 0.56f);
-		text(rt, "Half adder", paper.left + 14, paper.top + 12, 13, kBold, ink);
-		text(rt, "Name: Jordan Smith", paper.left + 14, paper.top + 30, 8.5f, kNormal, grey);
-		fillRound(rt, D2D1::RectF(paper.left + 14, paper.top + 50, paper.right - 14, paper.top + 108), 4, D2D1::ColorF(0.93f, 0.95f, 0.94f));
-		fillRound(rt, D2D1::RectF(paper.left + 46, paper.top + 66, paper.left + 78, paper.top + 92), 5, alpha(kNeonDeep, 0.85f));
-		fillRound(rt, D2D1::RectF(paper.left + 110, paper.top + 66, paper.left + 142, paper.top + 92), 5, alpha(kNeonDeep, 0.85f));
-		text(rt, "Truth table", paper.left + 14, paper.top + 118, 9, kBold, ink);
-		for (int r = 0; r < 4; r++)
-			for (int c = 0; c < 4; c++)
-				fillRect(rt, D2D1::RectF(paper.left + 14 + c * 42, paper.top + 134 + r * 10, paper.left + 14 + c * 42 + 36, paper.top + 134 + r * 10 + 6),
-				         D2D1::ColorF(0.84f, 0.87f, 0.85f));
-		text(rt, "Karnaugh maps", paper.left + 14, paper.top + 182, 9, kBold, ink);
-		fillRound(rt, D2D1::RectF(paper.left + 14, paper.top + 198, paper.right - 14, paper.top + 202), 2, D2D1::ColorF(0.84f, 0.87f, 0.85f));
-		const D2D1_RECT_F link = D2D1::RectF(x, y + 232, x + 290, y + 232 + 44);
-		card(rt, link, false, 12);
-		glyph(rt, 0xE71B, link.left + 14, link.top + 11, 14);
-		text(rt, "cedarlogic.netlify.app/online-logic-gate-simulator/#…", link.left + 46, link.top + 14, 10.5f, kNormal, kSecondary, 236);
-		break;
-	}
-	case 4: {   // before and after a tidy
-		for (int side = 0; side < 2; side++) {
-			const float px = x + side * 152;
-			const D2D1_RECT_F r = D2D1::RectF(px, y, px + 138, y + 150);
-			card(rt, r, side == 1, 12);
-			ID2D1SolidColorBrush* b = nullptr;
-			if (SUCCEEDED(rt->CreateSolidColorBrush(alpha(kNeon, 0.8f), &b))) {
-				// Gates as [left, top], 22 by 16; each wire runs from one's right to the next's left.
-				const float before[5][2] = { { 14, 22 }, { 52, 92 }, { 96, 30 }, { 22, 112 }, { 96, 104 } };
-				const float after[5][2] = { { 14, 38 }, { 14, 96 }, { 58, 66 }, { 102, 38 }, { 102, 96 } };
-				const float(*g)[2] = side == 0 ? before : after;
-				const int wires[5][2] = { { 0, 2 }, { 1, 2 }, { 2, 3 }, { 2, 4 }, { 3, 4 } };
-				for (const auto& w : wires) {
-					const float ax = px + g[w[0]][0] + 22, ay = y + g[w[0]][1] + 8, bx = px + g[w[1]][0], by = y + g[w[1]][1] + 8;
-					if (side == 0) {
-						rt->DrawLine(D2D1::Point2F(ax, ay), D2D1::Point2F(bx, by), b, 1.4f);
-					} else if (w[0] == 3) {
-						continue;   // (drawn below)
-					} else {
-						const float mid = (ax + bx) / 2;
-						rt->DrawLine(D2D1::Point2F(ax, ay), D2D1::Point2F(mid, ay), b, 1.4f);
-						rt->DrawLine(D2D1::Point2F(mid, ay), D2D1::Point2F(mid, by), b, 1.4f);
-						rt->DrawLine(D2D1::Point2F(mid, by), D2D1::Point2F(bx, by), b, 1.4f);
-					}
-				}
-				if (side == 1) rt->DrawLine(D2D1::Point2F(px + 102 + 11, y + 38 + 16), D2D1::Point2F(px + 102 + 11, y + 96), b, 1.4f);
-				b->Release();
-				for (int i = 0; i < 5; i++) {
-					const D2D1_RECT_F gr = D2D1::RectF(px + g[i][0], y + g[i][1], px + g[i][0] + 22, y + g[i][1] + 16);
-					fillRound(rt, gr, 4, D2D1::ColorF(0.1f, 0.14f, 0.12f));
-					strokeRound(rt, gr, 4, alpha(kNeon, 0.9f), 1.4f);
-				}
-			}
-			text(rt, side == 0 ? "Before" : "After", px, y + 160, 11, kSemi, side == 0 ? kFaint : kNeon, 138, DWRITE_TEXT_ALIGNMENT_CENTER);
-		}
-		const D2D1_RECT_F banner = D2D1::RectF(x, y + 196, x + 290, y + 196 + 78);
-		card(rt, banner, false, 12);
-		text(rt, "Tidy Up preview", banner.left + 14, banner.top + 14, 11.5f, kSemi, kSecondary, 262);
-		const char* names[] = { "Keep", "Put Back", "Keep My Layout Instead" };
-		float bx = banner.left + 14;
-		for (int i = 0; i < 3; i++) {
-			const float bw = textWidth(names[i], 10.5f, kSemi) + 16;
-			const D2D1_RECT_F pill = D2D1::RectF(bx, banner.top + 42, bx + bw, banner.top + 64);
-			fillRound(rt, pill, 11, i == 0 ? kNeon : D2D1::ColorF(1, 1, 1, 0.08f));
-			text(rt, names[i], pill.left, pill.top + 3, 10.5f, kSemi, i == 0 ? kInk : kPrimary, bw, DWRITE_TEXT_ALIGNMENT_CENTER);
-			bx += bw + 8;
-		}
-		break;
-	}
-	default: {   // two tabs side by side, and the toolbar's styles
-		for (int side = 0; side < 2; side++) {
-			const float px = x + side * 150;
-			const D2D1_RECT_F r = D2D1::RectF(px, y, px + 140, y + 130);
-			card(rt, r, side == 0, 12);
-			fillRound(rt, D2D1::RectF(px + 12, y + 12, px + 12 + (side == 0 ? 58 : 66), y + 32), 10, alpha(kNeon, side == 0 ? 0.18f : 0.07f));
-			text(rt, side == 0 ? "Lab 5" : "Counter", px + 12, y + 15, 10.5f, kSemi, side == 0 ? kNeon : kFaint, side == 0 ? 58 : 66,
-			     DWRITE_TEXT_ALIGNMENT_CENTER);
-			for (int i = 0; i < 3; i++) {
-				const D2D1_RECT_F gr = D2D1::RectF(px + 16 + i * 38, y + 56 + (i == 1 ? 24 : 0), px + 16 + i * 38 + 26, y + 72 + (i == 1 ? 24 : 0));
-				fillRound(rt, gr, 4, D2D1::ColorF(1, 1, 1, 0.06f));
-				strokeRound(rt, gr, 4, alpha(kNeon, side == 0 ? 0.8f : 0.35f), 1.2f);
-			}
-		}
-		std::vector<D2D1_RECT_F> hits;
-		segmented(rt, x + 18, y + 156, { "Seamless", "Classic", "Minimal" }, 0, hits);
-		const D2D1_RECT_F keys = D2D1::RectF(x, y + 218, x + 290, y + 218 + 48);
-		card(rt, keys, false, 12);
-		float kx = keys.left + 16;
-		const char* caps[] = { "Ctrl", "Alt", "S" };
-		for (const char* cap : caps) {
-			keycap(rt, kx, keys.top + 9, cap, false, 30);
-			kx += keycapWidth(cap, 30) + 6;
-		}
-		text(rt, "Split view", kx + 6, keys.top + 14, 12, kSemi, kPrimary);
-		break;
-	}
-	}
-}
-
-void pageIntro(ID2D1RenderTarget* rt, WhatsNew* wn, double t) {
-	const float x = 56, tw = 380;
-	text(rt, "WHAT'S NEW", x, 92, 11, kBold, kNeon, 0, DWRITE_TEXT_ALIGNMENT_LEADING, 1.8f);
-	float y = 112 + text(rt, "CedarLogic 0.4", x, 112, 34, kBold, D2D1::ColorF(0.88f, 0.9f, 0.89f), tw + 40) + 14;
-	y += text(rt, "Sync your circuits between devices, check your work, hand in a lab report, share a link, and tidy a big page fast. Here's everything that's new, a minute's read.",
-	          x, y, 14, kNormal, kSecondary, tw) + 20;
-	for (int i = 0; i < kChapterCount; i++) {
-		const D2D1_RECT_F r = D2D1::RectF(x - 8, y - 4, x + tw, y + 24);
-		if (wn->panel.hot == kLine0 + i) fillRound(rt, r, 8, D2D1::ColorF(1, 1, 1, 0.06f));
-		glyph(rt, kChapters[i].points[0].icon, x, y + 2, 12);
-		text(rt, kChapters[i].title, x + 28, y + 1, 13, kSemi, kPrimary);
-		text(rt, kChapters[i].eyebrow, x + 28 + textWidth(kChapters[i].title, 13, kSemi) + 10, y + 3, 11, kNormal, kFaint);
-		wn->panel.addHit(r, kLine0 + i);
-		y += 24;
-	}
-	// The icon, large, glowing, gently floating.
-	const float cx = 640, cy = 210 + 6 * (float)std::sin(t * 1.4);
-	const float glowR = 170 * (float)(1 + 0.04 * std::sin(t * 1.4));
-	D2D1_GRADIENT_STOP gs[3] = { { 0, alpha(kNeon, 0.28f) }, { 10.0f / 170, alpha(kNeon, 0.28f) }, { 1, alpha(kNeon, 0) } };
-	ID2D1GradientStopCollection* stops = nullptr;
-	ID2D1RadialGradientBrush* halo = nullptr;
-	if (SUCCEEDED(rt->CreateGradientStopCollection(gs, 3, &stops)) &&
-	    SUCCEEDED(rt->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy), D2D1::Point2F(0, 0), glowR, glowR), stops,
-	                                            &halo)))
-		rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), glowR, glowR), halo);
-	if (halo) halo->Release();
-	if (stops) stops->Release();
-	icon(rt, cx - 105, cy - 105, 210, 0.6f);
-}
-
-void pageChapter(ID2D1RenderTarget* rt, WhatsNew* wn, int i, double t) {
-	const Chapter& c = kChapters[i];
-	const float x = 48, cw = 420;
-	float y = heading(rt, x, 34, cw, c.eyebrow, c.title, c.line) + 18;
-	const bool four = c.points[3].title != nullptr;   // closer together, to fit
-	for (const Point& p : c.points) {
-		if (!p.title) continue;
-		// The panel's card: on or off, open on hover, a click away.
-		const bool panel = std::string(p.title) == "The Actions panel";
-		const float h = pointCard(rt, x, y, cw, p.icon, p.title, p.line);
-		if (panel) {
-			// On its title's row, at the right.
-			const std::string link = "Show or Hide It\u2026";
-			const float lw = textWidth(link, 11.5f, kSemi);
-			const D2D1_RECT_F r = D2D1::RectF(x + cw - 16 - lw - 4, y + 12, x + cw - 12, y + 32);
-			text(rt, link, r.left + 2, y + 15, 11.5f, kSemi, wn->panel.hot == kPanelCard ? D2D1::ColorF(0.55f, 1, 0.68f) : kNeon);
-			wn->panel.addHit(r, kPanelCard);
-		}
-		y += h + (four ? 4 : 10);
-	}
-	if (c.tryTitle) {
-		const float bw = textWidth(c.tryTitle, 13, kSemi) + 40;
-		const D2D1_RECT_F r = D2D1::RectF(x, y + 6, x + bw, y + 42);
-		button(rt, r, c.tryTitle, false, wn->panel.hot == kTry);
-		wn->panel.addHit(r, kTry);
-	}
-	art(rt, i, 500, 84, t);
-}
-
-void pageFinale(ID2D1RenderTarget* rt, WhatsNew* wn) {
-	float y = heading(rt, 56, 34, kNW - 112, "That's the tour", "Go build something", "It's under Help ▸ What's New in CedarLogic whenever you want it back.") + 22;
-	struct Tile { const char* title; const char* line; wchar_t icon; };
-	const Tile tiles[] = {
-		{ "Show me around", "A minute\u2019s walk round the window: where everything is.", 0xE890 },
-		{ "Learn logic: the Guided Tour", "Two switches, a gate and a light, on a circuit of its own.", 0xE805 },
-		{ "Start from a template", "The Lab Page has your name on it already.", 0xE8C8 },
-		{ "Open CedarLogic Help", "Every feature, with its keys.", 0xE897 },
-	};
-	for (int i = 0; i < 4; i++) {
-		const D2D1_RECT_F r = D2D1::RectF(56, y, kNW - 56, y + 62);
-		card(rt, r, wn->panel.hot == kTile0 + i, 13);
-		glyph(rt, tiles[i].icon, r.left + 20, r.top + 19, 15);
-		text(rt, tiles[i].title, r.left + 62, r.top + 12, 13.5f, kBold, kPrimary);
-		text(rt, tiles[i].line, r.left + 62, r.top + 34, 11.5f, kNormal, kSecondary);
-		drawIcon(rt, 0xE72A, D2D1::RectF(r.right - 44, r.top, r.right - 14, r.bottom), 12, kFaint);
-		wn->panel.addHit(r, kTile0 + i);
-		y += 72;
-	}
-}
-
-// The Actions panel's switches, over the page: the setting itself.
-void paintPanelCard(ID2D1RenderTarget* rt, WhatsNew* wn, float w, float h) {
-	fillRect(rt, D2D1::RectF(0, 0, w, h), D2D1::ColorF(0, 0, 0, 0.55f));
-	wn->panel.addHit(D2D1::RectF(0, 0, w, h), kPanelOutside);
-	const D2D1_RECT_F r = D2D1::RectF(36, 56, w - 36, h - 46);
-	glow(rt, D2D1::RectF(r.left, r.top + 10, r.right, r.bottom + 10), 18, D2D1::ColorF(0, 0, 0, 0.5f), 24);
-	ID2D1RoundedRectangleGeometry* shape = nullptr;
-	if (SUCCEEDED(d2dFactory()->CreateRoundedRectangleGeometry(D2D1::RoundedRect(r, 18, 18), &shape))) {
-		rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape), nullptr);
-		D2D1_MATRIX_3X2_F was;
-		rt->GetTransform(&was);
-		rt->SetTransform(D2D1::Matrix3x2F::Translation(r.left, r.top) * was);
-		ground(rt, r.right - r.left, r.bottom - r.top, 0.2f, 0, 24);
-		rt->SetTransform(was);
-		rt->PopLayer();
-		shape->Release();
-	}
-	strokeRound(rt, D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 18, D2D1::ColorF(1, 1, 1, 0.14f));
-	// The card itself takes clicks (not "outside").
-	wn->panel.addHit(r, 0);
-	const float y = heading(rt, r.left + 28, r.top + 28, r.right - r.left - 56, "The Actions panel", "Yours to show or hide",
-	                        "It\u2019s on for everyone now. Flip these to suit you; they change it straight away.");
-	panelChoice(rt, wn->panel, r.left + 28, y + 18);
-	const D2D1_RECT_F done = D2D1::RectF(r.right - 28 - 110, r.bottom - 28 - 36, r.right - 28, r.bottom - 28);
-	button(rt, done, "Done", true, wn->panel.hot == kPanelDone);
-	wn->panel.addHit(done, kPanelDone);
-}
-
-void paint(ID2D1RenderTarget* rt, float w, float h) {
+void press(int id) {
 	WhatsNew* wn = g_new;
 	if (wn == nullptr) return;
-	const double t = nowSeconds() - wn->opened;
-	ground(rt, w, h);
-	const float footer = h - 74;
-	wn->pager.draw(rt, wn->panel, D2D1::RectF(0, 0, w, footer - 1), [&](int pg) {
-		if (pg == 0) pageIntro(rt, wn, t);
-		else if (pg <= kChapterCount) pageChapter(rt, wn, pg - 1, t);
-		else pageFinale(rt, wn);
-	});
-	const int page = wn->pager.page;
-	const bool last = page == kPages - 1;
-	if (!last) {
-		const D2D1_RECT_F skip = D2D1::RectF(w - 26 - 44, 18, w - 26, 40);
-		text(rt, "Skip", skip.left, skip.top, 12.5f, kMedium, wn->panel.hot == kSkip ? alpha(kPrimary, 0.7f) : kFaint, skip.right - skip.left,
-		     DWRITE_TEXT_ALIGNMENT_TRAILING);
-		wn->panel.addHit(skip, kSkip);
+	// In the browser: this screen stays.
+	if (id == kNotes) openExternally(wn->panel.hwnd, releaseNotesUrl());
+	else if (id == kDone) close(Try::None);
+	else if (id >= kTry0 && id < kTry0 + (int)wn->points.size()) close(wn->points[(size_t)(id - kTry0)].tryIt);
+}
+
+// What a screen reader is told: the button with the keyboard, as the window's
+// name; the screen's words are its description.
+void say(WhatsNew* wn, bool aloud) {
+	const HWND h = wn->panel.hwnd;
+	if (h == nullptr) return;
+	a11y::setRole(h, wn->focus == kNotes ? ROLE_SYSTEM_LINK : ROLE_SYSTEM_PUSHBUTTON);
+	a11y::setName(h, wn->name(wn->focus));
+	a11y::setState(h, STATE_SYSTEM_FOCUSABLE | STATE_SYSTEM_FOCUSED);
+	a11y::changed(h);
+	if (!aloud) return;
+	const std::vector<int> o = wn->order();
+	const int at = (int)(std::find(o.begin(), o.end(), wn->focus) - o.begin());
+	a11y::announce(h, strf("%s, %s, %d of %d", wn->name(wn->focus).c_str(), wn->focus == kNotes ? "link" : "button", at + 1, (int)o.size()));
+}
+
+// Draws it, and returns how tall it is (a null target only measures).
+float paint(ID2D1RenderTarget* rt, WhatsNew* wn, float h) {
+	Panel& panel = wn->panel;
+	auto ringed = [&](int id) { return wn->ring && wn->focus == id; };
+	if (rt) ground(rt, kNW, h);
+	float y = 38;
+	if (rt) icon(rt, kPad, y, 54, 0.35f);
+	const float tx = kPad + 54 + 16;
+	const float titleH = text(rt, CL_WHATS_NEW_TITLE, tx, y - 2, 27, kBold, kPrimary, kNW - tx - kPad);
+	const float lineH = text(rt, CL_WHATS_NEW_LINE, tx, y + titleH + 1, 13.5f, kNormal, kSecondary, kNW - tx - kPad);
+	y += std::max(54.0f, titleH + 1 + lineH) + 20;
+	const float tryW = textWidth(CL_WHATS_NEW_TRY, 12, kSemi) + 30;
+	for (size_t i = 0; i < wn->points.size(); i++) {
+		const Point& p = wn->points[i];
+		const int id = kTry0 + (int)i;
+		const float left = kPad + 58, w = kNW - kPad - 16 - left - (p.tryIt == Try::None ? 0 : tryW + 16);
+		const float th = text(nullptr, p.title, 0, 0, 13.5f, kBold, kPrimary, w), lh = text(nullptr, p.line, 0, 0, 12, kNormal, kSecondary, w);
+		const float ch = std::max(66.0f, 11 + th + 2 + lh + 11);
+		if (rt) {
+			card(rt, D2D1::RectF(kPad, y, kNW - kPad, y + ch));
+			drawIcon(rt, p.icon, D2D1::RectF(kPad + 14, y, kPad + 44, y + ch), 17, kNeon);
+			const float top = y + (ch - th - 2 - lh) / 2;
+			text(rt, p.title, left, top, 13.5f, kBold, kPrimary, w);
+			text(rt, p.line, left, top + th + 2, 12, kNormal, kSecondary, w);
+			if (p.tryIt != Try::None) {
+				const D2D1_RECT_F r = D2D1::RectF(kNW - kPad - 16 - tryW, y + ch / 2 - 14, kNW - kPad - 16, y + ch / 2 + 14);
+				const bool hot = panel.hot == id || ringed(id);
+				fillRound(rt, r, 14, D2D1::ColorF(1, 1, 1, hot ? 0.15f : 0.08f));
+				strokeRound(rt, D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 14, alpha(kNeon, hot ? 0.75f : 0.45f));
+				const float h1 = text(nullptr, CL_WHATS_NEW_TRY, 0, 0, 12, kSemi, kPrimary);
+				text(rt, CL_WHATS_NEW_TRY, r.left, (r.top + r.bottom - h1) / 2, 12, kSemi, kPrimary, tryW, DWRITE_TEXT_ALIGNMENT_CENTER);
+				if (ringed(id)) focusRing(rt, r, 14);
+				panel.addHit(r, id);
+			}
+		}
+		y += ch + 9;
 	}
-	fillRect(rt, D2D1::RectF(0, footer - 1, w, footer), D2D1::ColorF(1, 1, 1, 0.07f));
-	dots(rt, 44, footer + 37, kPages, page);
-	const D2D1_RECT_F next = D2D1::RectF(w - 44 - (last ? 150 : 142), footer + 19, w - 44, footer + 55);
-	button(rt, next, page == 0 ? "Show Me" : last ? "Start Building" : "Next", true, wn->panel.hot == kNext);
-	wn->panel.addHit(next, kNext);
-	if (page > 0) {
-		const D2D1_RECT_F back = D2D1::RectF(next.left - 8 - 96, footer + 19, next.left - 8, footer + 55);
-		button(rt, back, "Back", false, wn->panel.hot == kBack);
-		wn->panel.addHit(back, kBack);
-	}
-	if (wn->panelCard) paintPanelCard(rt, wn, w, h);
+	y += 17;
+	if (rt == nullptr) return std::ceil(y + kFoot);
+	const float foot = h - kFoot;
+	fillRect(rt, D2D1::RectF(0, foot - 1, kNW, foot), D2D1::ColorF(1, 1, 1, 0.07f));
+	// Release Notes: a link, opening in the browser.
+	const float nw = textWidth(CL_WHATS_NEW_NOTES, 13, kSemi), nh = text(nullptr, CL_WHATS_NEW_NOTES, 0, 0, 13, kSemi, kNeon);
+	const D2D1_RECT_F notes = D2D1::RectF(kPad - 8, foot + 37 - 14, kPad + nw + 30, foot + 37 + 14);
+	const D2D1_COLOR_F link = panel.hot == kNotes || ringed(kNotes) ? D2D1::ColorF(0.55f, 1, 0.7f) : kNeon;
+	text(rt, CL_WHATS_NEW_NOTES, kPad, foot + 37 - nh / 2, 13, kSemi, link);
+	drawIcon(rt, 0xE8A7, D2D1::RectF(kPad + nw + 6, notes.top, kPad + nw + 24, notes.bottom), 11, link);
+	if (ringed(kNotes)) focusRing(rt, notes, 8);
+	panel.addHit(notes, kNotes);
+	const D2D1_RECT_F done = D2D1::RectF(kNW - kPad - 160, foot + 19, kNW - kPad, foot + 55);
+	button(rt, done, CL_WHATS_NEW_DONE, true, panel.hot == kDone);
+	if (ringed(kDone)) focusRing(rt, done, 18);
+	panel.addHit(done, kDone);
+	return h;
+}
+
+bool key(UINT vk) {
+	WhatsNew* wn = g_new;
+	if (wn == nullptr) return false;
+	if (vk == VK_ESCAPE) { close(Try::None); return true; }
+	if (vk == VK_RETURN || (vk == VK_SPACE && wn->ring)) { press(wn->focus); return true; }
+	int step = 0;
+	if (vk == VK_TAB) step = (GetKeyState(VK_SHIFT) & 0x8000) ? -1 : 1;
+	else if (vk == VK_RIGHT || vk == VK_DOWN) step = 1;
+	else if (vk == VK_LEFT || vk == VK_UP) step = -1;
+	if (step == 0) return false;
+	// The first press starts at an end: the first Try It, or Start Building.
+	const std::vector<int> o = wn->order();
+	const int n = (int)o.size(), at = (int)(std::find(o.begin(), o.end(), wn->focus) - o.begin());
+	wn->focus = !wn->ring ? (step > 0 ? o.front() : o.back()) : o[(size_t)((at + step + n) % n)];
+	wn->ring = true;
+	say(wn, true);
+	wn->panel.redraw();
+	return true;
 }
 
 }  // namespace
 
-void show(CircuitWindow* window, int page) {
+void show(CircuitWindow* window, int ring) {
 	if (window == nullptr) return;
 	delete g_newGone;
 	g_newGone = nullptr;
 	if (g_new) { SetForegroundWindow(g_new->panel.hwnd); return; }
-	prefs().seenWhatsNew = kVersion;
+	markSeen();
 	prefs().save();
 	g_new = new WhatsNew();
 	g_new->window = window;
-	g_new->pager.page = std::max(0, std::min(kPages - 1, page));
+	const std::vector<int> o = g_new->order();
+	if (ring > 0) { g_new->ring = true; g_new->focus = o[(size_t)std::min((int)o.size(), ring) - 1]; }
 	Panel& p = g_new->panel;
-	p.paint = paint;
-	p.animating = [] { return g_new && (g_new->pager.sliding() || g_new->pager.page == 0); };
-	p.click = [](int id) {
-		WhatsNew* wn = g_new;
-		if (wn == nullptr) return;
-		if (wn->panelCard) {
-			// Over the page: its switches, Done, or a click beside it.
-			if (panelClick(id)) wn->panel.redraw();
-			else if (id == kPanelDone || id == kPanelOutside) { wn->panelCard = false; wn->panel.redraw(); }
-			return;
-		}
-		if (id == kSkip) close(0);
-		else if (id == kPanelCard) { wn->panelCard = true; wn->panel.redraw(); }
-		else if (id == kBack) go(-1);
-		else if (id == kNext) go(1);
-		else if (id == kTry && wn->pager.page >= 1 && wn->pager.page <= kChapterCount) close(kChapters[wn->pager.page - 1].tryCommand);
-		else if (id >= kLine0 && id < kLine0 + kChapterCount) go(id - kLine0 + 1 - wn->pager.page);
-		else if (id == kTile0) close(kShowMe);
-		else if (id == kTile0 + 1) close(CMD_TOUR);
-		else if (id == kTile0 + 2) close(CMD_NEW_TEMPLATE);
-		else if (id == kTile0 + 3) close(CMD_HELP);
-	};
-	// Alt+F4 is Skip: the circuit window comes back.
+	p.paint = [](ID2D1RenderTarget* rt, float, float h) { if (g_new) paint(rt, g_new, h); };
+	p.click = press;
+	p.key = key;
 	p.message = [](UINT msg, WPARAM, LPARAM, LRESULT& r) {
-		if (msg != WM_CLOSE || g_new == nullptr) return false;
-		close(0);
+		if (g_new == nullptr) return false;
+		// Tab reaches the key handler as itself, never as a dialog's.
+		if (msg == WM_GETDLGCODE) { r = DLGC_WANTALLKEYS; return true; }
+		// Alt+F4 closes it: the circuit window comes back.
+		if (msg != WM_CLOSE) return false;
+		close(Try::None);
 		r = 0;
 		return true;
 	};
@@ -1984,40 +1719,30 @@ void show(CircuitWindow* window, int page) {
 		g_newGone = g_new;
 		g_new = nullptr;
 	};
-	p.key = [](UINT vk) {
-		if (g_new && g_new->panelCard) {
-			// Escape or Enter puts the card away; the arrows wait.
-			if (vk == VK_ESCAPE || vk == VK_RETURN) { g_new->panelCard = false; g_new->panel.redraw(); return true; }
-			return vk == VK_LEFT || vk == VK_RIGHT;
-		}
-		if (vk == VK_ESCAPE) close(0);
-		else if (vk == VK_RETURN || vk == VK_RIGHT) go(1);
-		else if (vk == VK_LEFT) go(-1);
-		else return false;
-		return true;
-	};
-	const RECT r = centeredOn(window->window(), (int)kNW, (int)kNH);
+	// As tall as its words need in this PC's fonts.
+	const RECT r = centeredOn(window->window(), (int)kNW, (int)paint(nullptr, g_new, 0));
 	p.create(window->window(), r.right - r.left, r.bottom - r.top, r.left, r.top);
+	SetWindowTextW(p.hwnd, W(CL_WHATS_NEW_TITLE).c_str());
+	std::string words = CL_WHATS_NEW_TITLE ". " CL_WHATS_NEW_LINE;
+	for (const Point& pt : g_new->points) words += std::string(" ") + pt.title + ": " + pt.line;
+	a11y::setDescription(p.hwnd, words + " Tab or the arrow keys move between the buttons; Enter chooses; Escape closes.");
+	say(g_new, false);
 	EnableWindow(window->window(), FALSE);
 	ShowWindow(p.hwnd, SW_SHOWNORMAL);
 	SetForegroundWindow(p.hwnd);
 	SetFocus(p.hwnd);
 }
 
-bool offer(CircuitWindow* window) {
-	if (!prefs().hasSeenWelcome || prefs().seenWhatsNew == kVersion || window == nullptr) return false;
+bool offer(CircuitWindow* window, std::function<void()> after) {
+	if (window == nullptr || !cl_whats_new_due(prefs().hasSeenWelcome, prefs().seenWhatsNewScreen.c_str())) return false;
 	show(window);
+	if (g_new) g_new->after = after;
 	return true;
 }
 
 bool isOpen() { return g_new != nullptr; }
-void closeForTest() { close(0); }
-
-void showPanelCard() {
-	if (!g_new) return;
-	g_new->panelCard = true;
-	g_new->panel.redraw();
-}
+HWND window() { return g_new ? g_new->panel.hwnd : nullptr; }
+void closeForTest() { close(Try::None); }
 
 }  // namespace whatsnew
 

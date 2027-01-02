@@ -90,9 +90,8 @@ enum PrivacyConsent {
     }
 
     static func readyWindow() -> NSWindow? {
-        guard NSApp.isActive, !Splash.shared.showing, !TourModel.shared.active, NSApp.modalWindow == nil, Greeting.due == nil else { return nil }
-        let greeting = NSApp.windows.contains { o in o.isVisible && Greeting.ids.contains { o.identifier?.rawValue.contains($0) == true } }
-        guard !greeting, !ShowMeAround.shared.active, let c = CanvasController.front, let w = c.view?.window,
+        guard NSApp.isActive, !Splash.shared.showing, !TourModel.shared.active, NSApp.modalWindow == nil, !Greeting.holds else { return nil }
+        guard !ShowMeAround.shared.active, let c = CanvasController.front, let w = c.view?.window,
               w.isVisible, w.isKeyWindow, w.attachedSheet == nil else { return nil }
         return w
     }

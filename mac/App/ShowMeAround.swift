@@ -381,11 +381,8 @@ final class ShowMeAround: ObservableObject {
     static func readyCanvas() -> CanvasController? {
         // The privacy question (Privacy.swift), if it's owed, comes first.
         guard NSApp.isActive, !Splash.shared.showing, !TourModel.shared.active, NSApp.modalWindow == nil,
-              Greeting.due == nil, !PrivacyConsent.holdsShowMeAround else { return nil }
-        let greeting = NSApp.windows.contains { o in
-            o.isVisible && Greeting.ids.contains { o.identifier?.rawValue.contains($0) == true }
-        }
-        guard !greeting, let c = CanvasController.front, let w = c.view?.window,
+              !Greeting.holds, !PrivacyConsent.holdsShowMeAround else { return nil }
+        guard let c = CanvasController.front, let w = c.view?.window,
               w.isVisible, w.isKeyWindow, w.attachedSheet == nil else { return nil }
         return c
     }

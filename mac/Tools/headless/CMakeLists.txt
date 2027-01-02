@@ -100,6 +100,10 @@ target_include_directories(notes_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac
 add_executable(stats_ask_check ${ROOT}/mac/Tools/stats_ask_check.cpp ${ROOT}/mac/CedarCore/StatsAsk.cpp)
 target_include_directories(stats_ask_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
 
+# What's New in CedarLogic 4.2 (CedarWhatsNew.h): who sees it, once, and its words.
+add_executable(whats_new_check ${ROOT}/mac/Tools/whats_new_check.cpp ${ROOT}/mac/CedarCore/WhatsNew.cpp)
+target_include_directories(whats_new_check PRIVATE ${ROOT}/mac/CedarCore ${ROOT}/mac/CedarCore/include)
+
 if(CL_LIBFUZZER)
 	add_executable(fuzz_load_libfuzzer ${ROOT}/mac/Tools/fuzz_load.cpp)
 	target_compile_definitions(fuzz_load_libfuzzer PRIVATE CL_LIBFUZZER)
@@ -132,6 +136,7 @@ add_test(NAME examples_check COMMAND examples_check ${GATEDEFS} ${ROOT}/res/temp
 add_test(NAME message_check COMMAND message_check ${ROOT}/docs/message.json)
 add_test(NAME notes_check COMMAND notes_check)
 add_test(NAME stats_ask_check COMMAND stats_ask_check)
+add_test(NAME whats_new_check COMMAND whats_new_check)
 # Search Commands' matching: the one copy (CommandMatch.h) all three apps use, and
 # the C interface the Mac calls it through. command_match_one_copy fails if an app
 # grows a copy of its own again.

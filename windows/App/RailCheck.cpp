@@ -2,8 +2,10 @@
 
 #include "RailCheck.h"
 #include "Actions.h"
+#include "A11y.h"
 #include "Canvas.h"
 #include "Chrome.h"
+#include "CommandSearch.h"
 #include "Commands.h"
 #include "Intro.h"
 #include "Rail.h"
@@ -478,7 +480,7 @@ void introRules() {
 	check(firstAlways, "intro: a first launch plays the full intro, with the sound, whatever the choice");
 	Prefs later;
 	later.hasSeenWelcome = later.firstLaunchPlayed = later.introFirstLaunchPlayed = true;
-	later.seenWhatsNew = whatsnew::kVersion;
+	later.seenWhatsNew = whatsnew::kTourVersion;   // (and not 4.2's screen: that brings no intro)
 	check(intro::forLaunch(later) == intro::Trigger::Short && !intro::hasSound(intro::forLaunch(later)) && !intro::straightInFor(later),
 	      "intro: by default a later launch plays the short intro, silently");
 	later.introAtLaunch = intro::AtFull;
@@ -497,9 +499,9 @@ void introRules() {
 		updateAlways = updateAlways && intro::forLaunch(updated) == intro::Trigger::Update && intro::hasSound(intro::forLaunch(updated));
 		noneOwed = noneOwed && !intro::straightInFor(updated);
 	}
-	check(updateAlways, "intro: the first launch after an update plays the update's intro, with the sound, whatever the choice");
+	check(updateAlways, "intro: the first launch after an update from before 0.4 plays the update's intro, with the sound, whatever the choice");
 	check(noneOwed, "intro: None never skips an intro that's owed (the first launch, an update)");
-	updated.introUpdatePlayed = whatsnew::kVersion;
+	updated.introUpdatePlayed = whatsnew::kTourVersion;
 	updated.introAtLaunch = intro::AtShort;
 	check(intro::forLaunch(updated) == intro::Trigger::Short, "intro: once played, the update's is the short intro again");
 	check(!intro::straightIn(), "intro: never straight in for a test run (--rail-check)");
@@ -713,6 +715,100 @@ bool holeRound(CircuitWindow* w, int spot) {
 	return EqualRect(&both, &hole) != FALSE;
 }
 
+// What's New in CedarLogic 4.2 (whatsnew, Welcome.cpp): who's shown it, once;
+// its keys and what a screen reader hears; what each Try It opens, the
+// circuit and the settings left as they were.
+CircuitWindow* g_newsWindow = nullptr;
+std::string g_opened;      // what came up over the circuit window
+bool g_rowInView = false;   // Settings: the row it was opened for is on screen
+const char* g_row = "";
+void CALLBACK closeOpened(HWND, UINT, UINT_PTR id, DWORD) {
+	const HWND over = GetLastActivePopup(g_newsWindow->window());
+	if (cmdsearch::window() == nullptr && (over == nullptr || over == g_newsWindow->window() || !IsWindowVisible(over))) return;
+	KillTimer(nullptr, id);
+	if (cmdsearch::window()) {
+		g_opened = "Search Commands";
+		PostMessageW(cmdsearch::window(), WM_KEYDOWN, VK_ESCAPE, 0);
+		return;
+	}
+	wchar_t title[200] = L"";
+	GetWindowTextW(over, title, 200);
+	g_opened = U(title);
+	if (Form* f = openPagedForm()) {
+		if (f->page == 1) g_opened += " at Appearance";
+		for (const FormField& x : f->fields) {
+			if (x.label != g_row || x.hwnd == nullptr) continue;
+			RECT r, client;
+			GetWindowRect(x.hwnd, &r);
+			MapWindowPoints(nullptr, f->dialog, (POINT*)&r, 2);
+			GetClientRect(f->dialog, &client);
+			g_rowInView = IsWindowVisible(x.hwnd) && r.top >= 0 && r.bottom <= client.bottom;
+		}
+	}
+	PostMessageW(over, WM_CLOSE, 0, 0);
+}
+
+void whatsNewChecks(CircuitWindow* w) {
+	const char* const P = "what's new: ";
+	prefs().showMeAroundSeen = true;
+	g_newsWindow = w;
+	auto state = [](bool used, const char* tour, const char* screen) {
+		prefs().hasSeenWelcome = used;
+		prefs().seenWhatsNew = tour;
+		prefs().seenWhatsNewScreen = screen;
+	};
+	auto press = [](UINT vk) { if (whatsnew::window()) SendMessageW(whatsnew::window(), WM_KEYDOWN, vk, 0); pump(0.1); };
+
+	state(false, "", "");
+	check(!whatsnew::offer(w) && !whatsnew::isOpen(), std::string(P) + "never on a new install (the welcome's shown)");
+	// From 0.4 or 4.1: shown, without the update's full intro.
+	state(true, whatsnew::kTourVersion, "");
+	prefs().firstLaunchPlayed = prefs().introFirstLaunchPlayed = true;
+	check(intro::owed(prefs()) == intro::Trigger::None, std::string(P) + "an update from 0.4 or later isn't owed the full intro again");
+	bool after = false;
+	check(whatsnew::offer(w, [&] { after = true; }) && whatsnew::isOpen(), std::string(P) + "shown once after an update from 0.4 or later");
+	check(prefs().seenWhatsNewScreen == whatsnew::kVersion && prefs().seenWhatsNew == whatsnew::kTourVersion, std::string(P) + "...and marked seen");
+	a11y::Read said = a11y::read(whatsnew::window());
+	check(said.ok && said.name == "Start Building" && said.role == ROLE_SYSTEM_PUSHBUTTON && said.description.find("Your own wire colours") != std::string::npos,
+	      std::string(P) + "a screen reader hears \"" + said.name + "\", a button, and the points");
+	press(VK_TAB);
+	check(a11y::read(whatsnew::window()).name == "Try It: Your own wire colours", std::string(P) + "Tab goes to the first Try It (" + a11y::read(whatsnew::window()).name + ")");
+	press(VK_UP);
+	check(a11y::read(whatsnew::window()).name == "Start Building", std::string(P) + "...and the arrows round to Start Building");
+	press(VK_RETURN);
+	check(!whatsnew::isOpen() && after && IsWindowEnabled(w->window()), std::string(P) + "Enter there closes it, the circuit window takes input again");
+	check(!whatsnew::offer(w), std::string(P) + "not shown twice");
+	// From before 0.4: this one only.
+	state(true, "0.3", "");
+	check(whatsnew::offer(w) && prefs().seenWhatsNew == whatsnew::kTourVersion, std::string(P) + "an update from before 0.4 sees it, both keys marked");
+	press(VK_ESCAPE);
+	check(!whatsnew::isOpen() && !whatsnew::offer(w), std::string(P) + "Escape closes it, and no older What's New comes after it");
+
+	// What each Try It opens (Tab to it, Enter), seen and put away from a timer.
+	const struct { int tabs; const char* opens; const char* row; } tries[] = {
+		{ 1, "Settings at Appearance", "Wire colours:" }, { 2, "New from Template", "" },
+		{ 3, "Search Commands", "" }, { 4, "Settings at Appearance", "Sort gates:" } };
+	for (const auto& t : tries) {
+		const std::string circuit = cl_document_save_text_ex(w->document(), 0);
+		const std::string settings = prefs().text();
+		const size_t windows = circuitWindows().size();
+		g_opened.clear();
+		g_rowInView = false;
+		g_row = t.row;
+		whatsnew::show(w);
+		for (int i = 0; i < t.tabs; i++) press(VK_TAB);
+		SetTimer(nullptr, 0, 900, closeOpened);
+		press(VK_RETURN);
+		for (int i = 0; i < 40 && g_opened.empty(); i++) pump(0.1);
+		pump(0.4);
+		check(g_opened == t.opens && !whatsnew::isOpen() && IsWindowEnabled(w->window()),
+		      strf("%sTry It %d closes it and opens %s (%s)", P, t.tabs, t.opens, g_opened.c_str()));
+		if (*t.row) check(g_rowInView, std::string(P) + "...with " + t.row + " on screen");
+		check(circuit == cl_document_save_text_ex(w->document(), 0) && windows == circuitWindows().size() && settings == prefs().text(),
+		      std::string(P) + "...the circuit and the settings as they were");
+	}
+}
+
 void showMeAround() {
 	const Prefs before = prefs();
 	const char* P = "show me around: ";
@@ -862,6 +958,11 @@ void showMeAround() {
 	const bool waitedNews = !showme::active() && whatsnew::isOpen();
 	whatsnew::closeForTest();
 	check(waitedNews && waitActive(4), std::string(P) + "never over What's New; after it closes it starts");
+	showme::stop();
+	whatsNewChecks(w);
+	prefs().showMeAroundSeen = false;
+	showme::start(w, 0);
+	waitActive(4);
 	// A dialog over the window hides it.
 	EnableWindow(w->window(), FALSE);
 	pump(0.2);

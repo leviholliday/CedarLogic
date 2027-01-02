@@ -188,13 +188,13 @@ enum Intro {
     static var version: String { WhatsNew.shownVersion }
 
     /// Which intro the saved settings say this launch is owed (none in the
-    /// usual case). The same test as the launch screen's first-launch look
-    /// and What's New, so it can't disagree with them.
+    /// usual case): the first launch's, or an update's from before 0.4 (the
+    /// 0.4 tour's key; later updates get What's New without the full intro).
     static func owed(_ d: UserDefaults = .standard) -> Trigger? {
         if !d.bool(forKey: "cl.hasSeenWelcome") && !d.bool(forKey: "cl.firstLaunchPlayed") && !d.bool(forKey: firstKey) {
             return .firstLaunch
         }
-        if WhatsNew.shouldShow && d.string(forKey: updateKey) != WhatsNew.version { return .update }
+        if WhatsNew.beforeTour && d.string(forKey: updateKey) != WhatsNew.tourVersion { return .update }
         return nil
     }
 
@@ -236,7 +236,7 @@ enum Intro {
     static func markPlayed(_ t: Trigger) {
         switch t {
         case .firstLaunch: UserDefaults.standard.set(true, forKey: firstKey)
-        case .update: UserDefaults.standard.set(WhatsNew.version, forKey: updateKey)
+        case .update: UserDefaults.standard.set(WhatsNew.tourVersion, forKey: updateKey)
         case .everyLaunch, .short: break
         }
     }

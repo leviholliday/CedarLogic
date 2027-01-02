@@ -590,12 +590,13 @@ std::string g_actionsSearch;   // Settings > Actions' search as it opens (--acti
 
 void setPreferencesPage(int page) { g_page = page; }
 
-// --settings-side-panel: Appearance's side panel rows in view, for a picture.
-bool g_toSidePanel = false;
+// One of Appearance's rows in view, the next time it opens: What's New's Try
+// It, and --settings-side-panel (for a picture).
+SettingsRow g_toRow = SettingsRow::None;
 Form* g_scrolling = nullptr;
 int g_scrollTarget = 0;
-void setPreferencesSidePanel() { g_toSidePanel = true; }
-void CALLBACK scrollForPicture(HWND h, UINT, UINT_PTR id, DWORD) {
+void setPreferencesScroll(SettingsRow row) { g_toRow = row; }
+void CALLBACK scrollToRow(HWND h, UINT, UINT_PTR id, DWORD) {
 	KillTimer(h, id);
 	if (g_scrolling) g_scrolling->scrollTo(g_scrollTarget);
 	g_scrolling = nullptr;
@@ -1169,10 +1170,12 @@ void showPreferencesDialog(HWND parent) {
 		}
 		form.enable(major, prefs().showGrid);
 		showCategories(form);
-		if (g_toSidePanel && sortField >= 0) {
+		if (g_toRow != SettingsRow::None) {
+			const int row = g_toRow == SettingsRow::WireColours ? signals : sortField;
+			g_toRow = SettingsRow::None;
 			g_scrolling = &form;
-			g_scrollTarget = form.fields[(size_t)sortField].top - scaled(60, dpiOf(form.dialog));
-			SetTimer(form.dialog, 0x5AE, 300, scrollForPicture);
+			g_scrollTarget = form.fields[(size_t)row].top - scaled(60, dpiOf(form.dialog));
+			SetTimer(form.dialog, 0x5AE, 60, scrollToRow);
 		}
 		SetPropW(form.fields[list.note].hwnd, L"clTip", (HANDLE)1);
 		SetWindowSubclass(list.hwnd(), shortcutListProc, 1, (DWORD_PTR)&list);
