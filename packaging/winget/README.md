@@ -153,9 +153,9 @@ formula) can do steps 2 and 3 in one go:
 (it asks for a GitHub token). Its manifests are equivalent; keep this folder
 in step with what was submitted.
 
-Unsigned installers are accepted (SmartScreen only matters for downloads in
-the browser; winget doesn't show it). If Defender ever flags the installer,
-the PR fails validation and the fix is code signing.
+The installers are signed from 4.2 on. The first submission
+(microsoft/winget-pkgs PR 472090) was moved from 0.4.0 to 4.2.0 on 2027-01-02,
+with the `PrivacyUrl` its reviewer asked for (repository policy 1.5.1).
 
 ## Tested (2026-10-31, on the Mac)
 

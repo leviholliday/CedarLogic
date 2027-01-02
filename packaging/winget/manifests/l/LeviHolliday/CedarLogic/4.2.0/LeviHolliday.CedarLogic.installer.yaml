@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+
+PackageIdentifier: LeviHolliday.CedarLogic
+PackageVersion: 4.2.0
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.0.0
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+FileExtensions:
+- cdl
+Protocols:
+- cedarlogic
+ProductCode: '{59AB891F-9536-471C-BAE2-13C34308A7C3}_is1'
+ReleaseDate: 2027-01-02
+AppsAndFeaturesEntries:
+- DisplayName: CedarLogic
+  Publisher: CedarLogic
+  DisplayVersion: 4.2.0
+  ProductCode: '{59AB891F-9536-471C-BAE2-13C34308A7C3}_is1'
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/leviholliday/CedarLogic-Releases/releases/download/v4.2/CedarLogic-4.2-Windows-Setup-x64.exe
+  InstallerSha256: 4E33AA9CC36C2528FCC3460C77C530AAF088F3776AB335772B841D51812A4A9D
+  InstallerSwitches:
+    Custom: /CHANNEL=normal
+- Architecture: arm64
+  InstallerUrl: https://github.com/leviholliday/CedarLogic-Releases/releases/download/v4.2/CedarLogic-4.2-Windows-Setup-ARM64.exe
+  InstallerSha256: CB9BC121CBBC18EFE682C83C9ED34F3CA726D0653632449E2C0DC6BA5CAE1C9D
+  InstallerSwitches:
+    Custom: /CHANNEL=normal
+ManifestType: installer
+ManifestVersion: 1.12.0
